@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import core, {
+import {
   AccountRole,
   type Account,
   type AccountUuid,
@@ -30,7 +30,6 @@ import core, {
   type SearchResultDoc,
   type SessionData,
   type Tx,
-  type TxCreateDoc,
   type TxCUD,
   isGuestRole,
   toFindResult,
@@ -44,19 +43,8 @@ import {
   type ServerFindOptions,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
-import {
-  docGuestPeopleKey,
-  isPersonAttachedClass,
-  isPersonClass,
-  restrictField,
-  type DocGuestPeople
-} from './guestPersonUtils'
+import { isPersonAttachedClass, isPersonClass, restrictField } from './guestPersonUtils'
 import { GuestVisibilityCache, type VisibleSet } from './guestVisibilityCache'
-
-interface BroadcastPersonSubject {
-  personRef: Ref<Person>
-  personUuid?: string
-}
 
 /**
  * Limits which persons a guest can list.
@@ -65,7 +53,8 @@ interface BroadcastPersonSubject {
  * Direct and list queries use the same visibility restrictions. Lookups are not restricted, so names of authors,
  * assignees etc. referenced from visible documents still resolve.
  *
- * Non-guest sessions pass through with a single role check.
+ * Other sessions pass through with a single role check. DocGuest sessions are limited by `DocGuestMiddleware`,
+ * which sits in front of this middleware.
  */
 export class GuestPersonMiddleware extends BaseMiddleware implements Middleware {
   private readonly cache: GuestVisibilityCache
@@ -86,6 +75,10 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
     return new GuestPersonMiddleware(context, next)
   }
 
+  private isRestricted (account: Account | undefined): account is Account {
+    return account !== undefined && isGuestRole(account.role) && account.role !== AccountRole.DocGuest
+  }
+
   // ─── Find ───────────────────────────────────────────────────────────────────
 
   override async findAll<T extends Doc>(
@@ -96,7 +89,7 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
   ): Promise<FindResult<T>> {
     // contextData is unset for internal calls (e.g. SpaceSecurityMiddleware init).
     const account = ctx.contextData?.account
-    if (account === undefined || !isGuestRole(account.role)) {
+    if (!this.isRestricted(account)) {
       return await this.provideFindAll(ctx, _class, query, options)
     }
     if (isPersonClass(this.context.hierarchy, _class)) {
@@ -111,21 +104,6 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
     return await this.provideFindAll(ctx, _class, query, options)
   }
 
-  /**
-   * What the guest may list. A DocGuest also sees the collaborators of its shared document, which
-   * `DocGuestMiddleware` publishes for the request; without that it sees nobody but itself.
-   */
-  private async visibleFor (ctx: MeasureContext<SessionData>, account: Account): Promise<VisibleSet> {
-    const base = await this.cache.getVisible(ctx, account.uuid)
-    if (account.role !== AccountRole.DocGuest) return base
-    const people = ctx.contextData.contextCache?.get(docGuestPeopleKey) as DocGuestPeople | undefined
-    if (people === undefined) return base
-    return {
-      accounts: new Set([...base.accounts, ...people.accounts]),
-      personRefs: new Set([...base.personRefs, ...(people.personRefs as ReadonlySet<Ref<Person>>)])
-    }
-  }
-
   private async findPersons<T extends Doc>(
     ctx: MeasureContext<SessionData>,
     account: Account,
@@ -134,7 +112,7 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
     const q = query as Record<string, unknown>
-    const { accounts } = await this.visibleFor(ctx, account)
+    const { accounts } = await this.cache.getVisible(ctx, account.uuid)
     const newQuery = { ...q, personUuid: restrictField(q.personUuid, accounts) } as unknown as DocumentQuery<T>
     return await this.provideFindAll(ctx, _class, newQuery, options)
   }
@@ -155,7 +133,7 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
     ) {
       return await this.provideFindAll(ctx, _class, query, options)
     }
-    const { personRefs: refs } = await this.visibleFor(ctx, account)
+    const { personRefs: refs } = await this.cache.getVisible(ctx, account.uuid)
     const newQuery = { ...q, attachedTo: restrictField(q.attachedTo, refs) } as unknown as DocumentQuery<T>
     return await this.provideFindAll(ctx, _class, newQuery, options)
   }
@@ -167,7 +145,7 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
-    const { accounts } = await this.visibleFor(ctx, account)
+    const { accounts } = await this.cache.getVisible(ctx, account.uuid)
     const requestedLimit = options?.limit
     let fetchLimit = requestedLimit
     let result = await this.provideFindAll(ctx, _class, query, options)
@@ -201,29 +179,16 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
     options: SearchOptions
   ): Promise<SearchResult> {
     const account = ctx.contextData?.account
-    if (account === undefined || !isGuestRole(account.role)) {
+    if (!this.isRestricted(account)) {
       return await this.provideSearchFulltext(ctx, query, options)
     }
 
-    const visible = await this.visibleFor(ctx, account)
-    const requestedLimit = options.limit
-    let fetchLimit = requestedLimit
-    let result = await this.searchWithPersons(ctx, query, options)
-    let docs = await this.filterSearchDocs(ctx, result.docs, visible)
-
-    while (this.shouldRefill(result.docs.length, docs.length, fetchLimit, requestedLimit, result.total, false)) {
-      const nextLimit = getNextLimit(fetchLimit, result.total)
-      if (nextLimit === undefined) break
-      fetchLimit = nextLimit
-      result = await this.searchWithPersons(ctx, query, { ...options, limit: fetchLimit })
-      docs = await this.filterSearchDocs(ctx, result.docs, visible)
-    }
-
+    const visible = await this.cache.getVisible(ctx, account.uuid)
+    const result = await this.searchWithPersons(ctx, query, options)
+    // Hidden persons are dropped after the search without refilling, so a page may be shorter than the limit.
+    const docs = await this.filterSearchDocs(ctx, result.docs, visible)
     const exhausted = result.total !== undefined && result.docs.length >= result.total
-    return {
-      docs: requestedLimit !== undefined ? docs.slice(0, requestedLimit) : docs,
-      total: exhausted ? docs.length : undefined
-    }
+    return { docs, total: exhausted ? docs.length : undefined }
   }
 
   /**
@@ -319,92 +284,33 @@ export class GuestPersonMiddleware extends BaseMiddleware implements Middleware 
     // Broadcast invalidation covers derived txes and txes committed by other sessions.
     for (const tx of ctx.contextData.broadcast.txes) this.cache.handleTx(tx)
 
-    ctx.contextData.broadcast.targets.guestPerson = async (tx) => await this.getBroadcastExclude(ctx, tx)
+    ctx.contextData.broadcast.targets.guestPerson = async (tx) => this.getBroadcastExclude(ctx, tx)
 
     await this.next?.handleBroadcast(ctx)
   }
 
-  private collectGuests (ctx: MeasureContext<SessionData>): Set<AccountUuid> {
+  /**
+   * Person docs live in a system space and are broadcast to everyone. Guests never receive txes of persons
+   * (and of docs attached to persons) live: they see persons as of their last load, which keeps broadcast
+   * free of per-tx visibility lookups.
+   */
+  private getBroadcastExclude (ctx: MeasureContext<SessionData>, tx: Tx): { exclude: AccountUuid[] } | undefined {
+    if (!this.isPersonTx(tx)) return undefined
     const guests = new Set<AccountUuid>()
     for (const val of ctx.contextData.socialStringsToUsers?.values() ?? []) {
       if (isGuestRole(val.role)) guests.add(val.accontUuid)
     }
-    return guests
+    return guests.size > 0 ? { exclude: Array.from(guests) } : undefined
   }
 
-  /**
-   * Person docs live in a system space and are broadcast to everyone.
-   * Exclude guests that are not allowed to see the affected person, so their live queries don't pick it up.
-   */
-  private async getBroadcastExclude (
-    ctx: MeasureContext<SessionData>,
-    tx: Tx
-  ): Promise<{ exclude: AccountUuid[] } | undefined> {
-    const subject = this.getBroadcastPersonSubject(tx)
-    if (subject === undefined) return undefined
-
-    const guests = this.collectGuests(ctx)
-    if (guests.size === 0) return undefined
-
-    const personUuid = subject.personUuid ?? (await this.resolvePersonUuid(ctx, subject.personRef))
-    return await this.getGuestExclusions(ctx, guests, personUuid)
-  }
-
-  private getBroadcastPersonSubject (tx: Tx): BroadcastPersonSubject | undefined {
-    if (!TxProcessor.isExtendsCUD(tx._class)) return undefined
+  private isPersonTx (tx: Tx): boolean {
+    if (!TxProcessor.isExtendsCUD(tx._class)) return false
     const cud = tx as TxCUD<Doc>
-
-    if (isPersonClass(this.context.hierarchy, cud.objectClass)) {
-      return {
-        personRef: cud.objectId as Ref<Person>,
-        personUuid:
-          cud._class === core.class.TxCreateDoc ? (cud as TxCreateDoc<Person>).attributes.personUuid : undefined
-      }
-    }
-
-    if (
-      isPersonAttachedClass(this.context.hierarchy, cud.objectClass) &&
-      isPersonClass(this.context.hierarchy, cud.attachedToClass)
-    ) {
-      const personRef = cud.attachedTo as Ref<Person> | undefined
-      return personRef !== undefined ? { personRef } : undefined
-    }
-    return undefined
-  }
-
-  private async getGuestExclusions (
-    ctx: MeasureContext<SessionData>,
-    guests: Set<AccountUuid>,
-    personUuid: string | undefined
-  ): Promise<{ exclude: AccountUuid[] } | undefined> {
-    const others = Array.from(guests).filter((guest) => guest !== personUuid)
-    let exclude: AccountUuid[]
-    if (personUuid === undefined) {
-      // Persons without an account are never listed for guests.
-      exclude = others
-    } else {
-      // Load visibility of all guests in parallel: on a cold cache each load is a few DB queries.
-      const hidden = await Promise.all(
-        others.map(async (guest) => !(await this.cache.getVisible(ctx, guest)).accounts.has(personUuid))
-      )
-      exclude = others.filter((_, i) => hidden[i])
-    }
-    return exclude.length > 0 ? { exclude } : undefined
-  }
-
-  private async resolvePersonUuid (
-    ctx: MeasureContext<SessionData>,
-    personRef: Ref<Person>
-  ): Promise<string | undefined> {
-    const removed = ctx.contextData.removedMap?.get(personRef) as Person | undefined
-    if (removed !== undefined) return removed.personUuid
-    const persons = ((await this.next?.findAll(
-      ctx,
-      contact.class.Person,
-      { _id: personRef },
-      { limit: 1, projection: { _id: 1, personUuid: 1 } }
-    )) ?? []) as Person[]
-    return persons[0]?.personUuid
+    return (
+      isPersonClass(this.context.hierarchy, cud.objectClass) ||
+      (isPersonAttachedClass(this.context.hierarchy, cud.objectClass) &&
+        isPersonClass(this.context.hierarchy, cud.attachedToClass))
+    )
   }
 }
 

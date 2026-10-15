@@ -174,25 +174,13 @@ describe('GuestPersonMiddleware', () => {
       }
     )
 
-    it('shows a DocGuest only the people published by DocGuestMiddleware', async () => {
+    it('leaves DocGuest queries to DocGuestMiddleware', async () => {
       const { mw, calls } = makeMiddleware()
-      const ctx = makeCtx(makeAccount(GUEST, AccountRole.DocGuest))
-      ctx.contextData.contextCache = new Map([
-        ['docGuestPeople', { accounts: new Set([STRANGER]), personRefs: new Set(['person:stranger']) }]
-      ]) as any
-      await mw.findAll(ctx, EMPLOYEE, {})
-      const accounts = calls.find((it) => it._class === EMPLOYEE)?.query.personUuid.$in as string[]
-      expect(accounts).toContain(STRANGER)
+      await mw.findAll(makeCtx(makeAccount(GUEST, AccountRole.DocGuest)), EMPLOYEE, { active: true })
+      expect(calls).toEqual([{ _class: EMPLOYEE, query: { active: true } }])
     })
 
-    it('shows a DocGuest nobody else without published people', async () => {
-      const { mw, calls } = makeMiddleware()
-      await mw.findAll(makeCtx(makeAccount(GUEST, AccountRole.DocGuest)), EMPLOYEE, {})
-      const accounts = calls.find((it) => it._class === EMPLOYEE)?.query.personUuid.$in as string[]
-      expect(accounts).not.toContain(STRANGER)
-    })
-
-    it.each([AccountRole.Guest, AccountRole.ReadOnlyGuest, AccountRole.DocGuest])(
+    it.each([AccountRole.Guest, AccountRole.ReadOnlyGuest])(
       'restricts %s person queries',
       async (role) => {
         const { mw, calls } = makeMiddleware()
@@ -318,16 +306,16 @@ describe('GuestPersonMiddleware', () => {
     expect(res.total).toBe(2)
   })
 
-  it('refills fulltext pages after removing hidden persons', async () => {
+  it('does not refill fulltext pages after removing hidden persons', async () => {
     const doc = (_id: string, _class: string): any => ({ id: _id, doc: { _id, _class, createdOn: 0 } })
     const { mw, calls } = makeMiddleware({
       docs: [doc('person:stranger', EMPLOYEE), doc('person:member', EMPLOYEE), doc('issue:1', core.class.Doc)],
-      total: 3
+      total: 5
     })
-    const res = await mw.searchFulltext(guestCtx(), { query: 'x' }, { limit: 2 })
+    const res = await mw.searchFulltext(guestCtx(), { query: 'x' }, { limit: 3 })
     expect(res.docs.map((it) => it.id)).toEqual(['person:member', 'issue:1'])
-    expect(res.total).toBe(2)
-    expect(calls.filter((it) => it._class === 'search')).toHaveLength(2)
+    expect(res.total).toBeUndefined()
+    expect(calls.filter((it) => it._class === 'search')).toHaveLength(1)
   })
 
   it('filters person-attached documents from fulltext results', async () => {
@@ -447,70 +435,52 @@ describe('GuestPersonMiddleware', () => {
   describe('broadcast', () => {
     const OTHER_GUEST = 'other-guest-uuid' as AccountUuid
 
-    async function getExclude (tx: Tx): Promise<unknown> {
+    async function getExclude (tx: Tx, users?: Array<[AccountUuid, AccountRole]>): Promise<unknown> {
       const { mw } = makeMiddleware()
-      const ctx = makeCtx(makeAccount(MEMBER, AccountRole.User), [
-        [MEMBER, AccountRole.User],
-        [GUEST, AccountRole.Guest],
-        [OTHER_GUEST, AccountRole.Guest]
-      ])
+      const ctx = makeCtx(
+        makeAccount(MEMBER, AccountRole.User),
+        users ?? [
+          [MEMBER, AccountRole.User],
+          [GUEST, AccountRole.Guest],
+          [OTHER_GUEST, AccountRole.Guest]
+        ]
+      )
       await mw.handleBroadcast(ctx)
       return await ctx.contextData.broadcast.targets.guestPerson(tx)
     }
 
-    it('excludes guests that can not see the person', async () => {
+    it('excludes every guest from person txes without looking up visibility', async () => {
       const factory = new TxFactory('test' as PersonId)
       const tx = factory.createTxUpdateDoc(contact.class.Person, core.space.Workspace, 'person:member' as any, {
         name: 'x'
       })
-      expect(await getExclude(tx as Tx)).toEqual({ exclude: [OTHER_GUEST] })
-    })
-
-    it('excludes every other guest for a person without an account', async () => {
-      const factory = new TxFactory('test' as PersonId)
-      const tx = factory.createTxUpdateDoc(contact.class.Person, core.space.Workspace, 'person:contact' as any, {
-        name: 'x'
-      })
-      expect(await getExclude(tx as Tx)).toEqual({ exclude: [GUEST, OTHER_GUEST] })
-    })
-
-    it('never excludes the person itself', async () => {
-      const factory = new TxFactory('test' as PersonId)
-      const tx = factory.createTxUpdateDoc(contact.class.Person, core.space.Workspace, 'person:guest' as any, {
-        name: 'x'
-      })
-      expect(await getExclude(tx as Tx)).toEqual({ exclude: [OTHER_GUEST] })
-    })
-
-    it('loads visibility of guests in parallel', async () => {
-      let inFlight = 0
-      let maxInFlight = 0
-      const next = {
-        findAll: async (_ctx: MeasureContext, _class: string, query: Record<string, any>) => {
-          if (_class === core.class.Space) {
-            inFlight++
-            maxInFlight = Math.max(maxInFlight, inFlight)
-            await new Promise((resolve) => setTimeout(resolve, 5))
-            inFlight--
-            return SPACES.filter((it) => matches(it, query))
-          }
-          return PERSONS.filter((it) => matches(it, query))
-        },
-        handleBroadcast: async () => {}
-      }
-      const mw = new (GuestPersonMiddleware as any)({ hierarchy }, next) as GuestPersonMiddleware
+      const { mw, calls } = makeMiddleware()
       const ctx = makeCtx(makeAccount(MEMBER, AccountRole.User), [
         [MEMBER, AccountRole.User],
         [GUEST, AccountRole.Guest],
         [OTHER_GUEST, AccountRole.Guest]
       ])
       await mw.handleBroadcast(ctx)
+      expect(await ctx.contextData.broadcast.targets.guestPerson(tx as Tx)).toEqual({ exclude: [GUEST, OTHER_GUEST] })
+      expect(calls).toHaveLength(0)
+    })
+
+    it('excludes guests from txes of person-attached docs', async () => {
+      const factory = new TxFactory('test' as PersonId)
+      const tx = {
+        ...factory.createTxCreateDoc(contact.class.Channel, core.space.Workspace, {} as any),
+        attachedTo: 'person:member',
+        attachedToClass: contact.class.Person
+      }
+      expect(await getExclude(tx as unknown as Tx)).toEqual({ exclude: [GUEST, OTHER_GUEST] })
+    })
+
+    it('excludes nobody when no guests are connected', async () => {
       const factory = new TxFactory('test' as PersonId)
       const tx = factory.createTxUpdateDoc(contact.class.Person, core.space.Workspace, 'person:member' as any, {
         name: 'x'
       })
-      expect(await ctx.contextData.broadcast.targets.guestPerson(tx as Tx)).toEqual({ exclude: [OTHER_GUEST] })
-      expect(maxInFlight).toBe(2)
+      expect(await getExclude(tx as Tx, [[MEMBER, AccountRole.User]])).toBeUndefined()
     })
 
     it('ignores unrelated classes', async () => {

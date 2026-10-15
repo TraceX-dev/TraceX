@@ -47,7 +47,7 @@ import {
 } from '@hcengineering/server-core'
 import view, { type ObjectPresenter } from '@hcengineering/view'
 import contact from '@hcengineering/contact'
-import { docGuestPeopleKey, isDerivedSafe, isPersonClass, restrictField, type DocGuestPeople } from './guestPersonUtils'
+import { isDerivedSafe, isPersonClass, restrictField } from './guestPersonUtils'
 
 /**
  * `guest.class.PublicLink`. Spelled out to keep the guest plugin out of the server dependencies.
@@ -55,8 +55,6 @@ import { docGuestPeopleKey, isDerivedSafe, isPersonClass, restrictField, type Do
 export const publicLinkClass = 'guest:class:PublicLink' as Ref<Class<Doc>>
 
 const maxParentDepth = 8
-const maxRefillFetch = 1000
-const maxRefillRounds = 4
 const maxKnownRefs = 10000
 const scopeTtlMs = 5 * 60 * 1000
 const personFields = [
@@ -117,8 +115,8 @@ export interface DocGuestScope {
  * - objects referenced from them, limited to `ObjectPresenter.requiredFields` of the referenced class
  *   (classes without `requiredFields` stay hidden);
  * - persons who are collaborators of the linked document, reduced to name and avatar, with their social ids reduced
- *   to the id; other persons and contact details (channels, social id values) stay hidden. The same set is
- *   published to `GuestPersonMiddleware` through the context cache, which keeps restricting DocGuest;
+ *   to the id; other persons and contact details (channels, social id values) stay hidden.;
+ *   `GuestPersonMiddleware` leaves DocGuest sessions to this middleware, which must stay in front of it in the pipeline;
  * - model classes (read from the model domain).
  *
  * Everything else is filtered out, including `$lookup` and `$associations` results. Sessions without a link id
@@ -174,21 +172,11 @@ export class DocGuestMiddleware extends BaseMiddleware implements Middleware {
     if (prepared === undefined) return toFindResult<T>([], 0)
     const fetchOptions = this.prepareOptions(options)
 
-    const requestedLimit = options?.limit
-    let fetchLimit = requestedLimit
-    let result = await this.provideFindAll(ctx, _class, prepared, { ...fetchOptions, limit: fetchLimit })
-    let docs = await this.filterDocs(ctx, scope, result, options)
-
-    for (let round = 0; round < maxRefillRounds; round++) {
-      if (fetchLimit === undefined || requestedLimit === undefined) break
-      if (result.length < fetchLimit || docs.length >= requestedLimit || fetchLimit >= maxRefillFetch) break
-      fetchLimit = Math.min(maxRefillFetch, fetchLimit * 2)
-      result = await this.provideFindAll(ctx, _class, prepared, { ...fetchOptions, limit: fetchLimit })
-      docs = await this.filterDocs(ctx, scope, result, options)
-    }
-
-    const visible = requestedLimit !== undefined ? docs.slice(0, requestedLimit) : docs
-    return toFindResult<T>(visible, options?.total === true ? docs.length : -1, result.lookupMap)
+    // Results outside of the scope are dropped without refilling: the query is already narrowed to the scope,
+    // so a page is shorter than the limit only when referenced objects have no presenter fields.
+    const result = await this.provideFindAll(ctx, _class, prepared, fetchOptions)
+    const docs = await this.filterDocs(ctx, scope, result, options)
+    return toFindResult<T>(docs, options?.total === true ? docs.length : -1, result.lookupMap)
   }
 
   /**
@@ -346,12 +334,6 @@ export class DocGuestMiddleware extends BaseMiddleware implements Middleware {
     scope.refs.add(id)
   }
 
-  /** Hands the visible people over to `GuestPersonMiddleware`, which sees the same request context. */
-  private publishPeople (ctx: MeasureContext<SessionData>, scope: DocGuestScope): void {
-    const people: DocGuestPeople = { accounts: new Set(scope.accounts), personRefs: new Set(scope.persons) }
-    ctx.contextData.contextCache?.set(docGuestPeopleKey, people)
-  }
-
   /** Loads the collaborators of the linked document. */
   private async loadCollaborators (ctx: MeasureContext<SessionData>, scope: DocGuestScope): Promise<void> {
     const collaborators = await this.provideFindAll(ctx, core.class.Collaborator, { attachedTo: scope.root })
@@ -366,8 +348,6 @@ export class DocGuestMiddleware extends BaseMiddleware implements Middleware {
 
   /** Adds persons of the collaborator accounts to the scope. */
   private async resolvePersons (ctx: MeasureContext<SessionData>, scope: DocGuestScope): Promise<void> {
-    // GuestPersonMiddleware restricts the person query below to the accounts published here.
-    this.publishPeople(ctx, scope)
     const accounts = [...scope.accounts].filter((it) => !scope.resolved.has(it))
     if (accounts.length === 0) return
     const persons = await this.provideFindAll(
@@ -378,7 +358,6 @@ export class DocGuestMiddleware extends BaseMiddleware implements Middleware {
     )
     for (const person of persons) scope.persons.add(person._id)
     for (const account of accounts) scope.resolved.add(account)
-    this.publishPeople(ctx, scope)
   }
 
   /** Name and avatar only: no birthday, city, profile or mixin data. */
@@ -571,22 +550,16 @@ export class DocGuestMiddleware extends BaseMiddleware implements Middleware {
       }
     }
     if (cud._class === core.class.TxUpdateDoc) {
+      // Attachments are tracked by their parent: a moved object (or one moved into the document) rebuilds the scope.
       const parent = ((cud as TxUpdateDoc<Doc>).operations as { attachedTo?: Ref<Doc> }).attachedTo
       if (parent !== undefined) {
         for (const [linkId, scope] of this.scopes) {
-          if (scope.owned.has(parent)) scope.owned.add(cud.objectId)
-          // Descendants of a moved object are not tracked, so the scope is rebuilt.
-          else if (scope.owned.has(cud.objectId)) this.scopes.delete(linkId)
+          if (scope.owned.has(parent) || scope.owned.has(cud.objectId)) this.scopes.delete(linkId)
         }
-      }
-    }
-    if (cud._class === core.class.TxRemoveDoc) {
-      for (const scope of this.scopes.values()) {
-        scope.owned.delete(cud.objectId)
-        scope.refs.delete(cud.objectId)
       }
       return
     }
+    // Removed objects stay in the scope so that their removal is still delivered; the database no longer returns them.
     if (cud._class === core.class.TxCreateDoc && cud.attachedTo !== undefined) {
       for (const scope of this.scopes.values()) {
         if (scope.owned.has(cud.attachedTo)) scope.owned.add(cud.objectId)

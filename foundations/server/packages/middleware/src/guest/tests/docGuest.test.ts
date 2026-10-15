@@ -237,12 +237,7 @@ function makeMiddleware (): { mw: DocGuestMiddleware, calls: Call[] } {
   const next = {
     findAll: async (ctx: MeasureContext<SessionData>, _class: string, query: Record<string, any>, options?: any) => {
       calls.push({ _class, query })
-      let docs = STORE.filter((it) => hierarchy.isDerived(it._class, _class) && matches(it, query))
-      if (hierarchy.isDerived(_class, PERSON)) {
-        // GuestPersonMiddleware: only the accounts published by DocGuestMiddleware are visible.
-        const people = ctx.contextData?.contextCache?.get('docGuestPeople')
-        docs = docs.filter((it) => people?.accounts.has(it.personUuid) === true)
-      }
+      const docs = STORE.filter((it) => hierarchy.isDerived(it._class, _class) && matches(it, query))
       let limited: any[] = options?.limit !== undefined ? docs.slice(0, options.limit) : docs
       if (options?.lookup !== undefined && _class === CLASS) {
         // A reverse lookup from a model object reaches every space.
@@ -388,14 +383,6 @@ describe('DocGuestMiddleware', () => {
       expect(await mw.findAll(await read(mw), CHANNEL, {})).toHaveLength(0)
     })
 
-    it('publishes the collaborators for GuestPersonMiddleware', async () => {
-      const { mw } = makeMiddleware()
-      const ctx = await read(mw)
-      const people = ctx.contextData.contextCache?.get('docGuestPeople')
-      expect([...people.accounts]).toEqual(['acc-collab'])
-      expect([...people.personRefs]).toEqual(['p-collab'])
-    })
-
     it('reads collaborator records of the linked document', async () => {
       const { mw } = makeMiddleware()
       const collaborators = await mw.findAll(await read(mw), COLLABORATOR, {})
@@ -535,6 +522,17 @@ describe('DocGuestMiddleware', () => {
       } finally {
         note.attachedTo = ROOT
       }
+    })
+
+    it('delivers the removal of the linked document itself', async () => {
+      const { mw } = makeMiddleware()
+      const factory = new TxFactory('u' as any)
+      await mw.findAll(docGuest(), DOC, {})
+      const tx = factory.createTxRemoveDoc(DOC, 'space:a' as any, ROOT)
+      const ctx = docGuest()
+      ctx.contextData.broadcast.txes = [tx]
+      await mw.handleBroadcast(ctx)
+      expect(await ctx.contextData.broadcast.targets.docGuest(tx)).toBeUndefined()
     })
 
     it('delivers attachments created under the linked document', async () => {
