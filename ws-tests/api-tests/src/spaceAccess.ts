@@ -62,7 +62,7 @@ export interface Actor {
   ops: TxOperations
 }
 
-export async function toActor (ws: WorkspaceToken): Promise<Actor> {
+async function toActor (ws: WorkspaceToken): Promise<Actor> {
   const rest = createRestClient(ws.endpoint, ws.workspaceId, ws.token)
   const ops = await createRestTxOperations(ws.endpoint, ws.workspaceId, ws.token)
   return { account: ws.info.account, ws, rest, ops }
@@ -83,6 +83,7 @@ export async function ensureEmployeeFor (ctx: MeasureContext, config: ServerConf
       uuid: ws.info.account,
       role: ws.info.role,
       primarySocialId: pickPrimarySocialId(socialIds)._id,
+      socialId: pickPrimarySocialId(socialIds)._id,
       socialIds: socialIds.map((si) => si._id),
       fullSocialIds: socialIds
     },
