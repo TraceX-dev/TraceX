@@ -1060,12 +1060,19 @@ async function cleanOldModel (client: MigrationClient): Promise<void> {
 }
 
 export async function migrateAssociationsToClasses (client: MigrationClient): Promise<void> {
+  const associations = client.model.findAllSync(core.class.Association, {})
+  const liveAssociationIds = new Set(associations.map((a) => a._id))
+
   const associationTxes = await client.find<TxCreateDoc<Association>>(DOMAIN_MODEL_TX, {
     _class: core.class.TxCreateDoc,
     objectClass: core.class.Association
   })
 
   for (const tx of associationTxes) {
+    if (!liveAssociationIds.has(tx.objectId)) {
+      continue
+    }
+
     const attrs = tx.attributes
     const ops: DocumentUpdate<Association> = {}
 
@@ -1105,7 +1112,6 @@ export async function migrateAssociationsToClasses (client: MigrationClient): Pr
     await client.model.tx(memUpdateTx)
   }
 
-  const associations = client.model.findAllSync(core.class.Association, {})
   for (const association of associations) {
     await client.update(
       DOMAIN_RELATION,

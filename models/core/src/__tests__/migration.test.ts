@@ -175,7 +175,7 @@ describe('Association model and migration', () => {
 
     await migrateAssociationsToClasses(mockClient as MigrationClient)
 
-    // 1. Legacy and deleted create txes patched; already-migrated tx untouched
+    // 1. Only live legacy create txes patched; already-migrated and deleted txes untouched
     const modelTxUpdates = updateCalls.filter((c) => c.domain === DOMAIN_MODEL_TX)
     expect(modelTxUpdates).toEqual([
       {
@@ -184,18 +184,6 @@ describe('Association model and migration', () => {
         operations: {
           attributes: {
             ...legacyAttrs,
-            extends: core.class.Relation,
-            kind: ClassifierKind.CLASS,
-            label: core.string.Relation
-          }
-        }
-      },
-      {
-        domain: DOMAIN_MODEL_TX,
-        query: { _id: deletedCreateTx._id },
-        operations: {
-          attributes: {
-            ...deletedAttrs,
             extends: core.class.Relation,
             kind: ClassifierKind.CLASS,
             label: core.string.Relation
