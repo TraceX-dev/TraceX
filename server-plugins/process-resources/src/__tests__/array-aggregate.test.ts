@@ -16,14 +16,20 @@
 import core from '@hcengineering/core'
 import type { Association, Class, Doc, Hierarchy, ModelDb, Ref } from '@hcengineering/core'
 import process, { createContext } from '@hcengineering/process'
-import type { Execution, Process, ProcessFunction, SelectedContext } from '@hcengineering/process'
+import type { Execution, Process, ProcessFunction, SelectedContext, SelectedRelation } from '@hcengineering/process'
 import type { ProcessControl } from '@hcengineering/server-process'
 import * as aggregates from '../aggregate'
+import { FirstValue } from '../transform'
 import { getContextValue } from '../utils'
+
+const functionsMap: Record<string, (...args: any[]) => any> = {
+  ...aggregates,
+  FirstValue
+}
 
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getResource: jest.fn(async (name: keyof typeof aggregates) => aggregates[name])
+  getResource: jest.fn(async (name: string) => functionsMap[name])
 }))
 
 const execution: Pick<Execution, 'card' | 'process'> = {
@@ -61,6 +67,7 @@ function makeControl (
   const hierarchy: Partial<Hierarchy> = {
     findAttribute: jest.fn().mockImplementation((clazz: Ref<Class<Doc>>, key: string) => {
       if (clazz === targetClass && key === 'amount') return { attributeOf: targetClass }
+      if (clazz === association._id && key === 'weight') return { attributeOf: association._id }
       if (key === 'items') {
         return { type: { _class: core.class.ArrOf, of: { _class: core.class.RefTo, to: targetClass } } }
       }
@@ -196,5 +203,78 @@ describe('aggregating projected fields', () => {
     })
     await expect(getContextValue(source, control as ProcessControl, execution as Execution)).resolves.toBe(expected)
     expect(findAll).toHaveBeenCalledTimes(expected === 0 ? 0 : 1)
+  })
+})
+
+describe('reading relation custom attributes', () => {
+  it('reads scalar custom attributes directly from 1:1 relation docs without fetching target cards', async () => {
+    const { control, findAll } = makeControl('1:1')
+    findAll.mockResolvedValueOnce([{ _class: 'association', docA: execution.card, docB: 'first', weight: 42 }])
+    const selector: SelectedRelation = {
+      type: 'relation',
+      association: associationSlot,
+      direction: 'B',
+      key: 'weight',
+      name: 'Line items',
+      relationAttr: true
+    }
+    const source = createContext(selector)
+    await expect(getContextValue(source, control as ProcessControl, execution as Execution)).resolves.toBe(42)
+    expect(findAll).toHaveBeenCalledTimes(1)
+    expect(findAll).toHaveBeenCalledWith(core.class.Relation, {
+      association: 'association',
+      docA: execution.card
+    })
+  })
+
+  it('aggregates custom attributes across 1:N relations without fetching target cards', async () => {
+    const { control, findAll } = makeControl('1:N')
+    findAll.mockResolvedValueOnce([
+      { _class: 'association', docA: execution.card, docB: 'first', weight: 5 },
+      { _class: 'association', docA: execution.card, docB: 'second', weight: 15 },
+      { _class: 'association', docA: execution.card, docB: 'third' }
+    ])
+    const selector: SelectedRelation = {
+      type: 'relation',
+      association: associationSlot,
+      direction: 'B',
+      key: 'weight',
+      name: 'Line items',
+      relationAttr: true,
+      functions: [{ func: process.function.ArraySum, props: {} }]
+    }
+    const source = createContext(selector)
+    await expect(getContextValue(source, control as ProcessControl, execution as Execution)).resolves.toBe(20)
+    expect(findAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies sourceFunction and fallbackValue to relation custom attributes', async () => {
+    const { control, findAll } = makeControl('1:N')
+    findAll.mockResolvedValueOnce([
+      { _class: 'association', docA: execution.card, docB: 'first', weight: 12 },
+      { _class: 'association', docA: execution.card, docB: 'second', weight: 30 }
+    ])
+    const reducedSelector: SelectedRelation = {
+      type: 'relation',
+      association: associationSlot,
+      direction: 'B',
+      key: 'weight',
+      name: 'Line items',
+      relationAttr: true,
+      sourceFunction: { func: process.function.FirstValue, props: {} }
+    }
+    await expect(
+      getContextValue(createContext(reducedSelector), control as ProcessControl, execution as Execution)
+    ).resolves.toBe(12)
+    expect(findAll).toHaveBeenCalledTimes(1)
+
+    findAll.mockResolvedValueOnce([{ _class: 'association', docA: execution.card, docB: 'first' }])
+    const fallbackSelector: SelectedRelation = {
+      ...reducedSelector,
+      fallbackValue: 99
+    }
+    await expect(
+      getContextValue(createContext(fallbackSelector), control as ProcessControl, execution as Execution)
+    ).resolves.toBe(99)
   })
 })

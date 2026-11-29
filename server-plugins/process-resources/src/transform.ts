@@ -25,12 +25,14 @@ import core, {
   type SortingQuery,
   type Timestamp,
   checkMixinKey,
+  getObjectValue,
   matchQuery,
   resultSort
 } from '@hcengineering/core'
 import process, { Execution, parseContext, processError } from '@hcengineering/process'
 import { ProcessControl } from '@hcengineering/server-process'
 import { isEmptyMarkup, jsonToMarkup, markupToJSON, markupToText, nodeDoc } from '@hcengineering/text-core'
+import { ArrayAverage, ArrayMax, ArrayMin, ArrayProduct, ArraySum } from './aggregate'
 import { buildMarkdownTableForRelation } from './table'
 import { getContextValue, resolveAttributeId } from './utils'
 
@@ -58,6 +60,141 @@ export async function RelationCount (
   const query = props.direction === 'A' ? { docB: execution.card } : { docA: execution.card }
   const relations = await control.client.findAll(core.class.Relation, { association, ...query })
   return relations.length
+}
+
+type RelationAggregateOp = 'sum' | 'avg' | 'min' | 'max' | 'product'
+type RelationArithmeticOp = 'multiply' | 'add' | 'subtract' | 'divide'
+type RelationOperandSource = 'target' | 'relation'
+
+function isRelationAggregateOp (value: unknown): value is RelationAggregateOp {
+  return value === 'sum' || value === 'avg' || value === 'min' || value === 'max' || value === 'product'
+}
+
+function isRelationArithmeticOp (value: unknown): value is RelationArithmeticOp {
+  return value === 'multiply' || value === 'add' || value === 'subtract' || value === 'divide'
+}
+
+function evaluateRelationArithmetic (left: number, right: number, operator: RelationArithmeticOp): number | null {
+  switch (operator) {
+    case 'multiply':
+      return left * right
+    case 'add':
+      return left + right
+    case 'subtract':
+      return left - right
+    case 'divide':
+      return right === 0 ? null : left / right
+  }
+}
+
+function applyRelationAggregate (values: number[], aggregate: RelationAggregateOp): number | null {
+  switch (aggregate) {
+    case 'sum':
+      return ArraySum(values)
+    case 'product':
+      return ArrayProduct(values)
+    case 'min':
+      return ArrayMin(values)
+    case 'max':
+      return ArrayMax(values)
+    case 'avg':
+      return ArrayAverage(values)
+  }
+}
+
+/** Evaluates a per-link numeric expression across an association and aggregates the row results. */
+export async function RelationAggregate (
+  value: unknown,
+  props: Record<string, unknown>,
+  control: ProcessControl,
+  execution: Execution
+): Promise<number | null> {
+  if (
+    typeof props.association !== 'string' ||
+    (props.direction !== 'A' && props.direction !== 'B') ||
+    (props.leftSource !== 'target' && props.leftSource !== 'relation') ||
+    typeof props.leftKey !== 'string' ||
+    props.leftKey === '' ||
+    (props.rightSource !== 'target' && props.rightSource !== 'relation') ||
+    typeof props.rightKey !== 'string' ||
+    props.rightKey === '' ||
+    !isRelationArithmeticOp(props.operator) ||
+    !isRelationAggregateOp(props.aggregate)
+  ) {
+    throw processError(process.error.RequiredParamsNotProvided, {
+      params: 'association, direction, aggregate, leftSource, leftKey, operator, rightSource, rightKey'
+    })
+  }
+
+  const model = control.client.getModel()
+  const definition = model.findObject(execution.process)
+  if (definition === undefined) throw processError(process.error.ObjectNotFound, { _id: execution.process })
+  const associationId = resolveAttributeId(definition, props.association as Ref<Association>)
+  const assoc = model.findObject(associationId)
+  if (assoc === undefined) {
+    throw processError(process.error.RelationNotExists, {})
+  }
+
+  const direction = props.direction
+  const query = direction === 'A' ? { docB: execution.card } : { docA: execution.card }
+  const relations = await control.client.findAll(core.class.Relation, { association: assoc._id, ...query })
+  if (relations.length === 0) {
+    return applyRelationAggregate([], props.aggregate)
+  }
+
+  const hierarchy = control.client.getHierarchy()
+  const targetClass = direction === 'A' ? assoc.classA : assoc.classB
+  const needsTarget = props.leftSource === 'target' || props.rightSource === 'target'
+  const docById = new Map<Ref<Doc>, Doc>()
+  if (needsTarget) {
+    const ids = Array.from(new Set(relations.map((rel) => (direction === 'A' ? rel.docA : rel.docB))))
+    const targetDocs = await control.client.findAll(targetClass, { _id: { $in: ids } })
+    for (const doc of targetDocs) {
+      docById.set(doc._id, doc)
+    }
+  }
+
+  const resolveKey = (source: RelationOperandSource, rawKey: string): string => {
+    const realKey = resolveAttributeId(definition, rawKey)
+    const sourceClass = source === 'relation' ? assoc._id : targetClass
+    return typeof hierarchy.hasClass !== 'function' || hierarchy.hasClass(sourceClass)
+      ? checkMixinKey(realKey, sourceClass, hierarchy)
+      : realKey
+  }
+
+  const leftKey = resolveKey(props.leftSource, props.leftKey)
+  const rightKey = resolveKey(props.rightSource, props.rightKey)
+
+  const rowValues: number[] = []
+  for (const rel of relations) {
+    const targetDoc = needsTarget ? docById.get(direction === 'A' ? rel.docA : rel.docB) : undefined
+    const leftVal =
+      props.leftSource === 'relation'
+        ? getObjectValue(leftKey, rel)
+        : targetDoc !== undefined
+          ? getObjectValue(leftKey, targetDoc)
+          : undefined
+    const rightVal =
+      props.rightSource === 'relation'
+        ? getObjectValue(rightKey, rel)
+        : targetDoc !== undefined
+          ? getObjectValue(rightKey, targetDoc)
+          : undefined
+    if (
+      typeof leftVal !== 'number' ||
+      !Number.isFinite(leftVal) ||
+      typeof rightVal !== 'number' ||
+      !Number.isFinite(rightVal)
+    ) {
+      continue
+    }
+    const rowVal = evaluateRelationArithmetic(leftVal, rightVal, props.operator)
+    if (rowVal !== null && Number.isFinite(rowVal)) {
+      rowValues.push(rowVal)
+    }
+  }
+
+  return applyRelationAggregate(rowValues, props.aggregate)
 }
 
 /** Finds references of the requested type in the execution card's current space. */

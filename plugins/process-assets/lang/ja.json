@@ -67,6 +67,7 @@
     "ArrayAnyTrue": "いずれかの値が真",
     "ArrayCountTrue": "真の値の数",
     "RelationCount": "関連数",
+    "RelationAggregate": "関連集計",
     "FirstValue": "最初の値",
     "LastValue": "最後の値",
     "Random": "ランダム",

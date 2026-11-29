@@ -47,7 +47,16 @@ const KNOWN_PROPERTIES: Record<string, Set<string>> = {
   [card.class.MasterTag]: new Set([...MODEL_PROPERTIES, 'extends', 'kind', 'baseType']),
   [card.class.Tag]: new Set([...MODEL_PROPERTIES, 'extends', 'kind']),
   [core.class.Enum]: new Set([...MODEL_PROPERTIES, 'name', 'enumValues']),
-  [core.class.Association]: new Set([...MODEL_PROPERTIES, 'classA', 'classB', 'nameA', 'nameB', 'type']),
+  [core.class.Association]: new Set([
+    ...MODEL_PROPERTIES,
+    'extends',
+    'kind',
+    'classA',
+    'classB',
+    'nameA',
+    'nameB',
+    'type'
+  ]),
   [chunter.class.DefaultDiscussion]: new Set([...MODEL_PROPERTIES, 'ofClass', 'name', 'visibility'])
 }
 

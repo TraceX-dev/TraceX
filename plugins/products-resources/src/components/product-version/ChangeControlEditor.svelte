@@ -131,7 +131,7 @@
     for (const relation of relations) {
       await ops.remove(relation)
     }
-    await ops.createDoc(core.class.Relation, core.space.Workspace, {
+    await ops.createDoc<Relation>(association.association._id, core.space.Workspace, {
       association: association.association._id,
       docA: association.direction === 'B' ? object._id : next,
       docB: association.direction === 'B' ? next : object._id

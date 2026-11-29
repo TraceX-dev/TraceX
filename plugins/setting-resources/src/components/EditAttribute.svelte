@@ -45,6 +45,7 @@
   } from '@hcengineering/ui'
   import { IconPicker } from '@hcengineering/view-resources'
   import view from '@hcengineering/view-resources/src/plugin'
+  import { createEventDispatcher } from 'svelte'
   import setting from '../plugin'
   import { clearSettingsStore } from '../store'
 
@@ -53,6 +54,17 @@
   export let disabled: boolean = true
   export let noTopIndent: boolean = false
   export let isCard: boolean = false
+  export let isPopup: boolean = false
+
+  const dispatch = createEventDispatcher()
+
+  function close (): void {
+    if (isPopup) {
+      dispatch('close')
+    } else {
+      clearSettingsStore()
+    }
+  }
 
   let name: string
   let description: string = ''
@@ -128,7 +140,7 @@
       update[k] = v
     }
     await client.updateDoc(attribute._class, attribute.space, attribute._id, update)
-    clearSettingsStore()
+    close()
   }
 
   function getTypes (): DropdownIntlItem[] {
@@ -182,7 +194,7 @@
     const impl = await getResource(view.actionImpl.Delete)
     await impl(attribute, evt, {
       afterDelete: () => {
-        clearSettingsStore()
+        close()
       }
     })
   }
@@ -268,11 +280,11 @@
 
 <Modal
   label={setting.string.EditAttribute}
-  type="type-aside"
+  type={isPopup ? 'type-popup' : 'type-aside'}
   okLabel={presentation.string.Save}
   okAction={save}
   canSave={typeValid && !(name === undefined || name.trim().length === 0) && !disabled}
-  onCancel={clearSettingsStore}
+  onCancel={close}
   {noTopIndent}
 >
   <svelte:fragment slot="actions">

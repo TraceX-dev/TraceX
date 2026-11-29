@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -136,14 +137,6 @@ export function genMinModel (): TxCUD<Doc>[] {
     })
   )
   txes.push(
-    createClass(core.class.Association, {
-      label: 'Association' as IntlString,
-      extends: core.class.Doc,
-      kind: ClassifierKind.CLASS,
-      domain: DOMAIN_MODEL
-    })
-  )
-  txes.push(
     createClass(core.class.AttachedDoc, {
       label: 'AttachedDoc' as IntlString,
       extends: core.class.Doc,
@@ -154,6 +147,14 @@ export function genMinModel (): TxCUD<Doc>[] {
     createClass(core.class.Class, {
       label: 'Class' as IntlString,
       extends: core.class.Doc,
+      kind: ClassifierKind.CLASS,
+      domain: DOMAIN_MODEL
+    })
+  )
+  txes.push(
+    createClass(core.class.Association, {
+      label: 'Association' as IntlString,
+      extends: core.class.Class,
       kind: ClassifierKind.CLASS,
       domain: DOMAIN_MODEL
     })
@@ -271,6 +272,9 @@ export function genMinModel (): TxCUD<Doc>[] {
 
   txes.push(
     createDoc(core.class.Association, {
+      label: core.string.Relation,
+      extends: core.class.Relation,
+      kind: ClassifierKind.CLASS,
       nameA: 'my-assoc',
       nameB: 'my-assoc',
       classA: taskPlugin.class.Task,

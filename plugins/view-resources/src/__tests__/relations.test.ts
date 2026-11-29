@@ -125,12 +125,12 @@ describe('commitPendingRelations', () => {
     await commitPendingRelations(ops, 'newDoc' as any, pending)
 
     expect(createDoc).toHaveBeenCalledTimes(2)
-    expect(createDoc).toHaveBeenNthCalledWith(1, core.class.Relation, core.space.Workspace, {
+    expect(createDoc).toHaveBeenNthCalledWith(1, 'assoc1', core.space.Workspace, {
       association: 'assoc1',
       docA: 'newDoc',
       docB: 'card1'
     })
-    expect(createDoc).toHaveBeenNthCalledWith(2, core.class.Relation, core.space.Workspace, {
+    expect(createDoc).toHaveBeenNthCalledWith(2, 'assoc2', core.space.Workspace, {
       association: 'assoc2',
       docA: 'parent1',
       docB: 'newDoc'

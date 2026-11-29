@@ -127,11 +127,18 @@ export function getContextMasterTag (
     return (nested?.type as RefTo<Doc>)?.to
   }
   if (context.type === 'relation') {
-    const assoc = model.findObject(context.association)
+    const assocId = (process.bindings?.[context.association] ?? context.association) as Ref<Association>
+    const assoc = model.findObject(assocId)
     if (assoc === undefined) return
+    const attrKey = process.bindings?.[context.key] ?? context.key
+    if (context.relationAttr === true) {
+      if (typeof h.hasClass === 'function' && !h.hasClass(assoc._id)) return
+      const attr = h.findAttribute(assoc._id, attrKey)
+      return (attr?.type as RefTo<Doc>)?.to
+    }
     const targetClass = context.direction === 'A' ? assoc.classA : assoc.classB
-    if (context.key === '_id') return targetClass
-    const nested = h.findAttribute(targetClass, context.key)
+    if (attrKey === '_id') return targetClass
+    const nested = h.findAttribute(targetClass, attrKey)
     return (nested?.type as RefTo<Doc>)?.to
   }
   if (context.type === 'context') {
@@ -275,48 +282,51 @@ export function getContext (
   const allRelations = client.getModel().findAllSync(core.class.Association, {})
   const ancestors = new Set(client.getHierarchy().getAncestors(_process.masterTag))
 
-  const relationsA = allRelations.filter((it) => ancestors.has(it.classA))
-  for (const rel of relationsA) {
-    if (['object', 'array'].includes(category) && client.getHierarchy().isDerived(rel.classB, target)) {
-      relations[rel.nameB] = {
-        name: rel.nameB,
+  function getRelationAttributes (rel: Association, direction: 'A' | 'B'): AnyAttribute[] {
+    if (typeof hierarchy.hasClass === 'function' && !hierarchy.hasClass(rel._id)) {
+      return []
+    }
+    const attrs =
+      category === 'attribute'
+        ? getProjectedAttributes(rel._id, canAggregateRelation(rel, direction))
+        : getClassAttributes(client, rel._id, target, category)
+    return attrs.filter((it) => it.attributeOf === rel._id)
+  }
+
+  function addRelationContext (rel: Association, direction: 'A' | 'B'): void {
+    const name = direction === 'A' ? rel.nameA : rel.nameB
+    const targetClass = direction === 'A' ? rel.classA : rel.classB
+    const relationAttributes = getRelationAttributes(rel, direction)
+    if (['object', 'array'].includes(category) && hierarchy.isDerived(targetClass, target)) {
+      relations[name] = {
+        name,
         association: rel._id,
-        direction: 'B',
-        attributes: []
+        direction,
+        attributes: [],
+        ...(relationAttributes.length > 0 ? { relationAttributes, allowObject: true } : {})
       }
-    } else {
-      const refAttributes = getProjectedAttributes(rel.classB, canAggregateRelation(rel, 'B'))
-      if (refAttributes.length > 0) {
-        relations[rel.nameB] = {
-          name: rel.nameB,
-          association: rel._id,
-          direction: 'B',
-          attributes: refAttributes
-        }
+      return
+    }
+    const refAttributes = getProjectedAttributes(targetClass, canAggregateRelation(rel, direction))
+    if (refAttributes.length > 0 || relationAttributes.length > 0) {
+      relations[name] = {
+        name,
+        association: rel._id,
+        direction,
+        attributes: refAttributes,
+        ...(relationAttributes.length > 0 ? { relationAttributes } : {})
       }
     }
   }
 
+  const relationsA = allRelations.filter((it) => ancestors.has(it.classA))
+  for (const rel of relationsA) {
+    addRelationContext(rel, 'B')
+  }
+
   const relationsB = allRelations.filter((it) => ancestors.has(it.classB))
   for (const rel of relationsB) {
-    if (['object', 'array'].includes(category) && client.getHierarchy().isDerived(rel.classA, target)) {
-      relations[rel.nameA] = {
-        name: rel.nameA,
-        association: rel._id,
-        direction: 'A',
-        attributes: []
-      }
-    } else {
-      const refAttributes = getProjectedAttributes(rel.classA, canAggregateRelation(rel, 'A'))
-      if (refAttributes.length > 0) {
-        relations[rel.nameA] = {
-          name: rel.nameA,
-          association: rel._id,
-          direction: 'A',
-          attributes: refAttributes
-        }
-      }
-    }
+    addRelationContext(rel, 'A')
   }
 
   for (const key in _process.context) {

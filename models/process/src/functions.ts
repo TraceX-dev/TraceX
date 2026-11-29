@@ -85,6 +85,20 @@ export function defineFunctions (builder: Builder): void {
     process.class.ProcessFunction,
     core.space.Model,
     {
+      of: core.class.TypeNumber,
+      category: 'attribute',
+      label: process.string.RelationAggregate,
+      type: 'context',
+      editor: process.component.RelationAggregateEditor,
+      presenter: process.transformPresenter.RelationAggregatePresenter
+    },
+    process.function.RelationAggregate
+  )
+
+  builder.createDoc(
+    process.class.ProcessFunction,
+    core.space.Model,
+    {
       of: core.class.TypeString,
       category: 'attribute',
       label: process.string.UpperCase,

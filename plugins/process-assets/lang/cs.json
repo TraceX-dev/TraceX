@@ -67,6 +67,7 @@
     "ArrayAnyTrue": "Alespoň jedna hodnota je pravdivá",
     "ArrayCountTrue": "Počet pravdivých hodnot",
     "RelationCount": "Počet vazeb",
+    "RelationAggregate": "Agregace vazby",
     "FirstValue": "První hodnota",
     "LastValue": "Poslední hodnota",
     "Random": "Náhodné",

@@ -348,7 +348,7 @@
     {/if}
     {#if relations.length > 0}
       {#each relations as object, i}
-        {#if object[1].attributes.length === 0}
+        {#if object[1].attributes.length === 0 && (object[1].relationAttributes?.length ?? 0) === 0}
           <!-- svelte-ignore a11y-mouse-events-have-key-events -->
           <button
             bind:this={elements[relationsOffset + i]}
@@ -380,7 +380,13 @@
             props={{
               context: object[1],
               onSelect: onClick,
-              target: attribute
+              target: attribute,
+              onRelation:
+                object[1].allowObject === true
+                  ? () => {
+                      onRelation(object[1])
+                    }
+                  : undefined
             }}
             options={{ component: plugin.component.RelatedContextSelector }}
             withHover

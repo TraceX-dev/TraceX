@@ -34,7 +34,14 @@
  * ```
  */
 
-import core, { type Client, type Ref, SortingOrder, type Space, type TxOperations } from '@hcengineering/core'
+import core, {
+  type Client,
+  type Ref,
+  type Relation,
+  SortingOrder,
+  type Space,
+  type TxOperations
+} from '@hcengineering/core'
 
 /**
  * Test context provided to the shared test suite
@@ -435,7 +442,7 @@ export function runSharedIntegrationTests (adapterName: string, getContext: () =
           rate: 20
         })
 
-        await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+        await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
           docA: firstTask,
           docB: secondTask,
           association: association._id

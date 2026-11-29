@@ -67,6 +67,7 @@
         "ArrayAnyTrue": "하나 이상의 값이 참",
         "ArrayCountTrue": "참인 값의 수",
         "RelationCount": "관계 수",
+        "RelationAggregate": "관계 집계",
         "FirstValue": "첫 번째 값",
         "LastValue": "마지막 값",
         "Random": "무작위",

@@ -278,6 +278,10 @@ export function createModel (builder: Builder): void {
     func: serverProcess.transform.RelationCount
   })
 
+  builder.mixin(process.function.RelationAggregate, process.class.ProcessFunction, serverProcess.mixin.FuncImpl, {
+    func: serverProcess.transform.RelationAggregate
+  })
+
   builder.mixin(process.function.FirstValue, process.class.ProcessFunction, serverProcess.mixin.FuncImpl, {
     func: serverProcess.transform.FirstValue
   })

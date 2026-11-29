@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,9 +17,11 @@
 import { saveCollabJson } from '@hcengineering/collaboration'
 import core, {
   buildSocialIdString,
+  ClassifierKind,
   configUserAccountUuid,
   coreId,
   DOMAIN_MODEL_TX,
+  DOMAIN_RELATION,
   DOMAIN_SPACE,
   DOMAIN_STATUS,
   DOMAIN_TX,
@@ -34,10 +37,13 @@ import core, {
   TxProcessor,
   type AccountUuid,
   type AnyAttribute,
+  type Association,
   type AttachedDoc,
   type Blob,
   type Class,
+  type Data,
   type Doc,
+  type DocumentUpdate,
   type Domain,
   type PersonId,
   type Ref,
@@ -989,6 +995,11 @@ export const coreOperation: MigrateOperation = {
         func: async (client) => {
           await client.fullReindex()
         }
+      },
+      {
+        state: 'associations-to-classes-v2',
+        mode: 'upgrade',
+        func: migrateAssociationsToClasses
       }
       // ,
       // {
@@ -1046,4 +1057,65 @@ async function cleanOldModel (client: MigrationClient): Promise<void> {
     modifiedBy: core.account.System,
     objectClass: { $nin: ['core:class:Account', 'contact:class:PersonAccount'] }
   })
+}
+
+export async function migrateAssociationsToClasses (client: MigrationClient): Promise<void> {
+  const associationTxes = await client.find<TxCreateDoc<Association>>(DOMAIN_MODEL_TX, {
+    _class: core.class.TxCreateDoc,
+    objectClass: core.class.Association
+  })
+
+  for (const tx of associationTxes) {
+    const attrs = tx.attributes
+    const ops: DocumentUpdate<Association> = {}
+
+    if (attrs?.extends == null) {
+      ops.extends = core.class.Relation
+    }
+    if (attrs?.kind == null) {
+      ops.kind = ClassifierKind.CLASS
+    }
+    if (attrs?.label == null) {
+      ops.label = core.string.Relation
+    }
+
+    if (Object.keys(ops).length === 0) {
+      continue
+    }
+
+    const updatedAttributes: Data<Association> = {
+      ...attrs,
+      ...ops
+    }
+    await client.update(DOMAIN_MODEL_TX, { _id: tx._id }, { attributes: updatedAttributes })
+
+    // Keep in-memory hierarchy and modelDb consistent for subsequent migrations in the same run.
+    const memUpdateTx: TxUpdateDoc<Association> = {
+      _id: generateId(),
+      _class: core.class.TxUpdateDoc,
+      space: core.space.Tx,
+      objectId: tx.objectId,
+      objectClass: core.class.Association,
+      objectSpace: tx.objectSpace,
+      operations: ops,
+      modifiedOn: Date.now(),
+      modifiedBy: core.account.System
+    }
+    client.hierarchy.tx(memUpdateTx)
+    await client.model.tx(memUpdateTx)
+  }
+
+  const associations = client.model.findAllSync(core.class.Association, {})
+  for (const association of associations) {
+    await client.update(
+      DOMAIN_RELATION,
+      {
+        _class: core.class.Relation,
+        association: association._id
+      },
+      {
+        _class: association._id
+      }
+    )
+  }
 }
