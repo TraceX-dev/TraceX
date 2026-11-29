@@ -19,7 +19,8 @@ import core, {
   type Class,
   type Doc,
   type DocumentQuery,
-  type Ref
+  type Ref,
+  type Relation
 } from '@hcengineering/core'
 import { getClient } from '@hcengineering/presentation'
 import { type Filter } from '@hcengineering/view'
@@ -97,7 +98,7 @@ export async function commitPendingRelations (
   relations: PendingRelation[]
 ): Promise<void> {
   for (const rel of relations) {
-    await ops.createDoc(core.class.Relation, core.space.Workspace, {
+    await ops.createDoc<Relation>(rel.association, core.space.Workspace, {
       association: rel.association,
       docA: rel.direction === 'B' ? docId : rel.doc,
       docB: rel.direction === 'B' ? rel.doc : docId

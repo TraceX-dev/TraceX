@@ -67,6 +67,7 @@
     "ArrayAnyTrue": "Хотя бы одно значение истинно",
     "ArrayCountTrue": "Количество истинных значений",
     "RelationCount": "Количество связей",
+    "RelationAggregate": "Агрегация по связи",
     "FirstValue": "Первое значение",
     "LastValue": "Последнее значение",
     "Random": "Случайное",

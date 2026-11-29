@@ -35,6 +35,7 @@ import core, {
   type Mixin,
   type Ref,
   type RelatedDocument,
+  type Relation,
   type Space,
   toRank,
   type TxOperations,
@@ -343,7 +344,9 @@ async function cloneCard (
 
   for (const rel of relationsA) {
     if (config?.excludedRelations?.includes(`${rel.association}_b`) !== true) {
-      await ops.createDoc(core.class.Relation, core.space.Workspace, {
+      const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = rel
+      await ops.createDoc<Relation>(rel.association, core.space.Workspace, {
+        ...relProps,
         docA: targetId,
         docB: rel.docB,
         association: rel.association
@@ -352,7 +355,9 @@ async function cloneCard (
   }
   for (const rel of relationsB) {
     if (config?.excludedRelations?.includes(`${rel.association}_a`) !== true) {
-      await ops.createDoc(core.class.Relation, core.space.Workspace, {
+      const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = rel
+      await ops.createDoc<Relation>(rel.association, core.space.Workspace, {
+        ...relProps,
         docA: rel.docA,
         docB: targetId,
         association: rel.association

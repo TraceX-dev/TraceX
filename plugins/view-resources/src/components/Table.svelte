@@ -24,6 +24,7 @@
     FindOptions,
     Lookup,
     Ref,
+    Relation,
     SortingOrder,
     TxOperations,
     TypedSpace,
@@ -48,7 +49,15 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import { showMenu } from '../actions'
   import view from '../plugin'
-  import { LoadingProps, buildConfigAssociation, buildConfigLookup, buildModel, restrictionStore } from '../utils'
+  import {
+    LoadingProps,
+    buildConfigAssociation,
+    buildConfigLookup,
+    buildModel,
+    parseRelationAttributeKey,
+    resolveRelationTargets,
+    restrictionStore
+  } from '../utils'
   import IconUpDown from './icons/UpDown.svelte'
   import { getResultOptions, getResultQuery } from '../viewOptions'
   import { canEditSpace } from '../visibilityTester'
@@ -91,11 +100,13 @@
 
   let sortOrder = SortingOrder.Descending
 
+  $: effectiveConfig = config.filter((c) => !(typeof c === 'string' ? c : c.key).startsWith('$relation.'))
+
   let lookup = buildConfigLookup(hierarchy, _class, config, options?.lookup)
   let associations = buildConfigAssociation(config)
 
-  $: lookup = buildConfigLookup(hierarchy, _class, config, options?.lookup)
-  $: associations = buildConfigAssociation(config)
+  $: lookup = buildConfigLookup(hierarchy, _class, effectiveConfig, options?.lookup)
+  $: associations = buildConfigAssociation(effectiveConfig)
 
   let _sortKey = prefferedSorting
   let userSorting = false
@@ -345,6 +356,20 @@
     updateAttribute(client, doc, _class, { key, attr: attribute }, value)
   }
 
+  function getRelationOnChange (
+    relation: Relation,
+    attrName: string,
+    attribute: AttributeModel
+  ): ((value: any) => void) | undefined {
+    const attr = attribute.attribute
+    if (readonly || $restrictionStore.readonly || attr === undefined || attr.readonly === true) return undefined
+    if (!canChangeAttr(relation, attr, $permissionsStore)) return undefined
+    return (value: any) => {
+      if (readonly || $restrictionStore.readonly || attr.readonly === true) return
+      void updateAttribute(client, relation, relation._class, { key: attrName, attr }, value)
+    }
+  }
+
   function getOnChange (doc: Doc, attribute: AttributeModel) {
     const attr = attribute.attribute
     if (readonly || $restrictionStore.readonly || isObjectAttributeReadonly(doc, attribute, client.getHierarchy())) {
@@ -378,7 +403,7 @@
       await build(modelOptions)
     }
   })
-  $: void updateModelOptions(client, _class, config, lookup)
+  $: void updateModelOptions(client, _class, effectiveConfig, lookup)
 
   async function build (modelOptions: BuildModelOptions): Promise<void> {
     isBuildingModel = true
@@ -558,21 +583,63 @@
                         />
                       </div>
                     {:else}
-                      <svelte:component
-                        this={attribute.presenter}
-                        value={getValue(attribute, object)}
-                        onChange={getOnChange(object, attribute)}
-                        label={attribute.label}
-                        attribute={attribute.attribute}
-                        {...joinProps(
-                          attribute,
-                          object,
-                          readonly ||
-                            $restrictionStore.readonly ||
-                            !canChangeAttr(object, attribute.attribute, $permissionsStore),
-                          canEditObject
-                        )}
-                      />
+                      {@const relAttr = parseRelationAttributeKey(attribute.key)}
+                      {#if relAttr !== undefined}
+                        {@const relTargets = resolveRelationTargets(object, attribute.key)}
+                        {#if relTargets.length === 1}
+                          <svelte:component
+                            this={attribute.presenter}
+                            value={getObjectValue(relAttr.attrName, relTargets[0])}
+                            onChange={getRelationOnChange(relTargets[0], relAttr.attrName, attribute)}
+                            label={attribute.label}
+                            attribute={attribute.attribute}
+                            {...joinProps(
+                              attribute,
+                              relTargets[0],
+                              readonly ||
+                                $restrictionStore.readonly ||
+                                !canChangeAttr(relTargets[0], attribute.attribute, $permissionsStore),
+                              canEditObject
+                            )}
+                          />
+                        {:else if relTargets.length > 1}
+                          <div class="flex-col flex-gap-1">
+                            {#each relTargets as rel (rel._id)}
+                              <svelte:component
+                                this={attribute.presenter}
+                                value={getObjectValue(relAttr.attrName, rel)}
+                                onChange={getRelationOnChange(rel, relAttr.attrName, attribute)}
+                                label={attribute.label}
+                                attribute={attribute.attribute}
+                                {...joinProps(
+                                  attribute,
+                                  rel,
+                                  readonly ||
+                                    $restrictionStore.readonly ||
+                                    !canChangeAttr(rel, attribute.attribute, $permissionsStore),
+                                  canEditObject
+                                )}
+                              />
+                            {/each}
+                          </div>
+                        {/if}
+                      {:else}
+                        <svelte:component
+                          this={attribute.presenter}
+                          value={getValue(attribute, object)}
+                          onChange={getOnChange(object, attribute)}
+                          label={attribute.label}
+                          attribute={attribute.attribute}
+                          {...joinProps(
+                            attribute,
+                            object,
+                            readonly ||
+                              $restrictionStore.readonly ||
+                              !canChangeAttr(object, attribute.attribute, $permissionsStore),
+                            canEditObject
+                          )}
+                        />
+                      {/if}
                     {/if}
                   </td>
                 {/each}

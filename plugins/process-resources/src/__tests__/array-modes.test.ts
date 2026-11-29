@@ -15,10 +15,26 @@
 
 import card, { type MasterTag } from '@hcengineering/card'
 import core, { generateId } from '@hcengineering/core'
-import type { AnyAttribute, ArrOf, Association, Client, Hierarchy, ModelDb, Type } from '@hcengineering/core'
+import type {
+  AnyAttribute,
+  ArrOf,
+  Association,
+  Client,
+  Doc,
+  Hierarchy,
+  ModelDb,
+  RefTo,
+  Type
+} from '@hcengineering/core'
 import processPlugin, { createContext, parseContext } from '@hcengineering/process'
 import type { Func, Process, ProcessFunction, SelectedRelation } from '@hcengineering/process'
-import { getContext, getDefaultArrayAggregate, getRelationReduceFunc, setArraySourceMode } from '../utils'
+import {
+  getContext,
+  getContextMasterTag,
+  getDefaultArrayAggregate,
+  getRelationReduceFunc,
+  setArraySourceMode
+} from '../utils'
 
 jest.mock('@hcengineering/presentation', () => ({ getClient: jest.fn() }))
 jest.mock('@hcengineering/ui', () => ({ showPopup: jest.fn() }))
@@ -60,10 +76,39 @@ const amounts: Partial<AnyAttribute> = {
   label: core.string.Array,
   type: arrayType
 }
+const linkWeight: Partial<AnyAttribute> = {
+  name: 'weight',
+  attributeOf: association,
+  label: core.string.Number,
+  type: numberType
+}
+const linkApproved: Partial<AnyAttribute> = {
+  name: 'approved',
+  attributeOf: association,
+  label: core.string.Boolean,
+  type: { _class: core.class.TypeBoolean, label: core.string.Boolean }
+}
+const linkDelegateType: RefTo<Doc> = {
+  _class: core.class.RefTo,
+  label: core.string.Ref,
+  to: lineItem
+}
+const linkDelegate: Partial<AnyAttribute> = {
+  name: 'delegate',
+  attributeOf: association,
+  label: core.string.Object,
+  type: linkDelegateType
+}
+const inheritedDocField: Partial<AnyAttribute> = {
+  name: 'modifiedOn',
+  attributeOf: core.class.Doc,
+  label: core.string.Number,
+  type: numberType
+}
 const sum: Func = { func: processPlugin.function.ArraySum, props: {} }
 const count: Func = { func: processPlugin.function.ArrayCountTrue, props: {} }
 
-function makeClient (): Partial<Client> {
+function makeClient (includeRelationAttributes: boolean = false): Partial<Client> {
   const functions: Array<Partial<ProcessFunction>> = [
     {
       _id: sum.func,
@@ -90,14 +135,28 @@ function makeClient (): Partial<Client> {
     findObject: jest.fn().mockImplementation((id) => [links, parent].find((entry) => entry._id === id))
   }
   const hierarchy: Partial<Hierarchy> = {
-    getAllAttributes: jest.fn().mockImplementation((clazz) =>
-      clazz === lineItem
-        ? new Map([
-            ['amount', amount],
-            ['paid', paid]
-          ])
-        : new Map([['amounts', amounts]])
-    ),
+    hasClass: jest.fn().mockReturnValue(true),
+    findAttribute: jest.fn().mockImplementation((clazz, key) => {
+      if (clazz === association && key === 'delegate') return linkDelegate
+      return undefined
+    }),
+    getAllAttributes: jest.fn().mockImplementation((clazz) => {
+      if (clazz === lineItem) {
+        return new Map([
+          ['amount', amount],
+          ['paid', paid]
+        ])
+      }
+      if (clazz === association && includeRelationAttributes) {
+        return new Map([
+          ['weight', linkWeight],
+          ['approved', linkApproved],
+          ['delegate', linkDelegate],
+          ['modifiedOn', inheritedDocField]
+        ])
+      }
+      return new Map([['amounts', amounts]])
+    }),
     getAncestors: jest.fn().mockReturnValue([definition.masterTag]),
     isDerived: jest.fn().mockImplementation((actual, expected) => actual === expected)
   }
@@ -145,5 +204,35 @@ describe('projected array modes in the value editor', () => {
       ...value,
       sourceFunction: last
     })
+  })
+
+  it('exposes own association custom attributes separately from inherited Doc fields', () => {
+    const client = makeClient(true)
+    const attrContext = getContext(
+      client as Client,
+      definition as Process,
+      core.class.TypeNumber,
+      'attribute',
+      undefined,
+      true
+    )
+    expect(attrContext.relations['Line items'].relationAttributes).toEqual([linkWeight, linkApproved])
+    expect(attrContext.relations.Parent.relationAttributes).toBeUndefined()
+
+    const objContext = getContext(client as Client, definition as Process, lineItem, 'object')
+    expect(objContext.relations['Line items'].allowObject).toBe(true)
+    expect(objContext.relations['Line items'].relationAttributes).toEqual([linkDelegate])
+    expect(objContext.relations.Parent.allowObject).toBeUndefined()
+    expect(objContext.relations.Parent.relationAttributes).toBeUndefined()
+
+    const selected: SelectedRelation = {
+      type: 'relation',
+      association,
+      direction: 'B',
+      key: 'delegate',
+      name: 'Line items',
+      relationAttr: true
+    }
+    expect(getContextMasterTag(client as Client, selected, definition as Process)).toBe(lineItem)
   })
 })

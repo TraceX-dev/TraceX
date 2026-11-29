@@ -383,7 +383,7 @@ Aggregations are `pipe` functions. They receive the array of field values after 
 | Dates | `ArrayEarliest`, `ArrayLatest` | `null` |
 | Booleans | `ArrayAllTrue`, `ArrayAnyTrue`, `ArrayCountTrue` | `true`, `false`, `0`, respectively |
 
-If the sum or product exceeds the finite numeric range, the result is `null`. Use `ArrayLength` to count all array entries and `RelationCount` to count association links.
+If the sum or product exceeds the finite numeric range, the result is `null`. Use `ArrayLength` to count all array entries, `RelationCount` to count association links, and `RelationAggregate` to evaluate a per-link binary numeric expression (`leftSource`/`leftKey` `operator` `rightSource`/`rightKey` across `target` card and `relation` link fields) and aggregate the row values (`sum`, `avg`, `min`, `max`, `product`).
 
 ```yaml
 expr:

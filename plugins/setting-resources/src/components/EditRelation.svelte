@@ -32,6 +32,7 @@
   import view from '@hcengineering/view'
   import setting from '../plugin'
   import { clearSettingsStore } from '../store'
+  import ClassAttributes from './ClassAttributes.svelte'
 
   export let association: Association
 
@@ -152,6 +153,9 @@
         <Label label={view.string.AutomationOnly} />
       </span>
       <Toggle bind:on={automationOnly} />
+    </div>
+    <div class="px-4 pb-4">
+      <ClassAttributes _class={association._id} showTitle={false} disabled={false} usePopup />
     </div>
   </div>
 </Modal>

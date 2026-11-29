@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import core, { AnyAttribute, ArrOf, Class, Doc, DocumentQuery, Ref, RefTo } from '@hcengineering/core'
+  import core, { AnyAttribute, ArrOf, Association, Class, Doc, DocumentQuery, Ref, RefTo } from '@hcengineering/core'
   import presentation, { Card, getClient } from '@hcengineering/presentation'
   import { Context, Func, Process, ProcessFunction, SelectedContext } from '@hcengineering/process'
   import {
@@ -39,6 +39,7 @@
   import RelationVersionsEditor from '../settings/RelationVersionsEditor.svelte'
   import FallbackEditor from '../contextEditors/FallbackEditor.svelte'
   import RelationTableConfigPopup from '../contextEditors/RelationTableConfigPopup.svelte'
+  import RelationAggregateConfigPopup from '../contextEditors/RelationAggregateConfigPopup.svelte'
   import FindObjectsEditor from '../contextEditors/FindObjectsEditor.svelte'
 
   export let process: Process
@@ -67,7 +68,12 @@
       const association = client.getModel().findObject(associationId)
       if (association === undefined) return undefined
       return {
-        of: value.direction === 'A' ? association.classA : association.classB,
+        of:
+          value.relationAttr === true
+            ? association._id
+            : value.direction === 'A'
+              ? association.classA
+              : association.classB,
         canAggregate: canAggregateRelation(association, value.direction)
       }
     }
@@ -97,7 +103,7 @@
   $: sourceReduceAttribute = projection !== undefined ? getSourceObjectAttribute(projection.of, attribute) : attribute
   $: fieldKey = process.bindings?.[contextValue.key] ?? contextValue.key
   $: projectedField =
-    projection !== undefined && fieldKey !== '_id' && fieldKey !== ''
+    projection !== undefined && fieldKey !== '_id' && fieldKey !== '' && hierarchy.hasClass(projection.of)
       ? hierarchy.findAttribute(projection.of, fieldKey)
       : undefined
   $: reduceAttribute = projectedField ?? sourceReduceAttribute
@@ -178,8 +184,8 @@
 
   $: functionButtonIndex = transforms.length + (showSourceMode ? 1 : 0)
 
-  function onFallback (): void {
-    showPopup(FallbackEditor, { contextValue, attribute }, elements[functionButtonIndex + 1], (res) => {
+  function onFallback (e: MouseEvent): void {
+    showPopup(FallbackEditor, { contextValue, attribute }, eventToHTMLElement(e), (res) => {
       if (res != null) {
         if (res.value !== undefined) {
           contextValue.fallbackValue = res.value
@@ -354,6 +360,43 @@
       )
       return
     }
+    if (contextValue.func === plugin.function.RelationAggregate) {
+      const props = contextValue.props ?? {}
+      const rawAssociation = props.association
+      if (typeof rawAssociation !== 'string') return
+      const associationId = (process.bindings?.[rawAssociation] ?? rawAssociation) as Ref<Association>
+      const association = client.getModel().findObject(associationId)
+      if (association === undefined) return
+      const direction = props.direction === 'A' ? 'A' : 'B'
+      const targetClass = direction === 'A' ? association.classA : association.classB
+      const resolveKey = (raw: unknown): string | undefined =>
+        typeof raw === 'string' ? (process.bindings?.[raw] ?? raw) : undefined
+      showPopup(
+        RelationAggregateConfigPopup,
+        {
+          association: association._id,
+          targetClass,
+          label: props.name ?? (direction === 'A' ? association.nameA : association.nameB),
+          aggregate: props.aggregate ?? 'sum',
+          leftSource: props.leftSource,
+          leftKey: resolveKey(props.leftKey),
+          operator: props.operator ?? 'multiply',
+          rightSource: props.rightSource,
+          rightKey: resolveKey(props.rightKey)
+        },
+        eventToHTMLElement(e),
+        (res) => {
+          if (res != null && contextValue.type === 'function') {
+            contextValue.props = {
+              ...contextValue.props,
+              ...res
+            }
+            onChange(contextValue)
+          }
+        }
+      )
+      return
+    }
     if (!contextValue.props?.targetClass) return
     showPopup(
       RelationTableConfigPopup,
@@ -431,7 +474,7 @@
   <div class="selectPopup" use:resizeObserver={() => dispatch('changeContent')}>
     <div class="menu-space" />
     <Scroller>
-      {#if contextValue.type === 'function' && (contextValue.func === plugin.function.FindObjects || contextValue.props?.targetClass)}
+      {#if contextValue.type === 'function' && (contextValue.func === plugin.function.FindObjects || contextValue.func === plugin.function.RelationAggregate || contextValue.props?.targetClass)}
         {@const mainFunc = getFunction(contextValue.func)}
         {#if mainFunc !== undefined}
           <!-- svelte-ignore a11y-mouse-events-have-key-events -->
@@ -576,20 +619,24 @@
           on:click={onFallbackChange}
           class="menu-item flex-gap-2 fallback"
         >
-          <div>
+          <div class="flex-col text-left">
             <div class="label">
               <Label label={plugin.string.Required} />
             </div>
-            <div class="text-sm">
+            <div class="text-sm content-dark-color">
               <Label label={plugin.string.FallbackValueError} />
             </div>
           </div>
-          <CheckBox
-            on:click={onFallbackChange}
-            checked={contextValue.fallbackValue === undefined}
-            size={'medium'}
-            kind={'primary'}
-          />
+          <!-- svelte-ignore a11y-click-events-have-key-events -->
+          <!-- svelte-ignore a11y-no-static-element-interactions -->
+          <div on:click|stopPropagation>
+            <CheckBox
+              on:value={onFallbackChange}
+              checked={contextValue.fallbackValue === undefined}
+              size={'medium'}
+              kind={'primary'}
+            />
+          </div>
         </button>
         {#if contextValue.fallbackValue !== undefined}
           <!-- svelte-ignore a11y-mouse-events-have-key-events -->
@@ -625,5 +672,10 @@
 
   .fallback {
     padding-right: 1.25rem;
+  }
+
+  .label {
+    font-weight: 500;
+    color: var(--theme-caption-color);
   }
 </style>

@@ -329,7 +329,7 @@
       })
       if ((exists as AttributeConfig)?.enabled) {
         await addAssociations(result, targetClass, [...parents, [association._id, direction === 'a' ? 1 : -1]])
-        await addAssociationAttributes(result, targetClass, resultName, fullLabel)
+        await addAssociationAttributes(result, targetClass, resultName, fullLabel, association._id)
       }
     }
 
@@ -337,9 +337,14 @@
       result: Config[],
       targetClass: Ref<Class<Doc>>,
       associationKey: string,
-      associationLabel: string
+      associationLabel: string,
+      associationId: Ref<Association>
     ): Promise<void> {
-      const attributes: Array<[string, AnyAttribute]> = Array.from(hierarchy.getAllAttributes(targetClass))
+      const attributes: Array<[string, AnyAttribute]> = []
+      for (const [, attribute] of hierarchy.getOwnAttributes(associationId)) {
+        attributes.push([`$relation.${attribute.name}`, attribute])
+      }
+      attributes.push(...Array.from(hierarchy.getAllAttributes(targetClass)))
       for (const mixin of hierarchy.getAllPossibleMixins(targetClass)) {
         hierarchy.getOwnAttributes(mixin).forEach((attribute) => {
           attributes.push([`${mixin}.${attribute.name}`, attribute])
@@ -365,14 +370,16 @@
         const fieldKey = `${associationKey}.${attributeKey}`
         const fieldLabel = getAssociationLabel(client, fieldKey)
         const translatedLabel = await translate(fieldLabel, {})
+        const isRelationAttr = attributeKey.startsWith('$relation.')
+        const ownerClass = isRelationAttr ? associationId : targetClass
         const clazz = hierarchy.getClass(targetClass)
         const newValue: AttributeConfig = {
           type: 'attribute',
           value: fieldKey,
           label: getEmbeddedLabel(associationLabel + ' > ' + translatedLabel),
           enabled: false,
-          _class: targetClass,
-          icon: clazz.icon
+          _class: ownerClass,
+          icon: isRelationAttr ? (attribute.icon ?? clazz.icon) : clazz.icon
         }
         if (!isExist(result, newValue)) {
           result.push(newValue)
@@ -384,7 +391,7 @@
   }
 </script>
 
-<div class="selectPopup" use:resizeObserver={() => dispatch('changeContent')}>
+<div class="selectPopup view-setting-popup" use:resizeObserver={() => dispatch('changeContent')}>
   <div class="menu-space" />
   <div class="scroll">
     <div class="box">
@@ -410,3 +417,10 @@
   </div>
   <div class="menu-space" />
 </div>
+
+<style lang="scss">
+  .selectPopup.view-setting-popup {
+    min-width: 20rem;
+    max-width: 26rem;
+  }
+</style>

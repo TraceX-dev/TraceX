@@ -16,14 +16,23 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import card, { type MasterTag } from '@hcengineering/card'
-  import core, { Association, Class, Doc, DocumentQuery, Ref, SortingOrder, WithLookup } from '@hcengineering/core'
+  import core, {
+    Association,
+    Class,
+    Doc,
+    DocumentQuery,
+    Ref,
+    Relation,
+    SortingOrder,
+    WithLookup
+  } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { getClient, ObjectCreate } from '@hcengineering/presentation'
   import { Button, IconAdd, Label, Scroller, Section, Switcher, showPopup } from '@hcengineering/ui'
   import { ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
   import { showMenu } from '../actions'
   import { buildRelationCandidatesQuery } from '../relations'
-  import { isRelationColumn, reorderRelationColumns } from '../relation-column-order'
+  import { isRelationColumnForAssociation, reorderRelationColumns } from '../relation-column-order'
   import view from '../plugin'
   import { restrictionStore } from '../utils'
   import DocTable from './DocTable.svelte'
@@ -105,7 +114,7 @@
       async (result) => {
         if (result != null) {
           const client = getClient()
-          await client.createDoc(core.class.Relation, core.space.Workspace, {
+          await client.createDoc<Relation>(association._id, core.space.Workspace, {
             docA: direction === 'B' ? object._id : result._id,
             docB: direction === 'B' ? result._id : object._id,
             association: association._id
@@ -191,12 +200,12 @@
   $: baseClass = client.getHierarchy().getBaseClass(_class)
 
   $: selectedConfig = preference?.config ?? viewlet?.config
-  $: config = selectedConfig?.filter(isRelationColumn)
+  $: config = selectedConfig?.filter((column) => isRelationColumnForAssociation(column, association._id))
 
   async function reorderColumns (from: number, to: number): Promise<void> {
     if (viewlet === undefined || selectedConfig === undefined || loadingViewlet || savingColumnOrder) return
     if (readonly || $restrictionStore.readonly) return
-    const reorderedConfig = reorderRelationColumns(selectedConfig, from, to)
+    const reorderedConfig = reorderRelationColumns(selectedConfig, from, to, association._id)
     if (reorderedConfig === selectedConfig) return
     const viewletId = viewlet._id
 
@@ -281,6 +290,7 @@
       {/if}
       <ViewletsSettingButton
         viewletQuery={{ attachTo: baseClass }}
+        {association}
         kind="tertiary"
         bind:viewlet
         bind:preference

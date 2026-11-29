@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { CardSpace, MasterTag } from '@hcengineering/card'
-  import core, { Association, Class, Doc, Ref, getCurrentAccount } from '@hcengineering/core'
+  import core, { Association, Class, Doc, Ref, Relation, getCurrentAccount } from '@hcengineering/core'
   import { ButtonIcon, getCurrentLocation, IconAdd, navigate, showPopup } from '@hcengineering/ui'
   import { getClient } from '@hcengineering/presentation'
   import card from '../plugin'
@@ -69,7 +69,7 @@
 
   async function createRelation (_id: Ref<Doc>): Promise<void> {
     if (link === undefined) return
-    await client.createDoc(core.class.Relation, core.space.Workspace, {
+    await client.createDoc<Relation>(link.association, core.space.Workspace, {
       association: link.association,
       docA: link.docIsA ? link.docId : _id,
       docB: link.docIsA ? _id : link.docId

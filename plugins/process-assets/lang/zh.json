@@ -67,6 +67,7 @@
     "ArrayAnyTrue": "至少一个值为真",
     "ArrayCountTrue": "真值数量",
     "RelationCount": "关联数量",
+    "RelationAggregate": "关联聚合",
     "FirstValue": "第一个值",
     "LastValue": "最后一个值",
     "Random": "随机",

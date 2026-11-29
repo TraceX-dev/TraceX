@@ -123,6 +123,7 @@ export default plugin(serverProcessId, {
     ArrayAnyTrue: '' as Resource<TransformFunc>,
     ArrayCountTrue: '' as Resource<TransformFunc>,
     RelationCount: '' as Resource<TransformFunc>,
+    RelationAggregate: '' as Resource<TransformFunc>,
     FindObjects: '' as Resource<TransformFunc>,
     FirstValue: '' as Resource<TransformFunc>,
     LastValue: '' as Resource<TransformFunc>,

@@ -71,6 +71,7 @@
     "ArrayAnyTrue": "Algún valor es verdadero",
     "ArrayCountTrue": "Cantidad de valores verdaderos",
     "RelationCount": "Cantidad de relaciones",
+    "RelationAggregate": "Agregación de relación",
     "FirstValue": "Primer valor",
     "LastValue": "Último valor",
     "Random": "Aleatorio",
