@@ -67,6 +67,7 @@
     "ArrayAnyTrue": "Any value is true",
     "ArrayCountTrue": "Count of true values",
     "RelationCount": "Relation count",
+    "RelationAggregate": "Relation aggregate",
     "FirstValue": "First value",
     "LastValue": "Last value",
     "Random": "Random",

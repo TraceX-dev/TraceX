@@ -45,11 +45,23 @@
   import { DropdownIntlItem } from '@hcengineering/ui/src/types'
   import view from '@hcengineering/view'
   import { IconPicker } from '@hcengineering/view-resources'
+  import { createEventDispatcher } from 'svelte'
   import setting from '../plugin'
   import { clearSettingsStore } from '../store'
 
   export let _class: Ref<Class<Doc>>
   export let isCard: boolean = false
+  export let isPopup: boolean = false
+
+  const dispatch = createEventDispatcher()
+
+  function close (): void {
+    if (isPopup) {
+      dispatch('close')
+    } else {
+      clearSettingsStore()
+    }
+  }
 
   let name: string
   let description: string = ''
@@ -92,7 +104,7 @@
       data[k] = v
     }
     await client.createDoc(core.class.Attribute, core.space.Model, data)
-    clearSettingsStore()
+    close()
   }
 
   function getTypes (): DropdownIntlItem[] {
@@ -153,13 +165,11 @@
 
 <Modal
   label={setting.string.CreatingAttribute}
-  type={'type-aside'}
+  type={isPopup ? 'type-popup' : 'type-aside'}
   okLabel={presentation.string.Create}
   okAction={save}
   canSave={typeValid && !(type === undefined || name === undefined || name.trim().length === 0)}
-  onCancel={() => {
-    clearSettingsStore()
-  }}
+  onCancel={close}
 >
   <svelte:fragment slot="actions">
     <ButtonIcon icon={IconDelete} size={'small'} kind={'tertiary'} />

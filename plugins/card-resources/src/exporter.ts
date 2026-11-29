@@ -19,6 +19,7 @@ import core, {
   type AttachedData,
   type AttachedDoc,
   type Class,
+  ClassifierKind,
   type Data,
   type Doc,
   type EnumOf,
@@ -104,7 +105,16 @@ export async function importModule (json: string, createNew: boolean = false): P
           attachedDoc._id
         )
       } else {
-        await apply.createDoc(elem._class, elem.space, stripData(elem), elem._id)
+        const createData =
+          elem._class === core.class.Association
+            ? {
+                extends: core.class.Relation,
+                kind: ClassifierKind.CLASS,
+                label: core.string.Relation,
+                ...stripData(elem)
+              }
+            : stripData(elem)
+        await apply.createDoc(elem._class, elem.space, createData, elem._id)
       }
     }
     const result = await apply.commit(true)
@@ -202,6 +212,15 @@ async function exportModules (ids: Array<Ref<Class<Doc>>>, format: 'json' | 'yam
   const processed = new Set<Ref<Doc>>()
   const res: Doc[] = []
   for (const id of moduleTypes) res.push(...(await exportType(id, processed, format === 'yaml')))
+  for (const association of associations.values()) {
+    for (const [, attr] of hierarchy.getOwnAttributes(association._id)) {
+      const exported = await exportAttribute(attr, model, hierarchy)
+      res.push(...exported.docs)
+      for (const req of exported.required) {
+        res.push(...(await exportType(req, processed, format === 'yaml')))
+      }
+    }
+  }
   const unique = Array.from(new Map([...res, ...associations.values()].map((doc) => [doc._id, doc])).values())
   const clear = unique.map(strip)
   if (format === 'json') return JSON.stringify(clear)

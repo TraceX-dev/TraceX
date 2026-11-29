@@ -67,6 +67,7 @@
     "ArrayAnyTrue": "En az bir değer doğru",
     "ArrayCountTrue": "Doğru değerlerin sayısı",
     "RelationCount": "İlişki sayısı",
+    "RelationAggregate": "İlişki toplamı",
     "FirstValue": "İlk değer",
     "LastValue": "Son değer",
     "Random": "Rastgele",

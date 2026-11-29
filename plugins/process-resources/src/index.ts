@@ -24,6 +24,7 @@ import SelectionSpaceEditor from './components/settings/SelectionSpaceEditor.sve
 import RoleEditor from './components/contextEditors/RoleEditor.svelte'
 import FindObjectsEditor from './components/contextEditors/FindObjectsEditor.svelte'
 import RelationTableEditor from './components/contextEditors/RelationTableEditor.svelte'
+import RelationAggregateEditor from './components/contextEditors/RelationAggregateEditor.svelte'
 import ErrorPresenter from './components/ErrorPresenter.svelte'
 import ExecutionMyToDos from './components/ExecutionMyToDos.svelte'
 import ExecutonPresenter from './components/ExecutonPresenter.svelte'
@@ -104,6 +105,7 @@ import SplitEditor from './components/transformEditors/SplitEditor.svelte'
 import NumberPresenter from './components/transformPresenters/NumberPresenter.svelte'
 import RolePresenter from './components/transformPresenters/RolePresenter.svelte'
 import RelationTablePresenter from './components/transformPresenters/RelationTablePresenter.svelte'
+import RelationAggregatePresenter from './components/transformPresenters/RelationAggregatePresenter.svelte'
 import ExecutionRefPresenter from './components/ExecutionRefPresenter.svelte'
 import ActionTypePresenter from './components/ActionTypePresenter.svelte'
 import LockFieldEditor from './components/settings/LockFieldEditor.svelte'
@@ -165,6 +167,7 @@ export default async (): Promise<Resources> => ({
     RoleEditor,
     FindObjectsEditor,
     RelationTableEditor,
+    RelationAggregateEditor,
     ActionsPresenter,
     StatePresenter,
     TriggerPresenter,
@@ -225,7 +228,8 @@ export default async (): Promise<Resources> => ({
   transformPresenter: {
     NumberPresenter,
     RolePresenter,
-    RelationTablePresenter
+    RelationTablePresenter,
+    RelationAggregatePresenter
   },
   transformEditor: {
     ArrayElementEditor,

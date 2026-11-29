@@ -492,6 +492,7 @@ export default plugin(processId, {
     ArrayAnyTrue: '' as Ref<ProcessFunction>,
     ArrayCountTrue: '' as Ref<ProcessFunction>,
     RelationCount: '' as Ref<ProcessFunction>,
+    RelationAggregate: '' as Ref<ProcessFunction>,
     FindObjects: '' as Ref<ProcessFunction>,
     FirstValue: '' as Ref<ProcessFunction>,
     LastValue: '' as Ref<ProcessFunction>,

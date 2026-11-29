@@ -149,31 +149,11 @@ export class TAttachedDoc extends TDoc implements AttachedDoc {
     collection!: string
 }
 
-@Model(core.class.Association, core.class.Doc, DOMAIN_MODEL)
-export class TAssociation extends TDoc implements Association {
-  classA!: Ref<Class<Doc>>
-
-  classB!: Ref<Class<Doc>>
-
-  nameA!: string
-
-  nameB!: string
-
-  type!: '1:1' | '1:N' | 'N:N'
-
-  @Prop(TypeIntlString(), core.string.Description)
-    description?: IntlString
-
-  automationOnly?: boolean
-
-  filterA?: string
-
-  filterB?: string
-}
-
 @Model(core.class.Relation, core.class.Doc, DOMAIN_RELATION)
 @UX(core.string.Relation)
 export class TRelation extends TDoc implements Relation {
+  declare _class: Ref<Association>
+
   docA!: Ref<Doc<Space>>
 
   docB!: Ref<Doc<Space>>
@@ -246,6 +226,28 @@ export class TInterface extends TDoc implements Interface<Doc> {
   kind!: ClassifierKind
   label!: IntlString
   extends?: Ref<Interface<Doc>>[]
+}
+
+@Model(core.class.Association, core.class.Class)
+export class TAssociation extends TClass implements Association {
+  classA!: Ref<Class<Doc>>
+
+  classB!: Ref<Class<Doc>>
+
+  nameA!: string
+
+  nameB!: string
+
+  type!: '1:1' | '1:N' | 'N:N'
+
+  @Prop(TypeIntlString(), core.string.Description)
+    description?: IntlString
+
+  automationOnly?: boolean
+
+  filterA?: string
+
+  filterB?: string
 }
 
 @UX(core.string.Enum)

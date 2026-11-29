@@ -87,6 +87,7 @@ import {
   type AnySvelteComponent,
   type Location
 } from '@hcengineering/ui'
+import { parseRelationAttributeKey, resolveRelationTargets } from './relation-attributes'
 import view, {
   AttributeCategoryOrder,
   type AttributeCategory,
@@ -109,6 +110,9 @@ import contact, {
 } from '@hcengineering/contact'
 import { get, writable } from 'svelte/store'
 import plugin from './plugin'
+
+export { parseRelationAttributeKey, resolveRelationTargets }
+export type { ParsedRelationAttributeKey } from './relation-attributes'
 import { noCategory } from './viewOptions'
 
 export { getFiltredKeys, isCollectionAttr } from '@hcengineering/presentation'
@@ -592,7 +596,20 @@ export async function buildModel (options: BuildModelOptions): Promise<Attribute
     .map((key) => (typeof key === 'string' ? { key } : key))
     .map(async (key) => {
       try {
-        // Check if it is a mixin attribute configuration
+        // Check if it is a direct relation attribute ($relation.<associationId>.<attrName>)
+        const directRelationAttr = parseRelationAttributeKey(key.key)
+        if (directRelationAttr?.isDirect === true) {
+          return await getAttributePresenter(
+            options.client,
+            directRelationAttr.associationId,
+            directRelationAttr.attrName,
+            {
+              ...key,
+              sortingKey: ''
+            }
+          )
+        }
+        // Check if it is an association column or association sub-field / relation attribute
         if (key.key.startsWith('$associations')) {
           return await getRelationPresenter(options.client, key)
         }
@@ -665,6 +682,14 @@ async function getRelationPresenter (client: Client, key: BuildModelKey): Promis
   // Check if there are sub-field parts after the last association segment
   const subFieldParts = parts.slice(lastAssocIndex + 2)
   if (subFieldParts.length > 0) {
+    // Relation's own custom attribute ($associations.<assocId>_<dir>.$relation.<attrName>)
+    if (subFieldParts[0] === '$relation' && subFieldParts.length >= 2) {
+      const attrName = subFieldParts.slice(1).join('.')
+      return await getAttributePresenter(client, assocId, attrName, {
+        ...key,
+        sortingKey: ''
+      })
+    }
     // Sub-field key: resolve attribute presenter for the specific field
     let attributeClass = _class
     let attrName = subFieldParts.join('.')
@@ -1166,6 +1191,11 @@ export function getCategorySpaces (categories: CategoryType[]): Array<Ref<Space>
  */
 export function getAttributeValue (attribute: AttributeModel, object: Doc, hierarchy: Hierarchy): any {
   const assoc = '$associations'
+  const directRel = parseRelationAttributeKey(attribute.key)
+  if (directRel?.isDirect === true) {
+    const relation = (object as WithLookup<Doc>).$relation
+    return relation !== undefined ? getObjectValue(directRel.attrName, relation) : undefined
+  }
   if (attribute.castRequest !== undefined && attribute.castRequest !== null) {
     return getObjectValue(
       attribute.key.substring(attribute.castRequest.length + 1),
@@ -1173,7 +1203,7 @@ export function getAttributeValue (attribute: AttributeModel, object: Doc, hiera
     )
   }
   if (attribute.key.startsWith(assoc)) {
-    // Check if this is a sub-field key (e.g., $associations.assocId_b.fieldName)
+    // Check if this is a sub-field key (e.g., $associations.assocId_b.fieldName or $associations.assocId_b.$relation.fieldName)
     const subField = getAssociationSubField(attribute.key)
     if (subField !== undefined) {
       return getObjectValue(subField, object)
@@ -1293,7 +1323,15 @@ export function getKeyLabel<T extends Doc> (
 ): IntlString {
   const h = client.getHierarchy()
   if (key.startsWith('$relation')) {
-    // Handle association: $relation.[associationId]
+    const directRel = parseRelationAttributeKey(key)
+    if (directRel?.isDirect === true) {
+      const attr = h.findAttribute(directRel.associationId, directRel.attrName)
+      if (attr !== undefined) {
+        return attr.shortLabel ?? attr.label
+      }
+      return key as IntlString
+    }
+    // Handle association: $relation.[associationId].[A|B]
     const parts = key.split('.')
     if (parts.length === 3) {
       const associationId = parts[1] as Ref<Association>
@@ -1322,6 +1360,9 @@ export function getKeyLabel<T extends Doc> (
     const targetClass = direction === 'a' ? assoc.classA : assoc.classB
     const assocName = direction === 'a' ? assoc.nameA : assoc.nameB
 
+    if (parts.length > 3 && parts[2] === '$relation') {
+      return getKeyLabel(client, assocId, parts.slice(3).join('.'), undefined)
+    }
     if (parts.length > 2) {
       return getKeyLabel(client, targetClass, parts.slice(2).join('.'), undefined)
     }

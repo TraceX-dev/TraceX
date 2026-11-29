@@ -1,7 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
 // Copyright © 2026 TraceX SAS.
-// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +14,16 @@
 // limitations under the License.
 //
 
-import core, { ArrOf, checkMixinKey, Doc, getObjectValue, type ModelDb, RefTo } from '@hcengineering/core'
+import core, {
+  ArrOf,
+  checkMixinKey,
+  type Class,
+  Doc,
+  getObjectValue,
+  type ModelDb,
+  type Ref,
+  RefTo
+} from '@hcengineering/core'
 import { getEmbeddedLabel, getResource } from '@hcengineering/platform'
 import process, {
   Execution,
@@ -240,15 +248,22 @@ async function getRelationValue (
     if (shouldBeArray) return []
     throw processError(process.error.RelatedObjectNotFound, { attr: name })
   }
-  const ids = relations.map((it) => {
-    return context.direction === 'A' ? it.docA : it.docB
-  })
-  const target = await control.client.findAll(targetClass, { _id: { $in: ids } })
-  if (target.length === 0) throw processError(process.error.RelatedObjectNotFound, { attr: context.name })
+  const sourceClass: Ref<Class<Doc>> = context.relationAttr === true ? assoc._id : targetClass
+  let target: Doc[]
+  if (context.relationAttr === true) {
+    target = relations
+  } else {
+    const ids = relations.map((it) => {
+      return context.direction === 'A' ? it.docA : it.docB
+    })
+    target = await control.client.findAll(targetClass, { _id: { $in: ids } })
+    if (target.length === 0) throw processError(process.error.RelatedObjectNotFound, { attr: context.name })
+  }
   const realKey = resolveAttributeId(_process, context.key)
   const hierarchy = control.client.getHierarchy()
-  const attr = realKey !== '' ? hierarchy.findAttribute(targetClass, realKey) : undefined
-  const key = checkMixinKey(realKey, targetClass, hierarchy)
+  const hasSourceClass = typeof hierarchy.hasClass !== 'function' || hierarchy.hasClass(sourceClass)
+  const attr = realKey !== '' && hasSourceClass ? hierarchy.findAttribute(sourceClass, realKey) : undefined
+  const key = hasSourceClass ? checkMixinKey(realKey, sourceClass, hierarchy) : realKey
   if (context.sourceFunction !== undefined) {
     const transform = model.findObject(context.sourceFunction.func)
     if (transform === undefined) {

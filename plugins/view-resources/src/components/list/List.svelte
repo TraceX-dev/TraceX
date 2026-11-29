@@ -30,7 +30,7 @@
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import { SelectionFocusProvider } from '../../selection'
-  import { buildConfigLookup } from '../../utils'
+  import { buildConfigAssociation, buildConfigLookup } from '../../utils'
   import { getResultOptions, getResultQuery } from '../../viewOptions'
   import ListCategories from './ListCategories.svelte'
 
@@ -71,11 +71,14 @@
   const docsQuery = createQuery()
   const docsQuerySlow = createQuery()
 
-  $: lookup = buildConfigLookup(client.getHierarchy(), _class, config, options?.lookup)
+  $: effectiveConfig = config.filter((c) => !(typeof c === 'string' ? c : c.key).startsWith('$relation.'))
+  $: lookup = buildConfigLookup(client.getHierarchy(), _class, effectiveConfig, options?.lookup)
+  $: associations = buildConfigAssociation(effectiveConfig)
   $: configOptions = options
   $: resultOptions = {
     ...configOptions,
     ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
+    ...(associations !== undefined && associations.length > 0 ? { associations } : {}),
     ...(orderBy !== undefined ? { sort: { [orderBy[0]]: orderBy[1] } } : {})
   }
 
@@ -207,7 +210,7 @@
     query={resultQuery}
     {lookup}
     {baseMenuClass}
-    {config}
+    config={effectiveConfig}
     {configurations}
     {viewOptions}
     {viewOptionsConfig}

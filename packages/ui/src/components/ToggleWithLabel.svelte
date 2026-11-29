@@ -1,6 +1,7 @@
 <!--
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -18,38 +19,51 @@
 
   import Toggle from './Toggle.svelte'
   import Label from './Label.svelte'
+  import { tooltip } from '../tooltips'
   import { createEventDispatcher } from 'svelte'
 
   export let label: IntlString
   export let description: IntlString | undefined = undefined
   export let on: boolean = false
   export let disabled: boolean = false
+  export let truncate: boolean = false
 
   const dispatch = createEventDispatcher()
 </script>
 
-<div class="flex-between w-full">
-  <div class="caption">
+<div class="flex-between w-full min-w-0">
+  <div class="caption" class:truncate use:tooltip={truncate ? { label } : undefined}>
     <Label {label} />
     {#if description}
       <span><Label label={description} /></span>
     {/if}
   </div>
-  <Toggle
-    bind:on
-    {disabled}
-    on:change={() => {
-      dispatch('change', on)
-    }}
-  />
+  <div class="flex-no-shrink">
+    <Toggle
+      bind:on
+      {disabled}
+      on:change={() => {
+        dispatch('change', on)
+      }}
+    />
+  </div>
 </div>
 
 <style lang="scss">
   .caption {
+    flex: 1;
+    min-width: 0;
     margin-right: 1rem;
     color: var(--caption-color);
     -webkit-user-select: none;
     user-select: none;
+
+    &.truncate {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
     span {
       display: block;
       font-size: 0.75rem;

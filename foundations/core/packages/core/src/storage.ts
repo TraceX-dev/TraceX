@@ -17,7 +17,7 @@
 
 import type { Asset, Resource } from '@hcengineering/platform'
 
-import type { Association, AttachedDoc, Class, Doc, Domain, Ref, Space } from './classes'
+import type { Association, AttachedDoc, Class, Doc, Domain, Ref, Relation, Space } from './classes'
 import type { Tx } from './tx'
 import type { KeysByType } from './utils'
 import { VersionableDoc } from './versioning'
@@ -212,6 +212,7 @@ export type LookupData<T extends Doc> = Partial<RefsAsDocs<T>>
 export type WithLookup<T extends Doc> = T & {
   $lookup?: LookupData<T>
   $associations?: Record<string, WithLookup<Doc>[]>
+  $relation?: Relation
   $source?: {
     $score: number // Score for document result
     [key: string]: any

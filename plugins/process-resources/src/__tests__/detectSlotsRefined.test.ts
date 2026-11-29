@@ -1218,4 +1218,156 @@ describe('detectSlots refined', () => {
     expect(slots[attemptsSlotName].memberOf).toBeUndefined()
     expect(slots[attemptNumSlotName].memberOf).toBe(`__SLOT_${testResultSlotName}__`)
   })
+
+  test('Test 23: Relation custom attribute in $relation(...,relation) registers attribute slot under association', async () => {
+    const mainClassId = '69c1c342fe49e50bc1ca7fcf'
+    const targetClassId = '69beeeba92ba480730625f97'
+    const assocId = '69d1a000fe49e50bc1ca0001'
+    const weightAttrId = 'custom68f7bb1d9cc1dda7cedf9999'
+
+    const assocDoc = {
+      _id: assocId,
+      _class: core.class.Association,
+      classA: mainClassId,
+      classB: targetClassId,
+      nameA: 'Parent',
+      nameB: 'Line items',
+      type: '1:N'
+    }
+    const targetClassDoc = {
+      _id: targetClassId,
+      _class: core.class.Class,
+      name: 'LineItem',
+      label: 'Line Item'
+    }
+    const weightAttrDoc = {
+      _id: weightAttrId,
+      _class: core.class.Attribute,
+      attributeOf: assocId,
+      name: 'weight',
+      label: 'Weight',
+      type: { _class: core.class.TypeNumber, label: core.string.Number }
+    }
+
+    m.findObject = jest.fn().mockImplementation((id) => {
+      if (id === assocId) return assocDoc
+      if (id === targetClassId) return targetClassDoc
+      if (id === weightAttrId) return weightAttrDoc
+      if (id === 'process:method:UpdateCard') return { _id: 'process:method:UpdateCard', requiredParams: [] }
+      return undefined
+    })
+
+    h.hasClass = jest.fn().mockReturnValue(true)
+    h.findAttribute = jest.fn().mockImplementation((tag, attrId) => {
+      if (tag === assocId && (attrId === 'weight' || attrId === weightAttrId)) return weightAttrDoc
+      return undefined
+    })
+
+    const transitions = [
+      {
+        _id: 'tr1',
+        actions: [
+          {
+            _id: 'act1',
+            methodId: 'process:method:UpdateCard',
+            params: {
+              totalWeight: `\${$relation(${assocId},B,weight,Line items,relation)}`
+            }
+          }
+        ]
+      }
+    ]
+
+    const slots: Record<string, any> = {}
+    const bindings: Record<string, string> = {}
+    detectSlots({ masterTag: mainClassId } as any, transitions as any[], slots, bindings, m, h)
+
+    expect(slots['Line items']).toBeDefined()
+    expect(slots['Line items'].slotKind).toBe('association')
+    expect(slots.weight).toBeDefined()
+    expect(slots.weight.slotKind).toBe('attribute')
+    expect(slots.weight.memberOf).toBe('__SLOT_Line items__')
+    expect(bindings.weight).toBe('weight')
+  })
+
+  test('Test 24: RelationAggregate registers association, target field, and relation field slots', async () => {
+    const mainClassId = '69c1c342fe49e50bc1ca7fcf'
+    const targetClassId = '69beeeba92ba480730625f97'
+    const assocId = '69d1a000fe49e50bc1ca0002'
+    const priceAttrId = 'custom68f7bb1d9cc1dda7cedf8881'
+    const qtyAttrId = 'custom68f7bb1d9cc1dda7cedf8882'
+
+    const assocDoc = {
+      _id: assocId,
+      _class: core.class.Association,
+      classA: mainClassId,
+      classB: targetClassId,
+      nameA: 'Order',
+      nameB: 'Items',
+      type: '1:N'
+    }
+    const targetClassDoc = {
+      _id: targetClassId,
+      _class: core.class.Class,
+      name: 'Product',
+      label: 'Product'
+    }
+    const priceAttrDoc = {
+      _id: priceAttrId,
+      _class: core.class.Attribute,
+      attributeOf: targetClassId,
+      name: 'price',
+      label: 'Price',
+      type: { _class: core.class.TypeNumber, label: core.string.Number }
+    }
+    const qtyAttrDoc = {
+      _id: qtyAttrId,
+      _class: core.class.Attribute,
+      attributeOf: assocId,
+      name: 'quantity',
+      label: 'Quantity',
+      type: { _class: core.class.TypeNumber, label: core.string.Number }
+    }
+
+    m.findObject = jest.fn().mockImplementation((id) => {
+      if (id === assocId) return assocDoc
+      if (id === targetClassId) return targetClassDoc
+      if (id === priceAttrId) return priceAttrDoc
+      if (id === qtyAttrId) return qtyAttrDoc
+      if (id === 'process:method:UpdateCard') return { _id: 'process:method:UpdateCard', requiredParams: [] }
+      return undefined
+    })
+
+    h.hasClass = jest.fn().mockReturnValue(true)
+    h.findAttribute = jest.fn().mockImplementation((tag, attrId) => {
+      if (tag === targetClassId && (attrId === 'price' || attrId === priceAttrId)) return priceAttrDoc
+      if (tag === assocId && (attrId === 'quantity' || attrId === qtyAttrId)) return qtyAttrDoc
+      return undefined
+    })
+
+    const transitions = [
+      {
+        _id: 'tr1',
+        actions: [
+          {
+            _id: 'act1',
+            methodId: 'process:method:UpdateCard',
+            params: {
+              total: `\${=>RelationAggregate(association="${assocId}",direction="B",name="Items",aggregate="sum",leftSource="target",leftKey="price",operator="multiply",rightSource="relation",rightKey="quantity")}`
+            }
+          }
+        ]
+      }
+    ]
+
+    const slots: Record<string, any> = {}
+    const bindings: Record<string, string> = {}
+    detectSlots({ masterTag: mainClassId } as any, transitions as any[], slots, bindings, m, h)
+
+    expect(slots.Items?.slotKind).toBe('association')
+    expect(slots.price?.slotKind).toBe('attribute')
+    expect(slots.price?.memberOf).toBe('__SLOT_Product__')
+    expect(slots.quantity?.slotKind).toBe('attribute')
+    expect(slots.quantity?.memberOf).toBe('__SLOT_Items__')
+  })
 })
