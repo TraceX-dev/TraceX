@@ -18,7 +18,7 @@ import { setMetadata } from '@hcengineering/platform'
 import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import { getLoginInfoByToken, getLoginWithWorkspaceInfo } from '../operations'
 import { accountPlugin } from '../plugin'
-import type { AccountDB, ApiKey, SocialId } from '../types'
+import type { AccountDB, ApiKey, Query, SocialId } from '../types'
 import { account, identityDatabase } from './external-access-fixture'
 import { selectWorkspace } from '../utils'
 
@@ -57,6 +57,17 @@ function fixture (): AccountDB {
     }
   ]
   for (const identity of socialIds) identities.set(identity.value, identity)
+  db.socialId.findOne = jest.fn(async (query: Query<SocialId>) => {
+    return (
+      [...identities.values()].find(
+        (identity) =>
+          identity._id === query._id &&
+          identity.personUuid === query.personUuid &&
+          (query.type === undefined || identity.type === query.type) &&
+          (query.value === undefined || identity.value === query.value)
+      ) ?? null
+    )
+  })
   db.socialId.find = jest.fn().mockImplementation(async () => [...identities.values()])
   const personCollection: Partial<AccountDB['person']> = {
     findOne: jest.fn().mockResolvedValue({ uuid: account, firstName: 'Ben', lastName: 'Liden' })
@@ -97,13 +108,27 @@ it('preserves the first ordinary social identity while selecting the primary ide
   expect(login.primarySocialId).toBe(humanId)
 })
 
+it('keeps deleted identities in history without selecting them as authors', async () => {
+  const db = fixture()
+  const identities = await db.socialId.find({ personUuid: account })
+  jest
+    .mocked(db.socialId.find)
+    .mockResolvedValue(
+      identities.map((identity) => (identity._id === emailId ? { ...identity, isDeleted: true } : identity))
+    )
+  const login = await getLoginWithWorkspaceInfo(ctx, db, null, generateToken(account, workspace))
+
+  expect(login.socialIds).toContainEqual(expect.objectContaining({ _id: emailId, isDeleted: true }))
+  expect(login.socialId).toBe(humanId)
+})
+
 it('returns the credential-bound external identity even when the user has a normal primary identity', async () => {
   const login = await getLoginWithWorkspaceInfo(
     ctx,
     fixture(),
     null,
     generateToken(account, workspace, {
-      externalSocialId: externalId,
+      socialId: externalId,
       externalSource: 'codex'
     })
   )
@@ -143,7 +168,7 @@ it('validates an external OAuth author in the lightweight login response', async
     db,
     null,
     generateToken(account, workspace, {
-      externalSocialId: externalId,
+      socialId: externalId,
       externalSource: 'codex'
     })
   )
@@ -151,7 +176,7 @@ it('validates an external OAuth author in the lightweight login response', async
 })
 
 it.each([getLoginInfoByToken, getLoginWithWorkspaceInfo])(
-  'ignores external fields on previously issued API keys (%p)',
+  'uses the signed personal author even when an API key is also present (%p)',
   async (method) => {
     const db = fixture()
     const login = await method(
@@ -160,28 +185,28 @@ it.each([getLoginInfoByToken, getLoginWithWorkspaceInfo])(
       null,
       generateToken(account, workspace, {
         apiKey: 'key-1',
-        externalSocialId: externalId,
-        externalSource: 'codex'
+        socialId: humanId
       })
     )
-    expect(login).toMatchObject({ primarySocialId: humanId, socialId: emailId })
+    expect(login).toMatchObject({ primarySocialId: humanId, socialId: humanId })
   }
 )
 
-it.each([false, true])(
-  'selects a workspace for an API key without creating an external author (external fields: %s)',
-  async (hasExternalFields) => {
+it.each([undefined, humanId])(
+  'preserves the author claim during an API key workspace exchange (%s)',
+  async (socialId) => {
     const db = fixture()
     const extra: Record<string, string> = {
       apiKey: 'key-1',
-      ...(hasExternalFields ? { externalSocialId: externalId, externalSource: 'codex' } : {})
+      ...(socialId === undefined ? {} : { socialId })
     }
     const login = await selectWorkspace(ctx, db, null, generateToken(account, workspace, extra), {
       workspaceUrl: 'ws1',
       kind: 'external'
     })
     if (login.token === undefined) throw new Error('Missing workspace token')
-    expect(login.socialId).toBeUndefined()
+    expect(login.socialId).toBe(socialId)
+    expect(decodeToken(login.token).extra?.socialId).toBe(socialId)
     expect(decodeToken(login.token).extra?.apiKey).toBe('key-1')
     expect(db.socialId.insertOne).not.toHaveBeenCalled()
   }
@@ -210,7 +235,7 @@ it('rejects an external identity that is not present for the claimed source', as
       fixture(),
       null,
       generateToken(account, workspace, {
-        externalSocialId: externalId,
+        socialId: externalId,
         externalSource: 'claude'
       })
     )

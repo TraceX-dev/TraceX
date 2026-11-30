@@ -47,9 +47,12 @@ import { createPackageAuthorizer, type PackageAuthorizer } from './package-autho
 
 const SERVER_NAME = 'tracex-mcp'
 const SERVER_VERSION = '0.1.0'
-const SERVER_INSTRUCTIONS = `Use only authorized TraceX workspaces. Never request or expose tokens. Discover IDs and fields through read-only tools and follow their schemas. Mutate only with user intent, reload existing objects, respect readonly/history errors and report the target workspace.
+const SERVER_INSTRUCTIONS = `Use only authorized TraceX workspaces. Never request or expose tokens. Discover IDs and fields through read-only tools and follow their schemas. Mutate only with user intent. Reload existing objects before editing them. Respect readonly/history errors and state the target workspace when reporting changes.
 
-Call ${meWorkspacesToolId} to discover workspaces authorized by this connection. A connection may be restricted to one workspace. Pass the exact short URL from the returned url field as the workspace argument. There is no implicit current or last-used workspace. When the intended workspace is ambiguous, ask the user before proceeding. Do not guess from duplicate workspace or object names. State the target workspace when reporting changes.
+Call ${meWorkspacesToolId} once to discover workspaces authorized by this connection. Reuse the exact short URL from the returned url field as the workspace argument throughout the conversation, even when the connection is restricted to one workspace. Repeat discovery when the connection changes, workspace access fails, or the intended workspace becomes ambiguous. If it remains ambiguous, ask the user before proceeding. Do not guess from duplicate workspace or object names.
+
+When the workspace and chat target are already known from tool results, call chat_send directly. Read chat history only when needed to understand the request or identify the destination. Appending a message to an identified chat or thread requires no reload.
+
 For packages, read ${packageAuthoringGuideToolId}, then only relevant sections and installed contracts. Own technical choices; do not ask managers to select triggers, storage keys or process architecture. Record reasonable assumptions in the draft review. Ask concise business questions only for material contradictions, outcome-changing missing rules or unconfirmed required capabilities. Search reusable packages before new logic; never invent APIs or runtime behavior. To add a Marketplace process to a card package draft, follow Reusing a Marketplace process and use package_add_dependency with the verified release lock and parent bindings. Do not copy, rewrite or add a wrapper process. Validate and save the requested draft with its dependencies; UI installation applies the complete tree later. MCP never installs, executes or publishes. The guide distinguishes draft edits from new package versions.
 
 Prefer narrow queries, practical limits and structuredContent. Reuse retrieved guidance and contracts during the task instead of repeatedly loading whole documents or unchanged YAML. Correct invalid arguments from tool diagnostics.`
@@ -150,7 +153,7 @@ export function createMcpServer (
         ...tool.inputSchema.properties,
         workspace: {
           type: 'string',
-          description: `Exact value of url returned by ${meWorkspacesToolId}.`
+          description: `Reuse the exact url value returned by ${meWorkspacesToolId} for this workspace.`
         }
       },
       required: [...(tool.inputSchema.required ?? []), 'workspace']
@@ -210,7 +213,7 @@ export function createMcpServer (
             {
               error: {
                 code: 'workspace_operation_failed',
-                message: `The operation failed. Verify the workspace with ${meWorkspacesToolId} and reload the object before retrying. If the TraceX session has expired, reconnect.`,
+                message: `The operation failed. If workspace access failed, verify the workspace with ${meWorkspacesToolId}. If the TraceX session has expired, reconnect. Before retrying a write, verify whether it already took effect.`,
                 workspace
               }
             },

@@ -17,22 +17,22 @@ import { externalIdentityValue, SocialIdType, type AccountUuid, type PersonId } 
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import type { AccountDB } from './types'
 
-/** Validates the external identity bound to an issued credential. */
-export async function resolveExternalSocialId (
+/** Validates the author bound to a signed token. */
+export async function resolveTokenSocialId (
   db: AccountDB,
   account: AccountUuid,
   extra: Record<string, unknown> | undefined
 ): Promise<PersonId | undefined> {
-  if (extra?.externalSocialId == null) return undefined
-  if (typeof extra.externalSocialId !== 'string' || typeof extra.externalSource !== 'string') {
+  const socialId = extra?.socialId
+  if (socialId === undefined) return undefined
+  const source = extra?.externalSource
+  if (typeof socialId !== 'string' || socialId === '' || (source !== undefined && typeof source !== 'string')) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Unauthorized, {}))
   }
-  const socialId = extra.externalSocialId as PersonId
   const identity = await db.socialId.findOne({
-    _id: socialId,
+    _id: socialId as PersonId,
     personUuid: account,
-    type: SocialIdType.EXTERNAL,
-    value: externalIdentityValue(account, extra.externalSource),
+    ...(source === undefined ? {} : { type: SocialIdType.EXTERNAL, value: externalIdentityValue(account, source) }),
     isDeleted: { $ne: true },
     verifiedOn: { $gt: 0 }
   })

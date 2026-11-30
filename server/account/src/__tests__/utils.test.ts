@@ -1630,7 +1630,7 @@ describe('account utils', () => {
         allowReadOnlyGuest: true
       }
       const claims: Record<string, string> = {
-        externalSocialId: 'author',
+        socialId: 'author',
         externalSource: 'codex',
         admin: 'true'
       }
@@ -1682,16 +1682,14 @@ describe('account utils', () => {
         expect(generateToken).not.toHaveBeenCalled()
       })
 
-      it('preserves guest fallback for a removed member with an admin claim', async () => {
-        ;(mockDb.getWorkspaceRole as jest.Mock)
-          .mockResolvedValueOnce(null)
-          .mockResolvedValueOnce(AccountRole.ReadOnlyGuest)
-        await expect(selectWorkspace(mockCtx, mockDb, mockBranding, 'external-token', params)).resolves.toMatchObject({
-          account: readOnlyGuestAccountUuid,
-          role: AccountRole.ReadOnlyGuest
-        })
-        expect(mockDb.getWorkspaceRole).toHaveBeenLastCalledWith(readOnlyGuestAccountUuid, workspaceId)
+      it('rejects a delegation when its account has lost workspace membership', async () => {
+        ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValueOnce(null)
+        await expect(selectWorkspace(mockCtx, mockDb, mockBranding, 'external-token', params)).rejects.toThrow(
+          new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+        )
+        expect(mockDb.getWorkspaceRole).toHaveBeenCalledTimes(1)
         expect(mockDb.socialId.findOne).not.toHaveBeenCalled()
+        expect(generateToken).not.toHaveBeenCalled()
       })
 
       it.each([{ mode: 'deleting', isDisabled: false }, null])(

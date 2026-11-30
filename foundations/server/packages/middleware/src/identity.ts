@@ -19,8 +19,7 @@ import core, {
   type Tx,
   systemAccountUuid,
   type SessionData,
-  type TxApplyIf,
-  SocialIdType
+  type TxApplyIf
 } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import {
@@ -49,24 +48,27 @@ export class IdentityMiddleware extends BaseMiddleware implements Middleware {
   }
 
   tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    const account = ctx.contextData.account
+    const { account, socialId, socialStringsToUsers } = ctx.contextData
 
-    if (account.uuid === systemAccountUuid || account.fullSocialIds.some((it) => it.value === aiBotAccountEmail)) {
+    if (
+      socialId === undefined &&
+      (account.uuid === systemAccountUuid || account.fullSocialIds.some((it) => it.value === aiBotAccountEmail))
+    ) {
       // TODO: We need to enhance allowed list in case of user service, on behalf of user activities.
 
       // We pass for system accounts and services.
       return this.provideTx(ctx, txes)
     }
-    const externalAuthor =
-      account.fullSocialIds.find((identity) => identity._id === account.socialId)?.type === SocialIdType.EXTERNAL
     function checkTx (tx: Tx): void {
-      const authorIsExternal = account.fullSocialIds.some(
-        (identity) => identity._id === tx.modifiedBy && identity.type === SocialIdType.EXTERNAL
-      )
-      if ((externalAuthor && tx.modifiedBy !== account.socialId) || (!externalAuthor && authorIsExternal)) {
-        throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountMismatch, { account: account.uuid }))
+      if (socialId !== undefined) {
+        if (tx.modifiedBy !== socialId) {
+          throw new PlatformError(
+            new Status(Severity.ERROR, platform.status.AccountMismatch, { account: account.uuid })
+          )
+        }
+        return
       }
-      const mxAccount = ctx.contextData.socialStringsToUsers.get(tx.modifiedBy)?.accontUuid
+      const mxAccount = socialStringsToUsers.get(tx.modifiedBy)?.accontUuid
       if (mxAccount === undefined || mxAccount !== account.uuid) {
         throw new PlatformError(
           new Status(Severity.ERROR, platform.status.AccountMismatch, {

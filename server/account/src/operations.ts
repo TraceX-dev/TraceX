@@ -14,7 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { resolveExternalSocialId } from './external-identity'
+import { resolveTokenSocialId } from './token-social-id'
 import { Analytics } from '@hcengineering/analytics'
 import {
   type AccountInfo,
@@ -2550,7 +2550,7 @@ export async function getLoginInfoByToken (
     }
   }
 
-  const externalSocialId = apiKeyId == null ? await resolveExternalSocialId(db, accountUuid, extra) : undefined
+  const socialId = await resolveTokenSocialId(db, accountUuid, extra)
   let socialIds: SocialId[] = []
   if (isSystem) {
     socialIds = [getSystemSocialId()]
@@ -2588,7 +2588,7 @@ export async function getLoginInfoByToken (
     account: accountUuid,
     name: getPersonName(person),
     primarySocialId,
-    socialId: externalSocialId ?? socialIds.find((identity) => identity.type !== SocialIdType.EXTERNAL)?._id,
+    socialId: socialId ?? socialIds.find((identity) => identity.type !== SocialIdType.EXTERNAL)?._id,
     token: generateToken(accountUuid, workspaceUuid, extra, undefined, { grant, nbf, exp, sub })
   }
 
@@ -2682,7 +2682,7 @@ export async function getLoginWithWorkspaceInfo (
       throw new PlatformError(new Status(Severity.ERROR, platform.status.Unauthorized, {}))
     }
   }
-  const externalSocialId = apiKeyId == null ? await resolveExternalSocialId(db, accountUuid, extra) : undefined
+  const socialId = await resolveTokenSocialId(db, accountUuid, extra)
 
   const isDocGuest = accountUuid === docGuestAccountUuid && extra?.guest === 'true'
   const isSystem = accountUuid === systemAccountUuid
@@ -2734,7 +2734,9 @@ export async function getLoginWithWorkspaceInfo (
     account: accountUuid,
     name: getPersonName(person),
     primarySocialId,
-    socialId: externalSocialId ?? socialIds.find((identity) => identity.type !== SocialIdType.EXTERNAL)?._id,
+    socialId:
+      socialId ??
+      socialIds.find((identity) => identity.type !== SocialIdType.EXTERNAL && identity.isDeleted !== true)?._id,
     token,
     workspaces: Object.fromEntries(
       isSystem || isDocGuest
@@ -3033,7 +3035,7 @@ async function getApiKeyOwner (
   if (workspace == null) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, {}))
   }
-  if (extra?.apiKey != null || extra?.externalSocialId != null) {
+  if (extra?.apiKey != null || extra?.socialId != null) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 

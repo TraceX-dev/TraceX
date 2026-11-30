@@ -35,13 +35,13 @@ async function getTxOperations (
   let socialId: PersonId
 
   if (token.account === systemAccountUuid) {
-    socialId = core.account.System
+    socialId = token.extra?.socialId ?? core.account.System
   } else {
     const info = await getAccountClient(config.AccountsUrl, rawToken).getLoginInfoByToken()
     if (info === null || 'request' in info || info.socialId === undefined) {
       throw new Error('Account has no acting social identity')
     }
-    socialId = info.socialId
+    socialId = token.extra?.socialId === undefined ? (info.primarySocialId ?? info.socialId) : info.socialId
   }
 
   return new TxOperations(client, socialId, isDerived)

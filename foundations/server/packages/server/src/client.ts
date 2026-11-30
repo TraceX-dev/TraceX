@@ -180,6 +180,7 @@ export class ClientSession implements Session {
       this.getPermissionsGrant()
     )
     contextData.readonly = this.token.extra?.readonly === 'true'
+    contextData.socialId = this.token.extra?.socialId
     ctx.ctx.contextData = contextData
   }
 

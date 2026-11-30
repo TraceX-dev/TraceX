@@ -50,9 +50,9 @@ import { Analytics } from '@hcengineering/analytics'
 import { decodeTokenVerbose, generateToken, type PermissionsGrant, TokenError } from '@hcengineering/server-token'
 import { PostgresAccountDB } from './collections/postgres/postgres'
 import { getEmailAppName, renderAccountEmail } from './emails'
-import { resolveExternalSocialId } from './external-identity'
 import { guardGuestMethod, type GuestAccessPolicy } from './guestAccess'
 import { accountPlugin } from './plugin'
+import { resolveTokenSocialId } from './token-social-id'
 import {
   type Account,
   type AccountDB,
@@ -956,6 +956,7 @@ export async function selectWorkspace (
   if (accountUuid === systemAccountUuid) {
     return {
       account: accountUuid,
+      socialId: extra?.socialId,
       token: generateToken(accountUuid, workspace.uuid, extra, undefined, {
         grant,
         sub,
@@ -970,12 +971,12 @@ export async function selectWorkspace (
   }
 
   let role = await db.getWorkspaceRole(accountUuid, workspace.uuid)
-  if (role == null && extra?.admin === 'true' && (extra?.externalSocialId == null || apiKeyId != null)) {
+  if (role == null && extra?.admin === 'true' && extra?.socialId === undefined) {
     role = AccountRole.Admin
   }
   let account = await db.account.findOne({ uuid: accountUuid })
 
-  if ((role == null || account == null) && workspace.allowReadOnlyGuest) {
+  if ((role == null || account == null) && workspace.allowReadOnlyGuest && extra?.socialId === undefined) {
     accountUuid = readOnlyGuestAccountUuid
     role = await db.getWorkspaceRole(accountUuid, workspace.uuid)
     account = await db.account.findOne({ uuid: accountUuid })
@@ -1013,10 +1014,7 @@ export async function selectWorkspace (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.InternalServerError, {}))
   }
 
-  const socialId =
-    apiKeyId == null && accountUuid !== readOnlyGuestAccountUuid
-      ? await resolveExternalSocialId(db, accountUuid, extra)
-      : undefined
+  const socialId = await resolveTokenSocialId(db, accountUuid, extra)
   return {
     account: accountUuid,
     socialId,

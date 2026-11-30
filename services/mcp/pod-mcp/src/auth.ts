@@ -58,7 +58,7 @@ export function createMcpTokenVerifier (config: McpConfig): OAuthTokenVerifier {
           claims.account !== resolved.account ||
           claims.workspace !== undefined ||
           claims.extra?.externalConnectionId !== resolved.connectionId ||
-          typeof claims.extra?.externalSocialId !== 'string'
+          typeof claims.extra?.socialId !== 'string'
         ) {
           throw new Error('Invalid OAuth account delegation')
         }

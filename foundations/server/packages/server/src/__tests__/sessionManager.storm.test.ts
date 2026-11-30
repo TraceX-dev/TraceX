@@ -140,13 +140,16 @@ describe('restart-storm protections', () => {
     jest.useRealTimers()
   })
 
-  it.each(['human-author', 'external-author'])('uses the account service selected author %s', (selected) => {
+  it.each([
+    { socialId: undefined, expected: 'human-author' },
+    { socialId: 'external-author', expected: 'external-author' }
+  ])('creates a session with author $expected', ({ socialId, expected }) => {
     const account = '00000000-0000-4000-8000-000000000001' as AccountUuid
     const humanId = 'human-author' as PersonId
     const externalId = 'external-author' as PersonId
     const info: LoginInfoWithWorkspaces = {
       account,
-      socialId: selected as PersonId,
+      socialId: humanId,
       socialIds: [
         { _id: humanId, type: SocialIdType.HULY, value: account, key: `huly:${account}`, personUuid: account },
         {
@@ -159,9 +162,10 @@ describe('restart-storm protections', () => {
       ],
       workspaces: {}
     }
-    const session = sm.createSession({ account, workspace: ws }, { uuid: ws, url: 'ws-url' }, info)
+    const token: Session['token'] = { account, workspace: ws, extra: { socialId } }
+    const session = sm.createSession(token, { uuid: ws, url: 'ws-url' }, info)
     expect(session.getRawAccount().primarySocialId).toBe(humanId)
-    expect(session.getRawAccount().socialId).toBe(selected)
+    expect(session.getRawAccount().socialId).toBe(expected)
   })
 
   function installWorkspace (pipeline: FakePipeline, extra: Record<string, any> = {}): any {

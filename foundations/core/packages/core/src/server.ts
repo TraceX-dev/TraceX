@@ -60,6 +60,8 @@ export interface SessionData {
   contextCache: Map<string, any>
   removedMap: Map<Ref<Doc>, Doc>
   account: Account
+  /** The author explicitly bound to the verified session token. */
+  socialId?: PersonId
   service: string
   sessionId: string
   admin?: boolean

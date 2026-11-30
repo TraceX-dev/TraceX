@@ -111,7 +111,8 @@ external author through the existing `addSocialIdToPerson` RPC. OpenAuth is a tr
 RPC and uses its ordinary social identity creation and ownership checks. OpenAuth constructs a
 confirmed `EXTERNAL` identity with a canonical `account:source` value and authenticates its RPC call
 with a short-lived signed service token.
-OpenAuth signs the internal token with that author, normalized source and saved connection ID,
-retaining the original session restrictions and expiration limit.
+OpenAuth signs the internal token with the author in `extra.socialId`, the normalized source and the
+saved connection ID, retaining the original session restrictions and expiration limit. Workspace
+transactions use that author as `modifiedBy`. Older delegations require an OAuth token refresh.
 An invalid user session revokes the connection. A temporary Accounts failure rolls back the token
 exchange so the client can retry with the same code or refresh token.

@@ -40,20 +40,25 @@ beforeEach(() => {
   jest.clearAllMocks()
 })
 
-it.each(['human-author', 'external-author'])('uses the selected %s from one account lookup', async (selected) => {
+it.each([
+  { apiKey: undefined, socialId: undefined, selected: 'email-author', expected: 'human-author' },
+  { apiKey: undefined, socialId: 'external-author', selected: 'external-author', expected: 'external-author' },
+  { apiKey: 'key-1', socialId: 'email-author', selected: 'email-author', expected: 'email-author' }
+])('uses the acting author $expected from one account lookup', async ({ apiKey, socialId, selected, expected }) => {
   const client: Partial<Client> = { close: jest.fn().mockResolvedValue(undefined) }
   jest.mocked(createClient).mockResolvedValue(client as Client)
   jest.mocked(getTransactorEndpoint).mockResolvedValue('http://transactor.test')
   const accountClient: Partial<AccountClient> = {
-    getLoginInfoByToken: jest.fn().mockResolvedValue({ socialId: selected, socialIds: [] })
+    getLoginInfoByToken: jest.fn().mockResolvedValue({ socialId: selected, primarySocialId: 'human-author' })
   }
   jest.mocked(getClient).mockReturnValue(accountClient as AccountClient)
   const token: Token = {
     account: '00000000-0000-4000-8000-000000000001' as AccountUuid,
-    workspace: '00000000-0000-4000-8000-000000000002' as WorkspaceUuid
+    workspace: '00000000-0000-4000-8000-000000000002' as WorkspaceUuid,
+    extra: { apiKey, socialId }
   }
   const operations = await userClientFactory('workspace-token', token)()
-  expect(operations.user).toBe(selected as PersonId)
+  expect(operations.user).toBe(expected as PersonId)
   expect(accountClient.getLoginInfoByToken).toHaveBeenCalledTimes(1)
   expect(getClient).toHaveBeenCalledWith('http://accounts.test', 'workspace-token')
   expect(generateToken).not.toHaveBeenCalled()
@@ -71,7 +76,7 @@ it.each(['simple', 'reusable'])('uses the original credential for account lookup
   const token: Token = {
     account: '00000000-0000-4000-8000-000000000001' as AccountUuid,
     workspace: '00000000-0000-4000-8000-000000000002' as WorkspaceUuid,
-    extra: { externalSocialId: 'external-author', externalSource: 'codex' },
+    extra: { socialId: 'external-author', externalSource: 'codex' },
     exp: 2000000000,
     nbf: 1900000000
   }

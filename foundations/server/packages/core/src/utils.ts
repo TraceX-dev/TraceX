@@ -194,6 +194,7 @@ export function updateHashForDoc (hash: Hash, _obj: any): void {
 
 export class SessionDataImpl implements SessionData {
   readonly?: boolean
+  socialId?: PersonId
   _removedMap: Map<Ref<Doc>, Doc> | undefined
   _contextCache: Map<string, any> | undefined
   _broadcast: SessionData['broadcast'] | undefined
@@ -284,7 +285,8 @@ export function wrapPipeline (
   ctx: MeasureContext,
   pipeline: Pipeline,
   wsIds: WorkspaceIds,
-  doBroadcast: boolean = false
+  doBroadcast: boolean = false,
+  socialId?: PersonId
 ): Client & BackupClient {
   const contextData = new SessionDataImpl(
     systemAccount,
@@ -301,6 +303,7 @@ export function wrapPipeline (
     undefined,
     true
   )
+  contextData.socialId = socialId
   ctx.contextData = contextData
   if (pipeline.context.lowLevelStorage === undefined) {
     throw new PlatformError(unknownError('Low level storage is not available'))

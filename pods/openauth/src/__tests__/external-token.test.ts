@@ -63,14 +63,15 @@ beforeEach(() => {
 it('resolves an external author using short-lived service RPC credentials and preserves session restrictions', async () => {
   const result = await exchangeExternalAccess(ctx, 'https://accounts.example.test', secret, connection, expiresAt + 240)
   expect(result.expiresAt).toBe(expiresAt)
+  const payload: unknown = JSON.parse(Buffer.from(result.token.split('.')[1], 'base64url').toString('utf8'))
+  expect(payload).toHaveProperty('extra', {
+    ...sessionExtra,
+    externalSource: 'codex',
+    socialId: 'external-author',
+    externalConnectionId: connection.id
+  })
   expect(decodeToken(result.token, true, secret)).toMatchObject({
     account,
-    extra: {
-      ...sessionExtra,
-      externalSource: 'codex',
-      externalSocialId: 'external-author',
-      externalConnectionId: connection.id
-    },
     exp: expiresAt,
     nbf: notBefore
   })
@@ -115,7 +116,7 @@ it.each([systemAccountUuid, readOnlyGuestAccountUuid, docGuestAccountUuid])(
 
 const restricted: Array<Record<string, string>> = [
   { apiKey: 'key' },
-  { externalSocialId: 'author' },
+  { socialId: 'author' },
   { service: 'tool' },
   { tfaAccount: account },
   { guest: 'true' },

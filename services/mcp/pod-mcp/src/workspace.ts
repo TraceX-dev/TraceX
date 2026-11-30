@@ -91,7 +91,7 @@ export class WorkspaceManager {
     if (
       token.account !== accountClaims.account ||
       token.workspace !== login.workspace ||
-      token.extra?.externalSocialId !== accountClaims.extra?.externalSocialId ||
+      token.extra?.socialId !== accountClaims.extra?.socialId ||
       token.extra?.externalConnectionId !== accountClaims.extra?.externalConnectionId
     ) {
       throw new Error('Workspace token exchange returned a different account or workspace')
@@ -155,20 +155,22 @@ export class WorkspaceManager {
     dataId?: WorkspaceDataId
   ): Promise<WorkspaceConnection> {
     const client = await createRestTxOperations(transactorUrl, token.workspace, rawToken, true)
-    try {
-      const account = client.account
-      const accountClient = getAccountClient(this.config.AccountsURL, rawToken)
-      const person = await ensureEmployee(
-        this.ctx,
-        account,
-        client,
-        account.fullSocialIds,
-        async () => await accountClient.getPerson()
-      )
-      if (person === null) throw new Error('Workspace author identity synchronization failed')
-    } catch (error: unknown) {
-      await client.close()
-      throw error
+    if (token.extra?.readonly !== 'true') {
+      try {
+        const account = client.account
+        const accountClient = getAccountClient(this.config.AccountsURL, rawToken)
+        const person = await ensureEmployee(
+          this.ctx,
+          account,
+          client,
+          account.fullSocialIds,
+          async () => await accountClient.getPerson()
+        )
+        if (person === null) throw new Error('Workspace author identity synchronization failed')
+      } catch (error: unknown) {
+        await client.close()
+        throw error
+      }
     }
     const collaborator = getCollaboratorClient(token.workspace, rawToken, this.config.CollaboratorURL)
 

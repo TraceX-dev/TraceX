@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +16,7 @@
 
 import { setMetadata } from '@hcengineering/platform'
 import type { PersonUuid, WorkspaceUuid } from '@hcengineering/core'
-import { decodeToken, generateToken } from '../token'
+import { decodeToken, generateToken, TokenError } from '../token'
 import plugin from '../plugin'
 
 export function decodeTokenPayload (token: string): any {
@@ -112,5 +113,28 @@ describe('generateToken', () => {
       account: '123e4567-e89b-12d3-a456-426614174000',
       workspace: '123e4567-e89b-12d3-a456-426614174001'
     })
+  })
+})
+
+describe('decodeToken author claim', () => {
+  const account = '123e4567-e89b-12d3-a456-426614174000' as PersonUuid
+  const secret = 'test-secret'
+
+  it('reads the signed socialId claim', () => {
+    const token = generateToken(account, undefined, { socialId: 'author', externalSource: 'codex' }, secret)
+    const { extra } = decodeToken(token, true, secret)
+
+    expect(extra).toMatchObject({ socialId: 'author', externalSource: 'codex' })
+  })
+
+  const invalidClaims: Array<Record<string, string>> = [
+    { externalConnectionId: 'connection' },
+    { externalSource: 'codex' },
+    { socialId: '' }
+  ]
+  it.each(invalidClaims)('rejects invalid or missing author claims in %j', (extra) => {
+    const token = generateToken(account, undefined, extra, secret)
+
+    expect(() => decodeToken(token, true, secret)).toThrow(TokenError)
   })
 })

@@ -38,7 +38,7 @@ const accountToken = generateToken(
   undefined,
   {
     externalConnectionId: 'connection-id',
-    externalSocialId: 'external-id'
+    socialId: 'external-id'
   },
   config.ServerSecret
 )
@@ -119,5 +119,18 @@ describe('opaque MCP OAuth tokens', () => {
     fetchMock.mockResolvedValueOnce(Response.json({ ...access, connectionId: 'other-connection' }))
     await expect(verifier.verifyAccessToken('client-token')).rejects.toThrow('Invalid response')
     await expect(verifier.verifyAccessToken('client-token')).rejects.toThrow('Invalid response')
+  })
+
+  it('rejects an older delegation without the signed author claim', async () => {
+    const access: ResolvedAccessToken = await resolved().json()
+    const oldToken = generateToken(
+      account,
+      undefined,
+      { externalConnectionId: access.connectionId, externalSource: 'codex' },
+      config.ServerSecret
+    )
+    fetchMock.mockResolvedValueOnce(Response.json({ ...access, accountToken: oldToken }))
+
+    await expect(createMcpTokenVerifier(config).verifyAccessToken('client-token')).rejects.toThrow('Invalid response')
   })
 })

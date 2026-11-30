@@ -15,7 +15,7 @@
 
 /** Ordered schema migrations for the issuer's private PostgreSQL schema. */
 export function getMigrations (): [string, string][] {
-  return [getV1Migration(), getV2Migration(), getV3Migration()]
+  return [getV1Migration(), getV2Migration(), getV3Migration(), getV4Migration()]
 }
 
 // Never modify a released migration. Add a new migration when changing the schema.
@@ -58,4 +58,27 @@ function getV2Migration (): [string, string] {
 
 function getV3Migration (): [string, string] {
   return ['openauth_db_v3_token', 'ALTER TABLE openauth.access_token ADD COLUMN IF NOT EXISTS token TEXT;']
+}
+
+function getV4Migration (): [string, string] {
+  return [
+    'openauth_db_v4_legacy_connection_sources',
+    `
+    WITH legacy AS (
+      SELECT connection.id,
+        lower(regexp_replace(
+          regexp_replace(connection.client_name COLLATE "C", '^[[:space:]]+|[[:space:]]+$', '', 'g'),
+          '[[:space:]]+', '-', 'g'
+        )) AS source
+      FROM openauth.connection AS connection
+      JOIN openauth.migrations AS migration ON migration.name = 'openauth_db_v2_external_source'
+      -- Connections created after v2 can have an explicitly confirmed 'external' source.
+      WHERE connection.source = 'external'
+        AND connection.created_on < EXTRACT(EPOCH FROM migration.created_on AT TIME ZONE current_setting('TimeZone')) * 1000
+    )
+    UPDATE openauth.connection AS connection SET source = legacy.source
+    FROM legacy
+    WHERE connection.id = legacy.id AND legacy.source COLLATE "C" ~ '^[a-z0-9][a-z0-9._-]{0,63}$';
+    `
+  ]
 }

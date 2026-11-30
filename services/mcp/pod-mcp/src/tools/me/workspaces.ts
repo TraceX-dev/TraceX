@@ -33,7 +33,7 @@ export function registerMeWorkspacesTool (
     {
       title: 'List accessible workspaces',
       description:
-        'List accessible TraceX workspaces with names and short URLs. Use the returned url value in the workspace argument.',
+        'List accessible TraceX workspaces with names and short URLs. Reuse the returned url value as the workspace argument throughout the conversation. Call again when the connection changes, workspace access fails, or the intended workspace becomes ambiguous.',
       inputSchema: fromJsonSchema<Record<string, unknown>>({
         type: 'object',
         properties: {},

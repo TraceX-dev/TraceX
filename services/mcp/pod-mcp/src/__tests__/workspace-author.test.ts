@@ -94,11 +94,10 @@ const humanIdentity: SocialIdentity = {
 }
 const claims: Record<string, string> = {
   externalSource: 'codex',
-  externalSocialId: externalId,
+  socialId: externalId,
   externalConnectionId: 'connection'
 }
 const accountToken = JSON.stringify({ account: accountId, extra: claims })
-const workspaceToken = JSON.stringify({ account: accountId, workspace: workspaceId, extra: claims })
 const config: McpConfig = {
   AccountsURL: 'http://accounts.test',
   ServerSecret: 'test-only',
@@ -112,13 +111,18 @@ const config: McpConfig = {
   OAuthAllowHttp: false
 }
 
-function fixture (): {
+function fixture (readonly = false): {
   manager: WorkspaceManager
   identities: Map<PersonId, SocialIdentity>
   operations: TxOperations
   accountClient: Partial<AccountClient>
 } {
   const identities = new Map<PersonId, SocialIdentity>([[humanId, humanIdentity]])
+  const workspaceToken = JSON.stringify({
+    account: accountId,
+    workspace: workspaceId,
+    extra: readonly ? { ...claims, readonly: 'true' } : claims
+  })
   const accountClient: Partial<AccountClient> = {
     selectWorkspace: jest.fn().mockResolvedValue({
       workspace: workspaceId,
@@ -155,7 +159,9 @@ function fixture (): {
     }),
     close: jest.fn().mockResolvedValue(undefined)
   }
-  const operations = Object.assign(new TxOperations(workspaceClient as Client, externalId), { account: me })
+  const operations = Object.assign(new TxOperations(workspaceClient as Client, externalId), {
+    account: readonly ? { ...me, role: AccountRole.ReadOnlyGuest } : me
+  })
   jest.mocked(getClient).mockReturnValue(accountClient as AccountClient)
   jest.mocked(createRestTxOperations).mockResolvedValue(operations)
   const collaborator: Partial<ReturnType<typeof getCollaborator>> = {}
@@ -195,6 +201,16 @@ it('does not duplicate the author identity on subsequent MCP requests', async ()
   expect(identities.size).toBe(2)
   expect(operations.client.tx).toHaveBeenCalledTimes(1)
   await second.close()
+})
+
+it('opens a read-only workspace without creating a missing author identity', async () => {
+  const { manager, identities, operations, accountClient } = fixture(true)
+  const connection = await manager.getConnection(accountToken, 'ws1')
+
+  expect(identities.has(externalId)).toBe(false)
+  expect(accountClient.getPerson).not.toHaveBeenCalled()
+  expect(operations.client.tx).not.toHaveBeenCalled()
+  await connection.close()
 })
 
 it('closes the client and refuses the connection if author synchronization fails', async () => {

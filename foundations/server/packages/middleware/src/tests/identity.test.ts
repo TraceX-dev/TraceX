@@ -17,6 +17,7 @@ import core, {
   AccountRole,
   MeasureMetricsContext,
   SocialIdType,
+  systemAccountUuid,
   TxFactory,
   type Account,
   type AccountUuid,
@@ -32,13 +33,13 @@ const human = 'human-author' as PersonId
 const external = 'external-author' as PersonId
 
 async function fixture (
-  socialId: PersonId
+  socialId?: PersonId
 ): Promise<{ middleware: IdentityMiddleware, ctx: MeasureContext<SessionData> }> {
   const account: Account = {
     uuid,
     role: AccountRole.User,
     primarySocialId: human,
-    socialId,
+    socialId: socialId ?? human,
     socialIds: [human, external],
     fullSocialIds: [
       { _id: human, type: SocialIdType.HULY, value: uuid, key: `huly:${uuid}` },
@@ -47,6 +48,7 @@ async function fixture (
   }
   const data: Partial<SessionData> = {
     account,
+    socialId,
     socialStringsToUsers: new Map([
       [human, { accontUuid: uuid, role: AccountRole.User }],
       [external, { accontUuid: uuid, role: AccountRole.User }]
@@ -58,8 +60,9 @@ async function fixture (
   return { middleware: await IdentityMiddleware.create(ctx, pipeline as PipelineContext, undefined), ctx }
 }
 
-it('accepts the acting external author while the primary identity stays personal', async () => {
+it('accepts the token author without consulting the workspace identity map', async () => {
   const { middleware, ctx } = await fixture(external)
+  ctx.contextData.socialStringsToUsers.clear()
   const tx = new TxFactory(external).createTxCreateDoc(core.class.Doc, core.space.Workspace, {})
   await expect(middleware.tx(ctx, [tx])).resolves.toEqual({})
   expect(ctx.contextData.account.primarySocialId).toBe(human)
@@ -71,6 +74,27 @@ it.each([
 ])('rejects changing the author from %s to %s', async (socialId, author) => {
   const { middleware, ctx } = await fixture(socialId)
   const tx = new TxFactory(author).createTxCreateDoc(core.class.Doc, core.space.Workspace, {})
+  expect(() => middleware.tx(ctx, [tx])).toThrow()
+})
+
+it('accepts another identity of the account when the token has no author claim', async () => {
+  const { middleware, ctx } = await fixture()
+  const tx = new TxFactory(external).createTxCreateDoc(core.class.Doc, core.space.Workspace, {})
+  await expect(middleware.tx(ctx, [tx])).resolves.toEqual({})
+})
+
+it('rejects unknown identities when the token has no author claim', async () => {
+  const { middleware, ctx } = await fixture()
+  ctx.contextData.socialStringsToUsers.delete(external)
+  const tx = new TxFactory(external).createTxCreateDoc(core.class.Doc, core.space.Workspace, {})
+  expect(() => middleware.tx(ctx, [tx])).toThrow()
+})
+
+it('checks the author claim even for a system session', async () => {
+  const { middleware, ctx } = await fixture(external)
+  ctx.contextData.account.uuid = systemAccountUuid
+  const tx = new TxFactory(human).createTxCreateDoc(core.class.Doc, core.space.Workspace, {})
+
   expect(() => middleware.tx(ctx, [tx])).toThrow()
 })
 

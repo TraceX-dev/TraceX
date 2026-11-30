@@ -58,7 +58,7 @@ export async function authenticateOAuthSession (
         decoded.account === docGuestAccountUuid ||
         decoded.grant != null ||
         decoded.sub != null ||
-        decoded.extra?.externalSocialId != null ||
+        decoded.extra?.socialId != null ||
         decoded.extra?.apiKey != null ||
         decoded.extra?.service != null ||
         decoded.extra?.restoreEmail != null ||
@@ -125,20 +125,20 @@ export async function exchangeExternalAccess (
       const serviceToken = generateToken(systemAccountUuid, undefined, { service: 'openauth' }, secret, {
         exp: Math.floor(Date.now() / 1000) + 60
       })
-      const externalSocialId = await getClient(accountsUrl, serviceToken).addSocialIdToPerson(
+      const socialId = await getClient(accountsUrl, serviceToken).addSocialIdToPerson(
         session.account,
         SocialIdType.EXTERNAL,
         externalIdentityValue(session.account, source),
         true,
         source
       )
-      if (typeof externalSocialId !== 'string' || externalSocialId === '') {
+      if (typeof socialId !== 'string' || socialId === '') {
         throw new Error('Invalid OAuth external identity response')
       }
       const extra = {
         ...session.extra,
         externalSource: source,
-        externalSocialId,
+        socialId,
         externalConnectionId: connection.id
       }
       return {

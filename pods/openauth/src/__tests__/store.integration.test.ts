@@ -115,6 +115,50 @@ describeDatabase('persistent OAuth storage', () => {
     }
   })
 
+  it('backfills legacy connection sources and preserves sources confirmed after migration v2', async () => {
+    const sql = postgres(databaseUrl ?? '')
+    try {
+      await sql.begin(async (tx) => {
+        const [cutoff] = await tx<{ millis: string }[]>`
+          SELECT EXTRACT(EPOCH FROM created_on AT TIME ZONE current_setting('TimeZone')) * 1000 AS millis
+          FROM openauth.migrations WHERE name = 'openauth_db_v2_external_source'
+        `
+        const legacy = randomUUID()
+        const current = randomUUID()
+        const custom = randomUUID()
+        const invalid = randomUUID()
+        const legacyCreatedOn = Math.trunc(Number(cutoff.millis)) - 1000
+        const currentCreatedOn = legacyCreatedOn + 2000
+        await tx`
+          INSERT INTO openauth.connection (id, account, client_id, client_name, resource, account_token, created_on, source)
+          VALUES
+            (${legacy}, ${account}, 'legacy', '  Codex CLI  ', ${resource}, 'fixture', ${legacyCreatedOn}, 'external'),
+            (${current}, ${account}, 'current', 'Codex CLI', ${resource}, 'fixture', ${currentCreatedOn}, 'external'),
+            (${custom}, ${account}, 'custom', 'Codex CLI', ${resource}, 'fixture', ${legacyCreatedOn}, 'custom'),
+            (${invalid}, ${account}, 'invalid', 'Codex / CLI', ${resource}, 'fixture', ${legacyCreatedOn}, 'external')
+        `
+        const migration = migrations
+          .getMigrations()
+          .find(([name]) => name === 'openauth_db_v4_legacy_connection_sources')
+        if (migration === undefined) throw new Error('Expected the legacy connection migration')
+        await tx.unsafe(migration[1])
+
+        const rows = await tx<{ id: string, source: string }[]>`
+          SELECT id, source FROM openauth.connection WHERE id IN (${legacy}, ${current}, ${custom}, ${invalid})
+        `
+        expect(Object.fromEntries(rows.map(({ id, source }) => [id, source]))).toEqual({
+          [legacy]: 'codex-cli',
+          [current]: 'external',
+          [custom]: 'custom',
+          [invalid]: 'external'
+        })
+        await tx`DELETE FROM openauth.connection WHERE id IN (${legacy}, ${current}, ${custom}, ${invalid})`
+      })
+    } finally {
+      await sql.end()
+    }
+  })
+
   it('applies pending migrations in order once across restarts and concurrent replicas', async () => {
     const sql = postgres(databaseUrl ?? '')
     const replica = new OAuthStore(databaseUrl ?? '', 'test-only-storage-secret')

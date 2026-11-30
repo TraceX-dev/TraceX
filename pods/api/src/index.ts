@@ -19,7 +19,7 @@ import calendar from '@hcengineering/calendar'
 import chunter from '@hcengineering/chunter'
 import contact from '@hcengineering/contact'
 import controlledDocuments from '@hcengineering/controlled-documents'
-import { type Account, type Class, type Client, type Doc, type Ref } from '@hcengineering/core'
+import { type Class, type Client, type Doc, type Ref } from '@hcengineering/core'
 import document from '@hcengineering/document'
 import platform, { errorToStatus, PlatformError, setMetadata } from '@hcengineering/platform'
 import processPlugin from '@hcengineering/process'
@@ -38,7 +38,8 @@ import {
   invokeV2Capability,
   patchV2Document,
   type V2Class,
-  type V2Field
+  type V2Field,
+  type V2WorkspaceIdentity
 } from './v2Api'
 import { registerWorkspaceApiResources } from './resources'
 
@@ -63,12 +64,7 @@ app.get('/health', (_req, res) => res.status(200).json({ ok: true }))
 
 registerWorkspaceApiResources()
 
-type Handler = (
-  client: Client,
-  account: Pick<Account, 'primarySocialId' | 'socialId'>,
-  workspaceId: string,
-  req: Request
-) => Promise<unknown>
+type Handler = (client: Client, account: V2WorkspaceIdentity, workspaceId: string, req: Request) => Promise<unknown>
 
 type ApiErrorCode = 'validation_error' | 'unauthorized' | 'forbidden' | 'not_found' | 'internal_error'
 
@@ -92,14 +88,15 @@ const withWorkspace =
     logWorkspaceProgress(req, workspaceId, message, stage, startedAt)
     void (async () => {
       const token = getBearerToken(req)
-      if (decodeToken(token).workspace !== workspaceId) throw new Error('Invalid workspace')
+      const { workspace, extra } = decodeToken(token)
+      if (workspace !== workspaceId) throw new Error('Invalid workspace')
       const accountClient = getAccountClient(accountsUrl, token)
       const login = await accountClient.getLoginInfoByToken()
       if (login === null || 'request' in login || login.socialId === undefined || login.primarySocialId === undefined) {
         throw new Error('The API key user has no confirmed social identity')
       }
-      const account: Pick<Account, 'primarySocialId' | 'socialId'> = {
-        primarySocialId: login.primarySocialId,
+      const account: V2WorkspaceIdentity = {
+        ownerSocialId: extra?.socialId === undefined ? login.socialId : login.primarySocialId,
         socialId: login.socialId
       }
       stage = 'connect_workspace'
@@ -126,7 +123,7 @@ const withWorkspace =
 
 const session = (
   client: Client,
-  account: Pick<Account, 'primarySocialId' | 'socialId'>,
+  account: V2WorkspaceIdentity,
   workspaceId: string
 ): ReturnType<typeof createV2ClientSession> => createV2ClientSession(client, workspaceId, account)
 const limit = (req: Request): number | undefined =>
