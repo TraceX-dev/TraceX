@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { ClassifierKind, generateId as generateDocId, type Doc, type Ref } from '@hcengineering/core'
+import core, { ClassifierKind, generateId as generateDocId, type Doc, type Ref } from '@hcengineering/core'
 import { type APIRequestContext } from '@playwright/test'
 
 import { WorkspaceRestClient } from '../API/workspace-rest-client'
@@ -245,6 +245,9 @@ export async function prepareCardChangeControl (clients: Clients): Promise<Chang
     background: 0
   })
   const association = await create(user2, ids.association, ids.model, {
+    extends: ids.relation,
+    kind: ClassifierKind.CLASS,
+    label: core.string.Relation,
     classA: ids.productVersion,
     classB: cardType,
     nameA: `Product version ${id}`,
@@ -271,7 +274,7 @@ export async function prepareCardChangeControl (clients: Clients): Promise<Chang
   const { released, latest } = await createVersions(user1, product, undefined, undefined)
 
   const link = async (version: Ref<Doc>, card: Ref<Doc>): Promise<void> => {
-    await create(user1, ids.relation, ids.workspace, { association, docA: version, docB: card })
+    await create(user1, association, ids.workspace, { association, docA: version, docB: card })
   }
   await link(released, releasedChangeControl._id)
   await link(latest, wrongChangeControl._id)
