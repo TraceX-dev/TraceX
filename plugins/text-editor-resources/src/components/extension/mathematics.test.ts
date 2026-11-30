@@ -12,7 +12,7 @@
 // limitations under the License.
 //
 
-import { isStandaloneMathExpression } from './mathematics'
+import { findInlineMath, isStandaloneMathExpression } from './mathematics'
 
 describe('isStandaloneMathExpression', () => {
   it('matches standalone inline math', () => {
@@ -39,5 +39,34 @@ describe('isStandaloneMathExpression', () => {
 
   it('does not match empty input', () => {
     expect(isStandaloneMathExpression('')).toBe(false)
+  })
+})
+
+describe('findInlineMath', () => {
+  it('finds inline formulas', () => {
+    expect(findInlineMath('Energy $E=mc^2$ here')).toEqual(['E=mc^2'])
+    expect(findInlineMath('$x$ and $y$')).toEqual(['x', 'y'])
+    expect(findInlineMath('$\\frac{a}{b}$')).toEqual(['\\frac{a}{b}'])
+    expect(findInlineMath('cost $\\$5$')).toEqual(['\\$5'])
+  })
+
+  it('leaves prices as plain text', () => {
+    const cells = [
+      'Xeon E-2288G, 8c/16t, 32 GB ECC, $60',
+      'same, $240 (Managed PG from $360)',
+      '~$18/TB + $10/TB transfer',
+      'm7i.2xlarge: $294 / ~$182 reserved',
+      '~$615 / ~$435 reserved; Multi-AZ adds ~$250',
+      'RDS db.m7g.xlarge, Single-AZ: $246 / $180',
+      'Total: $5 and $7'
+    ]
+    for (const cell of cells) {
+      expect(findInlineMath(cell)).toEqual([])
+    }
+  })
+
+  it('ignores escaped dollars and block delimiters', () => {
+    expect(findInlineMath('\\$a$ b')).toEqual([])
+    expect(findInlineMath('$$x^2$$')).toEqual([])
   })
 })
