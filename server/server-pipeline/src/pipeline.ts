@@ -37,6 +37,7 @@ import {
   BroadcastMiddleware,
   ConfigurationMiddleware,
   ContextNameMiddleware,
+  createRelationValidationMiddlewares,
   DBAdapterInitMiddleware,
   DBAdapterMiddleware,
   DomainFindMiddleware,
@@ -158,6 +159,7 @@ export function createServerPipeline (
     const metricsCtx = opt.usePassedCtx === true ? ctx : metrics
     const wsMetrics = metricsCtx.newChild('🧲 session', {}, { span: false })
     const conf = getConfig(metrics, dbUrl, wsMetrics, opt, extensions)
+    const relationValidation = createRelationValidationMiddlewares()
 
     const middlewares: MiddlewareCreator[] = [
       ReadOnlyMiddleware.create,
@@ -189,6 +191,7 @@ export function createServerPipeline (
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       RatingMiddleware.create, // Rating editing restrictions
       TransientMiddleware.create,
+      relationValidation.validate,
       TxMiddleware.create, // Store tx into transaction domain
       ...(opt.disableTriggers === true ? [] : [TriggersMiddleware.create]),
       ...(opt.fulltextUrl !== undefined
@@ -207,6 +210,7 @@ export function createServerPipeline (
       LiveQueryMiddleware.create,
       DomainFindMiddleware.create,
       DomainTxMiddleware.create,
+      relationValidation.afterWrite,
       ...(opt.queue !== undefined ? [QueueMiddleware.create(opt.queue)] : []),
       DBAdapterInitMiddleware.create,
       ModelMiddleware.create(model),
