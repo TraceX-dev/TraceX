@@ -112,7 +112,7 @@
       },
       'top',
       async (result) => {
-        if (result != null) {
+        if (result != null && result._id !== object._id) {
           const client = getClient()
           await client.createDoc<Relation>(association._id, core.space.Workspace, {
             docA: direction === 'B' ? object._id : result._id,
@@ -125,7 +125,7 @@
   }
 
   async function getExcludedIds (): Promise<Array<Ref<Doc>>> {
-    const excludedIds = new Set<Ref<Doc>>(uniqueDocs.map((doc) => doc._id))
+    const excludedIds = new Set<Ref<Doc>>([object._id, ...uniqueDocs.map((doc) => doc._id)])
     const hasSingleTarget = association.type === '1:1' || (association.type === '1:N' && direction === 'B')
 
     if (!hasSingleTarget) return [...excludedIds]
