@@ -1,7 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
 // Copyright © 2026 TraceX SAS.
-// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +14,16 @@
 // limitations under the License.
 //
 
-import core, { ArrOf, checkMixinKey, Doc, getObjectValue, RefTo } from '@hcengineering/core'
+import core, {
+  ArrOf,
+  checkMixinKey,
+  type Class,
+  Doc,
+  getObjectValue,
+  type ModelDb,
+  type Ref,
+  RefTo
+} from '@hcengineering/core'
 import { getEmbeddedLabel, getResource } from '@hcengineering/platform'
 import process, {
   Execution,
@@ -149,15 +157,29 @@ async function fillValue (
   return value
 }
 
+function hasArrayAggregate (context: SelectedContext, model: ModelDb): boolean {
+  return context.functions?.some(({ func }) => model.findObject(func)?.arrayElement !== undefined) === true
+}
+
 async function getNestedValue (control: ProcessControl, execution: Execution, context: SelectedNested): Promise<any> {
   const card = control.cache.get(execution.card)
   if (card === undefined) throw processError(process.error.ObjectNotFound, { _id: execution.card }, {}, true)
-  const _process = control.client.getModel().findObject(execution.process)
+  const model = control.client.getModel()
+  const hierarchy = control.client.getHierarchy()
+  const _process = model.findObject(execution.process)
   if (_process === undefined) throw processError(process.error.ObjectNotFound, { _id: execution.process })
   const realPath = resolveAttributeId(_process, context.path)
-  const attr = control.client.getHierarchy().findAttribute(card._class, realPath)
+  const attr = hierarchy.findAttribute(card._class, realPath)
   if (attr === undefined) throw processError(process.error.AttributeNotExists, { key: realPath })
   const nestedValue = getValue(control, execution, context.path, card)
+  if (
+    attr.type._class === core.class.ArrOf &&
+    context.sourceFunction === undefined &&
+    (nestedValue == null || (Array.isArray(nestedValue) && nestedValue.length === 0)) &&
+    hasArrayAggregate(context, model)
+  ) {
+    return []
+  }
   if (nestedValue === undefined) throw processError(process.error.EmptyAttributeContextValue, {}, { attr: attr.label })
   const parentType = attr.type._class === core.class.ArrOf ? (attr.type as ArrOf<Doc>).of : attr.type
   const targetClass = parentType._class === core.class.RefTo ? (parentType as RefTo<Doc>).to : parentType._class
@@ -167,7 +189,8 @@ async function getNestedValue (control: ProcessControl, execution: Execution, co
   })
   if (target.length === 0) throw processError(process.error.RelatedObjectNotFound, {}, { attr: attr.label })
   const realKey = resolveAttributeId(_process, context.key)
-  const nested = control.client.getHierarchy().findAttribute(targetClass, realKey)
+  const nested = hierarchy.findAttribute(targetClass, realKey)
+  const key = checkMixinKey(realKey, targetClass, hierarchy)
   if (context.sourceFunction !== undefined) {
     const transform = control.client.getModel().findObject(context.sourceFunction.func)
     if (transform === undefined) {
@@ -179,9 +202,7 @@ async function getNestedValue (control: ProcessControl, execution: Execution, co
     const funcImpl = control.client.getHierarchy().as(transform, serverProcess.mixin.FuncImpl)
     const f = await getResource(funcImpl.func)
     const reduced = await f(target, context.sourceFunction.props, control, execution)
-    const val = Array.isArray(reduced)
-      ? reduced.map((v) => getValue(control, execution, context.key, v))
-      : getValue(control, execution, context.key, reduced)
+    const val = Array.isArray(reduced) ? reduced.map((v) => getObjectValue(key, v)) : getObjectValue(key, reduced)
     if (val == null) {
       throw processError(
         process.error.EmptyRelatedObjectValue,
@@ -191,9 +212,7 @@ async function getNestedValue (control: ProcessControl, execution: Execution, co
     }
     return val
   }
-  const val = Array.isArray(nestedValue)
-    ? target.map((v) => getValue(control, execution, context.key, v))
-    : getValue(control, execution, context.key, target[0])
+  const val = Array.isArray(nestedValue) ? target.map((v) => getObjectValue(key, v)) : getObjectValue(key, target[0])
   if (val == null) {
     throw processError(
       process.error.EmptyRelatedObjectValue,
@@ -209,29 +228,44 @@ async function getRelationValue (
   execution: Execution,
   context: SelectedRelation
 ): Promise<any> {
-  const _process = control.client.getModel().findObject(execution.process)
+  const model = control.client.getModel()
+  const _process = model.findObject(execution.process)
   if (_process === undefined) throw processError(process.error.ObjectNotFound, { _id: execution.process })
   const realAssociation = resolveAttributeId(_process, context.association)
-  const assoc = control.client.getModel().findObject(realAssociation)
+  const assoc = model.findObject(realAssociation)
   if (assoc === undefined) throw processError(process.error.RelationNotExists, {})
+  const aggregate = assoc.type === '1:N' && hasArrayAggregate(context, model)
+  if (aggregate && context.direction === 'A') {
+    throw processError(process.error.AggregateRequiresManyRelation)
+  }
   const targetClass = context.direction === 'A' ? assoc.classA : assoc.classB
   const q = context.direction === 'A' ? { docB: execution.card } : { docA: execution.card }
   const relations = await control.client.findAll(core.class.Relation, { association: assoc._id, ...q })
   const name = context.direction === 'A' ? assoc.nameA : assoc.nameB
-  const shouldBeArray = assoc.type === 'N:N' || (assoc.type === '1:N' && context.direction === 'A')
+  // Plain 1:N selectors retain their historical result shape.
+  const shouldBeArray = assoc.type === 'N:N' || (assoc.type === '1:N' && (aggregate || context.direction === 'A'))
   if (relations.length === 0) {
     if (shouldBeArray) return []
     throw processError(process.error.RelatedObjectNotFound, { attr: name })
   }
-  const ids = relations.map((it) => {
-    return context.direction === 'A' ? it.docA : it.docB
-  })
-  const target = await control.client.findAll(targetClass, { _id: { $in: ids } })
-  if (target.length === 0) throw processError(process.error.RelatedObjectNotFound, { attr: context.name })
+  const sourceClass: Ref<Class<Doc>> = context.relationAttr === true ? assoc._id : targetClass
+  let target: Doc[]
+  if (context.relationAttr === true) {
+    target = relations
+  } else {
+    const ids = relations.map((it) => {
+      return context.direction === 'A' ? it.docA : it.docB
+    })
+    target = await control.client.findAll(targetClass, { _id: { $in: ids } })
+    if (target.length === 0) throw processError(process.error.RelatedObjectNotFound, { attr: context.name })
+  }
   const realKey = resolveAttributeId(_process, context.key)
-  const attr = realKey !== '' ? control.client.getHierarchy().findAttribute(targetClass, realKey) : undefined
+  const hierarchy = control.client.getHierarchy()
+  const hasSourceClass = typeof hierarchy.hasClass !== 'function' || hierarchy.hasClass(sourceClass)
+  const attr = realKey !== '' && hasSourceClass ? hierarchy.findAttribute(sourceClass, realKey) : undefined
+  const key = hasSourceClass ? checkMixinKey(realKey, sourceClass, hierarchy) : realKey
   if (context.sourceFunction !== undefined) {
-    const transform = control.client.getModel().findObject(context.sourceFunction.func)
+    const transform = model.findObject(context.sourceFunction.func)
     if (transform === undefined) {
       throw processError(process.error.MethodNotFound, { methodId: context.sourceFunction.func }, {}, true)
     }
@@ -241,9 +275,7 @@ async function getRelationValue (
     const funcImpl = control.client.getHierarchy().as(transform, serverProcess.mixin.FuncImpl)
     const f = await getResource(funcImpl.func)
     const reduced = await f(target, context.sourceFunction.props, control, execution)
-    const val = Array.isArray(reduced)
-      ? reduced.map((v) => getValue(control, execution, context.key, v))
-      : getValue(control, execution, context.key, reduced)
+    const val = Array.isArray(reduced) ? reduced.map((v) => getObjectValue(key, v)) : getObjectValue(key, reduced)
     if (val == null) {
       throw processError(
         process.error.EmptyRelatedObjectValue,
@@ -253,9 +285,7 @@ async function getRelationValue (
     }
     return val
   }
-  const val = shouldBeArray
-    ? target.map((v) => getValue(control, execution, context.key, v))
-    : getValue(control, execution, context.key, target[0])
+  const val = shouldBeArray ? target.map((v) => getObjectValue(key, v)) : getObjectValue(key, target[0])
   if (val == null) {
     throw processError(
       process.error.EmptyRelatedObjectValue,

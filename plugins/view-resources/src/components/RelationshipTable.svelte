@@ -25,6 +25,7 @@
     FindOptions,
     Lookup,
     Ref,
+    Relation,
     SortingOrder,
     TxOperations,
     TypedSpace,
@@ -51,7 +52,14 @@
   import { canChangeAttribute } from '../permissions'
   import view from '../plugin'
   import { ViewletContextStore, viewletContextStore } from '../viewletContextStore'
-  import { buildConfigAssociation, buildConfigLookup, buildModel, getAttributeValue, restrictionStore } from '../utils'
+  import {
+    buildConfigAssociation,
+    buildConfigLookup,
+    buildModel,
+    getAttributeValue,
+    parseRelationAttributeKey,
+    restrictionStore
+  } from '../utils'
   import { getResultOptions, getResultQuery } from '../viewOptions'
   import IconUpDown from './icons/UpDown.svelte'
   import RelationsSelectorPopup from './RelationsSelectorPopup.svelte'
@@ -83,11 +91,13 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
 
+  $: effectiveConfig = config.filter((c) => !(typeof c === 'string' ? c : c.key).startsWith('$relation.'))
+
   let lookup = buildConfigLookup(hierarchy, _class, config, options?.lookup)
   let associations = buildConfigAssociation(config)
 
-  $: lookup = buildConfigLookup(hierarchy, _class, config, options?.lookup)
-  $: associations = buildConfigAssociation(config)
+  $: lookup = buildConfigLookup(hierarchy, _class, effectiveConfig, options?.lookup)
+  $: associations = buildConfigAssociation(effectiveConfig)
 
   let _sortKey = prefferedSorting
   let sortOrder = SortingOrder.Descending
@@ -233,28 +243,38 @@
     dispatch('sort', { key: _sortKey, order: sortOrder })
   }
 
+  function getCellTarget (attribute: AttributeModel, object: Doc): Doc | undefined {
+    if (parseRelationAttributeKey(attribute.key) !== undefined) {
+      return (object as WithLookup<Doc>).$relation
+    }
+    return object
+  }
+
   const joinProps = (attribute: AttributeModel, object: Doc, readonly: boolean) => {
-    const readonlyParams =
+    const target = getCellTarget(attribute, object)
+    const effectiveReadonly =
+      target === undefined ||
       readonly ||
-      isObjectAttributeReadonly(object, attribute, client.getHierarchy()) ||
+      isObjectAttributeReadonly(target, attribute, client.getHierarchy()) ||
       (attribute?.attribute?.readonly ?? false)
-        ? {
-            readonly: true,
-            editable: false,
-            disabled: true,
-            onChange: undefined
-          }
-        : {
-            readonly: false,
-            editable: true
-          }
+    const readonlyParams = effectiveReadonly
+      ? {
+          readonly: true,
+          editable: false,
+          disabled: true,
+          onChange: undefined
+        }
+      : {
+          readonly: false,
+          editable: true
+        }
     if (attribute.collectionAttr || attribute.attribute?.type?._class === core.class.TypeIdentifier) {
-      return { object, ...attribute.props, ...readonlyParams }
+      return { object: target ?? object, ...attribute.props, ...readonlyParams }
     }
     if (attribute.attribute?.type._class === core.class.EnumOf) {
       return { ...attribute.props, type: attribute.attribute.type, ...readonlyParams }
     }
-    return { ...attribute.props, space: object.space, ...readonlyParams }
+    return { ...attribute.props, space: (target ?? object).space, ...readonlyParams }
   }
 
   function getValue (attribute: AttributeModel, object: Doc): any {
@@ -286,13 +306,28 @@
 
   function getOnChange (doc: Doc, attribute: AttributeModel) {
     const attr = attribute.attribute
-    if (readonly || $restrictionStore.readonly || isObjectAttributeReadonly(doc, attribute, client.getHierarchy())) {
+    if (readonly || $restrictionStore.readonly) {
       return
     }
     if (attr === undefined) return
     if (attribute.collectionAttr) return
-    if (attribute.isLookup) return
     if (attribute?.attribute?.readonly === true) return
+
+    const relAttr = parseRelationAttributeKey(attribute.key)
+    if (relAttr !== undefined) {
+      const relation: Relation | undefined = (doc as WithLookup<Doc>).$relation
+      if (relation === undefined) return
+      if (!canChangeAttr(relation, attr, $permissionsStore)) return
+      return (value: any) => {
+        if (readonly || $restrictionStore.readonly || attr.readonly === true) return
+        void updateAttribute(client, relation, relation._class, { key: relAttr.attrName, attr }, value)
+      }
+    }
+
+    if (isObjectAttributeReadonly(doc, attribute, client.getHierarchy())) {
+      return
+    }
+    if (attribute.isLookup) return
     const key = attribute.castRequest ? attribute.key.substring(attribute.castRequest.length + 1) : attribute.key
     return (value: any) => {
       onChange(value, doc, key, attr, attribute.castRequest)
@@ -317,7 +352,7 @@
       await build(modelOptions)
     }
   })
-  $: void updateModelOptions(client, _class, config, lookup)
+  $: void updateModelOptions(client, _class, effectiveConfig, lookup)
 
   async function build (modelOptions: BuildModelOptions): Promise<void> {
     isBuildingModel = true
@@ -613,6 +648,7 @@
 
   function clickHandler (e: MouseEvent, cell: CellModel): void {
     if (cell.parentObject === undefined) return
+    if (cell.object !== undefined && parseRelationAttributeKey(cell.attribute.key) !== undefined) return
     const parts = cell.attribute.key.split('$associations.')
     let association = parts.pop()
     if (association === undefined) return
@@ -731,7 +767,8 @@
                   rowspan={cell.rowSpan}
                   class:empty={cell.object === undefined}
                   class:first={i === 0}
-                  class:cursor-pointer={cell.parentObject}
+                  class:cursor-pointer={cell.parentObject &&
+                    !(cell.object !== undefined && parseRelationAttributeKey(cell.attribute.key) !== undefined)}
                   on:contextmenu={(e) => {
                     showContextMenu(e, cell.object)
                   }}
@@ -740,6 +777,7 @@
                   }}
                 >
                   {#if cell.object}
+                    {@const targetDoc = getCellTarget(cell.attribute, cell.object)}
                     <svelte:component
                       this={cell.attribute.presenter}
                       value={getValue(cell.attribute, cell.object)}
@@ -751,7 +789,8 @@
                         cell.object,
                         readonly ||
                           $restrictionStore.readonly ||
-                          !canChangeAttr(cell.object, cell.attribute.attribute, $permissionsStore)
+                          targetDoc === undefined ||
+                          !canChangeAttr(targetDoc, cell.attribute.attribute, $permissionsStore)
                       )}
                     />
                   {/if}

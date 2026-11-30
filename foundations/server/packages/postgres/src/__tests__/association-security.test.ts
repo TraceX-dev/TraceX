@@ -154,6 +154,71 @@ describe('PostgreSQL association access', () => {
 
     expect(execute.mock.calls[0][0]).not.toContain('EXISTS')
   })
+
+  it('attaches distinct parsed $relation documents per parent link', async () => {
+    const { adapter, ctx, association, execute } = await makeAdapter(AccountRole.User, true)
+    execute.mockResolvedValueOnce(
+      Object.assign(
+        [
+          {
+            _id: 'target-1',
+            _class: taskPlugin.class.Task,
+            space: 'sp-1',
+            modifiedBy: 'u1',
+            modifiedOn: '100',
+            data: { name: 'Shared target' },
+            parent_id: 'parent-1',
+            relation_row: {
+              _id: 'rel-1',
+              _class: association._id,
+              space: 'core:space:Workspace',
+              modifiedBy: 'u1',
+              modifiedOn: '100',
+              docA: 'parent-1',
+              docB: 'target-1',
+              association: association._id,
+              data: { weight: 10 }
+            }
+          },
+          {
+            _id: 'target-1',
+            _class: taskPlugin.class.Task,
+            space: 'sp-1',
+            modifiedBy: 'u1',
+            modifiedOn: '100',
+            data: { name: 'Shared target' },
+            parent_id: 'parent-2',
+            relation_row: {
+              _id: 'rel-2',
+              _class: association._id,
+              space: 'core:space:Workspace',
+              modifiedBy: 'u1',
+              modifiedOn: '100',
+              docA: 'parent-2',
+              docB: 'target-1',
+              association: association._id,
+              data: { weight: 20 }
+            }
+          }
+        ],
+        { count: 2 }
+      )
+    )
+
+    const p1 = {} as unknown as WithLookup<Task>
+    const p2 = {} as unknown as WithLookup<Task>
+    const parents = new Map<string, WithLookup<Task>>([
+      ['parent-1', p1],
+      ['parent-2', p2]
+    ])
+
+    await adapter.fetchAssociations(ctx, parents, [[association._id, 1]])
+
+    const key = `${association._id}_b`
+    expect((p1.$associations?.[key]?.[0]?.$relation as any)?.weight).toBe(10)
+    expect((p2.$associations?.[key]?.[0]?.$relation as any)?.weight).toBe(20)
+    expect(p1.$associations?.[key]?.[0]).not.toBe(p2.$associations?.[key]?.[0])
+  })
 })
 
 describe('PostgreSQL spaces hidden from guests', () => {

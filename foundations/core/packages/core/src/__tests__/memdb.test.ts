@@ -1,5 +1,6 @@
 //
 // Copyright © 2020 Anticrm Platform Contributors.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,7 +15,7 @@
 //
 
 import type { Client, DomainParams, DomainRequestOptions, DomainResult } from '..'
-import type { Class, Doc, Obj, OperationDomain, Ref, Space } from '../classes'
+import type { Class, Doc, Obj, OperationDomain, Ref, Relation, Space } from '../classes'
 import core from '../component'
 import { Hierarchy } from '../hierarchy'
 import { ModelDb, TxDb } from '../memdb'
@@ -326,7 +327,7 @@ describe('memdb', () => {
       }
     )
 
-    await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+    await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
       docA: first,
       docB: second,
       association: association._id
@@ -341,6 +342,79 @@ describe('memdb', () => {
     )
     expect(r.length).toEqual(1)
     expect((r[0].$associations?.[`${association._id}_b`][0] as any)?._id).toEqual(second)
+  })
+
+  it('check relation custom attributes via association class', async () => {
+    interface WeightedRelation extends Relation {
+      weight: number
+      note?: string
+    }
+
+    const { model } = await createModel()
+    const operations = new TxOperations(model, core.account.System)
+    const association = await operations.findOne(core.class.Association, {})
+    if (association == null) {
+      throw new Error('Association not found')
+    }
+
+    const spaces = await operations.findAll(core.class.Space, {})
+    const first = await operations.addCollection(
+      test.class.TestComment,
+      core.space.Model,
+      spaces[0]._id,
+      spaces[0]._class,
+      'comments',
+      {
+        message: 'msg'
+      }
+    )
+    const second = await operations.addCollection(
+      test.class.TestComment,
+      core.space.Model,
+      first,
+      test.class.TestComment,
+      'comments',
+      {
+        message: 'msg2'
+      }
+    )
+
+    const relId = await operations.createDoc<WeightedRelation>(association._id, '' as Ref<Space>, {
+      docA: first,
+      docB: second,
+      association: association._id,
+      weight: 10
+    })
+
+    const byAssoc = await operations.findAll<WeightedRelation>(association._id, { weight: 10 })
+    expect(byAssoc).toHaveLength(1)
+    expect(byAssoc[0]._id).toEqual(relId)
+    expect(byAssoc[0]._class).toEqual(association._id)
+    expect(byAssoc[0].weight).toEqual(10)
+
+    const byBase = await operations.findAll(core.class.Relation, { association: association._id })
+    expect(byBase).toHaveLength(1)
+    expect(byBase[0]._class).toEqual(association._id)
+
+    await operations.updateDoc<WeightedRelation>(association._id, '' as Ref<Space>, relId, {
+      weight: 25,
+      note: 'updated'
+    })
+
+    const updated = await operations.findOne<WeightedRelation>(association._id, { _id: relId })
+    expect(updated?.weight).toEqual(25)
+    expect(updated?.note).toEqual('updated')
+
+    const withAssoc = await operations.findAll(
+      test.class.TestComment,
+      { _id: first },
+      { associations: [[association._id, 1]] }
+    )
+    const linked = withAssoc[0]?.$associations?.[`${association._id}_b`]?.[0]
+    expect(linked?._id).toEqual(second)
+    expect((linked?.$relation as WeightedRelation | undefined)?._id).toEqual(relId)
+    expect((linked?.$relation as WeightedRelation | undefined)?.weight).toEqual(25)
+    expect((linked?.$relation as WeightedRelation | undefined)?.note).toEqual('updated')
   })
 
   it('check deep associations', async () => {
@@ -408,19 +482,19 @@ describe('memdb', () => {
         message: 'msg3'
       }
     )
-    await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+    await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
       docA: first,
       docB: second,
       association: association._id
     })
 
-    await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+    await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
       docA: first,
       docB: second2,
       association: association._id
     })
 
-    await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+    await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
       docA: second,
       docB: third,
       association: association._id

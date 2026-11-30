@@ -62,6 +62,7 @@ export default mergeIds(processId, process, {
     RoleEditor: '' as AnyComponent,
     FindObjectsEditor: '' as AnyComponent,
     RelationTableEditor: '' as AnyComponent,
+    RelationAggregateEditor: '' as AnyComponent,
     ActionsPresenter: '' as AnyComponent,
     TriggerPresenter: '' as AnyComponent,
     StatePresenter: '' as AnyComponent,
@@ -130,7 +131,8 @@ export default mergeIds(processId, process, {
   transformPresenter: {
     NumberPresenter: '' as AnyComponent,
     RolePresenter: '' as AnyComponent,
-    RelationTablePresenter: '' as AnyComponent
+    RelationTablePresenter: '' as AnyComponent,
+    RelationAggregatePresenter: '' as AnyComponent
   },
   function: {
     ShowDoneQuery: '' as ViewQueryAction,
@@ -183,7 +185,18 @@ export default mergeIds(processId, process, {
     AllMatchValue: '' as IntlString,
     FirstMatchValue: '' as IntlString,
     ArrayLength: '' as IntlString,
+    ArraySum: '' as IntlString,
+    ArrayProduct: '' as IntlString,
+    ArrayMin: '' as IntlString,
+    ArrayMax: '' as IntlString,
+    ArrayAverage: '' as IntlString,
+    ArrayEarliest: '' as IntlString,
+    ArrayLatest: '' as IntlString,
+    ArrayAllTrue: '' as IntlString,
+    ArrayAnyTrue: '' as IntlString,
+    ArrayCountTrue: '' as IntlString,
     RelationCount: '' as IntlString,
+    RelationAggregate: '' as IntlString,
     FindObjects: '' as IntlString,
     FirstValue: '' as IntlString,
     Ascending: '' as IntlString,

@@ -20,6 +20,7 @@ import core, {
   MeasureMetricsContext,
   ModelDb,
   type Ref,
+  type Relation,
   SortingOrder,
   type Space,
   TxOperations,
@@ -422,7 +423,7 @@ describe('postgres operations', () => {
       rate: 20
     })
 
-    await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+    await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
       docA: firstTask,
       docB: secondTask,
       association: association._id
@@ -463,13 +464,13 @@ describe('postgres operations', () => {
       rate: 20
     })
 
-    await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+    await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
       docA: firstTask,
       docB: secondTask,
       association: association._id
     })
 
-    await operations.createDoc(core.class.Relation, '' as Ref<Space>, {
+    await operations.createDoc<Relation>(association._id, '' as Ref<Space>, {
       docA: secondTask,
       docB: thirdTask,
       association: association._id

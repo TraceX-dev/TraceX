@@ -518,9 +518,9 @@ export async function AddRelation (
     const exists = await control.client.findOne(core.class.Relation, { docA, docB, association })
     if (exists !== undefined) continue
     const _id = generateId<Relation>()
-    const resTx = control.client.txFactory.createTxCreateDoc(core.class.Relation, core.space.Workspace, data, _id)
+    const resTx = control.client.txFactory.createTxCreateDoc<Relation>(association, core.space.Workspace, data, _id)
     res.push(resTx)
-    rollback.push(control.client.txFactory.createTxRemoveDoc(core.class.Relation, core.space.Workspace, _id))
+    rollback.push(control.client.txFactory.createTxRemoveDoc<Relation>(association, core.space.Workspace, _id))
     context.push({
       _id,
       value: TxProcessor.createDoc2Doc(resTx, true)
@@ -763,8 +763,10 @@ export async function CreateNewVersion (
 
   for (const relation of relationsA) {
     if (config.excludedRelations?.includes(`${relation.association}_b`) === true) continue
+    const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = relation
     txes.push(
-      control.client.txFactory.createTxCreateDoc(core.class.Relation, core.space.Workspace, {
+      control.client.txFactory.createTxCreateDoc<Relation>(relation.association, core.space.Workspace, {
+        ...relProps,
         docA: targetId,
         docB: relation.docB,
         association: relation.association
@@ -773,8 +775,10 @@ export async function CreateNewVersion (
   }
   for (const relation of relationsB) {
     if (config.excludedRelations?.includes(`${relation.association}_a`) === true) continue
+    const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = relation
     txes.push(
-      control.client.txFactory.createTxCreateDoc(core.class.Relation, core.space.Workspace, {
+      control.client.txFactory.createTxCreateDoc<Relation>(relation.association, core.space.Workspace, {
+        ...relProps,
         docA: relation.docA,
         docB: targetId,
         association: relation.association

@@ -48,6 +48,7 @@ import core, {
   type Projection,
   RateLimiter,
   type Ref,
+  type Relation,
   type ReverseLookups,
   type SessionData,
   shouldShowArchived,
@@ -767,7 +768,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const rows = await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
         return await connection.execute(
           `
-          SELECT assoc.*, r."${keyA}" as parent_id
+          SELECT assoc.*, r."${keyA}" as parent_id, row_to_json(r) as relation_row
           FROM ${tagetDomain} AS assoc
           JOIN ${translateDomain(DOMAIN_RELATION)} AS r
             ON r."${keyB}" = assoc."_id"
@@ -784,9 +785,22 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const key = `${assocId}_${!isReverse ? 'b' : 'a'}`
 
       const nextParentMap = new Map<string, WithLookup<Doc>>()
+      const nextParentDuplicates = new Map<string, WithLookup<Doc>[]>()
+      const parsedBaseById = new Map<string, Doc>()
+      const targetSchema = getSchema(tagetDomain)
+      const relSchema = getSchema(DOMAIN_RELATION)
+
       for (const row of rows) {
-        const parentId = row.parent_id
-        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(row._class))
+        const { parent_id: parentId, relation_row: relationRow, ...assocRow } = row
+        let baseParsed = parsedBaseById.get(assocRow._id)
+        if (baseParsed === undefined) {
+          baseParsed = parseDoc(assocRow, targetSchema)
+          parsedBaseById.set(assocRow._id, baseParsed)
+        }
+
+        const parsedRelation = relationRow != null ? parseDoc<Relation>(relationRow, relSchema) : undefined
+        const entry: WithLookup<Doc> =
+          parsedRelation !== undefined ? { ...baseParsed, $relation: parsedRelation } : { ...baseParsed }
 
         const parent = parentMap.get(parentId)
         if (parent === undefined) continue
@@ -796,14 +810,26 @@ abstract class PostgresAdapterBase implements DbAdapter {
         }
 
         if (parent.$associations[key] === undefined) parent.$associations[key] = []
-        parent.$associations[key].push(parsed)
-        if (!nextParentMap.has(parsed._id)) {
-          nextParentMap.set(parsed._id, parsed)
+        parent.$associations[key].push(entry)
+        if (!nextParentMap.has(entry._id)) {
+          nextParentMap.set(entry._id, entry)
+        } else {
+          const dupes = nextParentDuplicates.get(entry._id) ?? []
+          dupes.push(entry)
+          nextParentDuplicates.set(entry._id, dupes)
         }
       }
 
       if (nested !== undefined && nested.length > 0 && nextParentMap.size > 0) {
         await this.fetchAssociations(ctx, nextParentMap, nested, showArchived)
+        for (const [id, dupes] of nextParentDuplicates) {
+          const populated = nextParentMap.get(id)
+          if (populated?.$associations !== undefined) {
+            for (const dupe of dupes) {
+              dupe.$associations = populated.$associations
+            }
+          }
+        }
       }
     }
   }

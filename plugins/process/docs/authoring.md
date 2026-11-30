@@ -239,6 +239,8 @@ Card modules use the same `processes` grammar plus named `cardTypes`, `tags`, `e
 
 The section implies the document class and each block name is its reference identity. Model space is implicit; a non-model `space` remains explicit. A root `fields` section is used when the attribute owner is outside the module; earlier flat declarations remain importable, and local fields are nested on export. New document classes use `documents: {"plugin:class:NewClass": {named_document: {...}}}`. All additional model properties are retained. If an extension property collides with a DSL name (for example a native process property named `states`, or a native card-type property named `fields`), the exporter places it under `native` on that block. This escape is for extension data, not ordinary process authoring. Earlier v2 `model` document lists remain importable but are no longer exported.
 
+Card module files and Marketplace packages include the default discussion settings declared on each exported card type. YAML stores them under `documents` → `chunter:class:DefaultDiscussion`. Each setting has an `ofClass` reference to its declaring card type, a `name` and a `visibility` of `public` or `participants`. Copying a module or installing a package rebinds `ofClass` to the new type. Subtypes inherit their ancestors' settings through the class hierarchy. Existing threads and messages are card data.
+
 Write ordinary localized display labels as text: `label: Estimator`. In v2, slot labels and the labels of card types, tags, fields and permissions are converted to native `embedded:embedded:Estimator` on import and shortened back to text on export. Existing resource ids such as `plugin:string:Label` and explicit embedded ids remain valid. Embedded text that itself resembles a resource id retains its explicit prefix to avoid ambiguity. Native escapes and earlier `model` lists preserve their exact values. Process/state names and action output/result labels are ordinary strings and are not converted.
 
 #### Reference candidate filters
@@ -367,6 +369,35 @@ expr:
 ```
 
 Use a literal source for constants: `expr: {from: {literal: 5}, pipe: [{Multiply: {value: 2}}]}`. Ordinary strings are never templates. `{literal: {expr: ...}}` preserves a native object whose keys resemble expression syntax; exporters add escapes automatically. Function property expressions are resolved by that function's existing contract, not automatically by every function. Quotes, newlines and values that the text grammar cannot preserve use the engine's supported JSON context encoding internally. Canonical native expressions export as YAML pipelines; legacy/noncanonical expressions stay unchanged for exact round trips.
+
+#### Aggregating arrays and related fields
+
+For a field reached through an array of card references or a to-many association, select the relationship and field in the value picker. Open the selected value's settings and choose an aggregation from the same menu as **First value**, **Last value**, and **Random**. For `1:N`, use direction `B` from a card of `classA` to its linked `classB` cards. For `N:N`, either direction can be aggregated. An aggregate without a source reduction reads all linked values on the selected side. For a standalone array field or a typed array result in the execution context, choose an aggregation in the value picker and then select the array.
+
+Aggregations are `pipe` functions. They receive the array of field values after selection. Each function takes no properties and skips missing values and values of a different type. Numbers must be finite. Date functions accept date values and numeric timestamps and return a timestamp in milliseconds. Boolean functions use literal `true` and `false`.
+
+| Input | Functions | Result when there are no matching values |
+| --- | --- | --- |
+| Numbers | `ArraySum`, `ArrayProduct` | `0`, `1`, respectively |
+| Numbers | `ArrayMin`, `ArrayMax`, `ArrayAverage` | `null` |
+| Dates | `ArrayEarliest`, `ArrayLatest` | `null` |
+| Booleans | `ArrayAllTrue`, `ArrayAnyTrue`, `ArrayCountTrue` | `true`, `false`, `0`, respectively |
+
+If the sum or product exceeds the finite numeric range, the result is `null`. Use `ArrayLength` to count all array entries, `RelationCount` to count association links, and `RelationAggregate` to evaluate a per-link binary numeric expression (`leftSource`/`leftKey` `operator` `rightSource`/`rightKey` across `target` card and `relation` link fields) and aggregate the row values (`sum`, `avg`, `min`, `max`, `product`).
+
+```yaml
+expr:
+  from: $card.line_items.amount
+  pipe: [ArraySum]
+```
+
+Here `line_items` is an array of card references and `amount` is a field on each referenced card. For an association, the value picker stores the native relation selector, which also works as an expression source. This example reads `amount` on side `B` of the association bound to the declared `line_items_relation` slot.
+
+```yaml
+expr:
+  from: '${$relation(__SLOT_line_items_relation__,B,amount,Line items)}'
+  pipe: [ArraySum]
+```
 
 #### Finding references in the current card space
 

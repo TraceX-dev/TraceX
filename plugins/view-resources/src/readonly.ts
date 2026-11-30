@@ -35,9 +35,14 @@ export function isObjectAttributeReadonly (
   if (attribute.castRequest !== undefined && key.startsWith(`${attribute.castRequest}.`)) {
     key = key.substring(attribute.castRequest.length + 1)
   }
+  if (key.startsWith('$relation.')) {
+    return false
+  }
   if (key.startsWith('$associations.')) {
     const parts = key.split('.')
-    key = parts.slice(parts.lastIndexOf('$associations') + 2).join('.')
+    const afterAssoc = parts.slice(parts.lastIndexOf('$associations') + 2)
+    if (afterAssoc[0] === '$relation') return false
+    key = afterAssoc.join('.')
   }
   if (object.readonly === true || object.readonlyFields?.includes(key) === true) return true
   const sections = object.readonlySections

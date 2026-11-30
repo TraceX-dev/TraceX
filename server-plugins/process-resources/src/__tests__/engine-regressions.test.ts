@@ -101,11 +101,12 @@ function relationControl (
   relation: Relation
   created: TxCreateDoc<Relation>
 } {
+  const associationId = 'association' as Relation['association']
   const created = factory.createTxCreateDoc<Relation>(
-    core.class.Relation,
+    associationId,
     core.space.Workspace,
     {
-      association: 'association' as Relation['association'],
+      association: associationId,
       docA: 'a' as Relation['docA'],
       docB: 'b' as Relation['docB']
     },
@@ -121,7 +122,9 @@ function relationControl (
     modelDb: { findObject: () => ({ classA, classB }) },
     hierarchy: {
       isDerived: (clazz: string, base: string) =>
-        clazz === base || (base === card.class.Card && ['card-a', 'card-b'].includes(clazz))
+        clazz === base ||
+        (base === core.class.Relation && clazz === associationId) ||
+        (base === card.class.Card && ['card-a', 'card-b'].includes(clazz))
     },
     removedMap: new Map([[relation._id, relation]]),
     findAll: jest.fn().mockResolvedValue([relation])
