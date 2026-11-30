@@ -61,7 +61,7 @@ export const MasterTagDetailsOutputSchema = Type.Object(
     ),
     attributes: Type.Array(AttributeDetailsSchema, {
       description:
-        'Attributes owned by the master tag. Use these ids in top-level card attributes. Collaborative attributes are omitted; card content is exposed as top-level HTML content.'
+        'Own and inherited attributes of the selected card type. Use these keys in top-level card attributes. Collaborative attributes are omitted; card content is exposed as top-level HTML content.'
     }),
     tags: Type.Array(
       Type.Object(

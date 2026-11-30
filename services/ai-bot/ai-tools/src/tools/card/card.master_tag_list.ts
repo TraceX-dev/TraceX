@@ -15,16 +15,18 @@
 
 import { type PlatformContext, createTool, toolFail, toolOk } from '@hcengineering/ai-core'
 import card, { type CardSpace } from '@hcengineering/card'
-import core, { ClassifierKind, type Ref } from '@hcengineering/core'
+import core, { type Ref } from '@hcengineering/core'
 import { translate } from '@hcengineering/platform'
 import { Type } from 'typebox'
 import { cardListMasterTagsToolId } from './tool-ids'
+import { isCreatableCardType } from './utils'
 
 export const ListMasterTagsInputSchema = Type.Object(
   {
     spaceId: Type.Optional(
       Type.String({
-        description: 'Optional card space identifier used to return only master tags allowed in that space.'
+        description:
+          'Optional card space identifier. Returns creatable types and subtypes of the root types enabled in that space.'
       })
     )
   },
@@ -80,7 +82,7 @@ export const ListMasterTagsOutputSchema = Type.Object(
 export const cardListMasterTagsTool = createTool({
   name: cardListMasterTagsToolId,
   title: 'List card types',
-  description: 'List available card master tags, optionally filtered by card space.',
+  description: 'List creatable card types and subtypes, optionally filtered by card space.',
   inputSchema: ListMasterTagsInputSchema,
   outputSchema: ListMasterTagsOutputSchema,
   annotations: {
@@ -101,26 +103,22 @@ export const cardListMasterTagsTool = createTool({
       }
     }
 
-    const query = {
-      extends: card.class.Card,
-      kind: ClassifierKind.CLASS,
-      removed: { $ne: true },
-      ...(space !== undefined && space.types.length > 0 ? { _id: { $in: space.types } } : {})
-    }
-    const masterTags = await client.findAll(card.class.MasterTag, query)
+    const masterTags = await client.findAll(card.class.MasterTag, {})
     const types = await Promise.all(
-      masterTags.map(async (p) => {
-        const versionable = hierarchy.classHierarchyMixin(p._id, core.mixin.VersionableClass)
-        return {
-          id: p._id,
-          label: await translate(p.label, {}),
-          description: p.description,
-          removed: p.removed === true,
-          versioning: {
-            enabled: versionable?.enabled ?? false
+      masterTags
+        .filter((type) => isCreatableCardType(hierarchy, type, space))
+        .map(async (type) => {
+          const versionable = hierarchy.classHierarchyMixin(type._id, core.mixin.VersionableClass)
+          return {
+            id: type._id,
+            label: await translate(type.label, {}),
+            description: type.description,
+            removed: type.removed === true,
+            versioning: {
+              enabled: versionable?.enabled ?? false
+            }
           }
-        }
-      })
+        })
     )
 
     return toolOk({ types })
