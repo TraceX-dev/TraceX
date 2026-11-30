@@ -28,6 +28,6 @@
     <CardIcon {value} size={'medium'} />
   </div>
   <span class="overflow-label">
-    <CardPresenter {value} type="text" showVersion={false} />
+    <CardPresenter {value} type="text" />
   </span>
 </div>

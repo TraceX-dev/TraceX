@@ -134,7 +134,7 @@
   >
     <div slot="content" class="overflow-label">
       {#if docs.length === 1}
-        <CardPresenter value={docs[0]} type="text" showVersion={false} />
+        <CardPresenter value={docs[0]} type="text" />
       {:else if docs.length > 1}
         <div class="lower">
           {docs.length}
