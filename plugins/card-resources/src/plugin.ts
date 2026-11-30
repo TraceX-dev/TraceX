@@ -39,6 +39,7 @@ export default mergeIds(cardId, card, {
     CreateTag: '' as AnyComponent,
     DuplicateCard: '' as AnyComponent,
     CardPresenter: '' as AnyComponent,
+    CardSearchTitle: '' as AnyComponent,
     CardsPresenter: '' as AnyComponent,
     FavoriteCardPresenter: '' as AnyComponent,
     EditCard: '' as AnyComponent,
