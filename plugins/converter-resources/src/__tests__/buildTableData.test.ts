@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import core, { type Class, type Doc, type Ref } from '@hcengineering/core'
+import core, { type Class, type Doc, type Lookup, type Ref } from '@hcengineering/core'
 import { type IntlString } from '@hcengineering/platform'
 import { type AnyComponent } from '@hcengineering/ui'
 import type { AttributeModel } from '@hcengineering/view'
@@ -145,17 +145,15 @@ describe('buildTableData', () => {
   })
 
   it('loads the view lookups for rows read by id, such as selected rows', async () => {
-    const lookup = { category: 'documents:class:DocumentCategory' }
+    const lookup = { category: 'documents:class:DocumentCategory' } as unknown as Lookup<Doc>
     jest.mocked(buildConfigLookup).mockReturnValueOnce(lookup)
-    jest
-      .mocked(buildModel)
-      .mockResolvedValue([
-        {
-          key: '$lookup.category.title',
-          label: 'Category' as IntlString,
-          displayProps: {}
-        } as unknown as AttributeModel
-      ])
+    jest.mocked(buildModel).mockResolvedValue([
+      {
+        key: '$lookup.category.title',
+        label: 'Category' as IntlString,
+        displayProps: {}
+      } as unknown as AttributeModel
+    ])
     // Selected rows are reloaded by id without the view's lookups (see loadFullRows).
     const plain = { _id: 'doc1', _class: CARD_CLASS } as unknown as Doc
     mockClient.findAll.mockImplementation(async (_class: unknown, query: any) =>

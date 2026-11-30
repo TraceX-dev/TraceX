@@ -312,7 +312,7 @@ async function formatValueFallback (
   if (isRef) {
     const lookupData = getLookupData(card, ctx.lookupKey, attribute?.name ?? '', attr.key)
     if (lookupData !== undefined && lookupData !== null && typeof lookupData === 'object') {
-      const title = await extractObjectTitleOrName(lookupData as Doc, language)
+      const title = await extractObjectTitleOrName(lookupData as Doc, language, hierarchy)
       const text = title !== '' ? title : value
       return await element(lookupData as Doc, text)
     }

@@ -132,7 +132,7 @@ export async function prepareDefinitionPackageUpdate (
       }
     }
     if (doc._class === card.class.MasterTag) {
-      const discussions = model.findAllSync(chunter.class.DefaultDiscussion, { ofClass: doc._id as Ref<Class<Doc>> })
+      const discussions = model.findAllSync(chunter.class.DefaultDiscussion, { ofClass: doc._id })
       for (const discussion of discussions) {
         current.set(discussion._id, discussion)
       }
