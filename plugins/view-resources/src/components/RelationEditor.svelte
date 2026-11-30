@@ -27,9 +27,9 @@
     WithLookup
   } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
-  import { getClient, ObjectCreate } from '@hcengineering/presentation'
+  import { getAttributePresenterClass, getClient, hasResource, ObjectCreate } from '@hcengineering/presentation'
   import { Button, IconAdd, Label, Scroller, Section, Switcher, showPopup } from '@hcengineering/ui'
-  import { ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
+  import { BuildModelKey, ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
   import { showMenu } from '../actions'
   import { buildRelationCandidatesQuery } from '../relations'
   import { isRelationColumnForAssociation, reorderRelationColumns } from '../relation-column-order'
@@ -197,9 +197,41 @@
     }
   }
 
+  function getDefaultRelationKeys (assoc: Association, existingConfig: Array<string | BuildModelKey>): string[] {
+    const hierarchy = client.getHierarchy()
+    if (!hierarchy.hasClass(assoc._id)) return []
+    const existingKeys = new Set(existingConfig.map((entry) => (typeof entry === 'string' ? entry : entry.key)))
+    const keys: string[] = []
+    for (const [, attribute] of hierarchy.getOwnAttributes(assoc._id)) {
+      if (attribute.hidden === true || attribute.label === undefined) continue
+      const { attrClass, category } = getAttributePresenterClass(hierarchy, attribute.type)
+      const mixin =
+        category === 'object'
+          ? view.mixin.ObjectPresenter
+          : category === 'collection'
+            ? view.mixin.CollectionPresenter
+            : view.mixin.AttributePresenter
+      const presenter = hierarchy.classHierarchyMixin(
+        attrClass,
+        mixin,
+        (m) => hasResource(m.presenter) ?? false
+      )?.presenter
+      if (presenter === undefined) continue
+      const key = `$relation.${assoc._id}.${attribute.name}`
+      if (!existingKeys.has(key)) {
+        keys.push(key)
+      }
+    }
+    return keys
+  }
+
   $: baseClass = client.getHierarchy().getBaseClass(_class)
 
-  $: selectedConfig = preference?.config ?? viewlet?.config
+  $: selectedConfig =
+    preference?.config ??
+    (viewlet?.config !== undefined
+      ? [...viewlet.config, ...getDefaultRelationKeys(association, viewlet.config)]
+      : undefined)
   $: config = selectedConfig?.filter((column) => isRelationColumnForAssociation(column, association._id))
 
   async function reorderColumns (from: number, to: number): Promise<void> {
