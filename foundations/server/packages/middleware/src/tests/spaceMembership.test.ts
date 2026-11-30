@@ -168,26 +168,7 @@ describe('SpaceMembershipMiddleware', () => {
       expect(opsOf(sent[0])).toEqual({ directMembers: [A] })
     })
 
-    it('full replacement of a space not migrated yet starts from members', async () => {
-      const { middleware, sent } = await setup([storedSpace([A, B])])
-      await middleware.tx(sessionCtx(AccountRole.User), [spaceUpdate({ members: [B, C] })])
-      expect(opsOf(sent[0])).toEqual({ directMembers: [B, C] })
-    })
-
-    it('a $push on a space without directMembers writes the whole list from members', async () => {
-      // A blind $push would start directMembers from C only and the recompute would drop A and B.
-      const { middleware, sent } = await setup([storedSpace([A, B])])
-      await middleware.tx(sessionCtx(AccountRole.User), [spaceUpdate({ $push: { members: C } })])
-      expect(opsOf(sent[0])).toEqual({ directMembers: [A, B, C] })
-    })
-
-    it('a direct $pull of directMembers on a space without them writes the whole list', async () => {
-      const { middleware, sent } = await setup([storedSpace([A, B])])
-      await middleware.tx(sessionCtx(AccountRole.User), [spaceUpdate({ $pull: { directMembers: B } })])
-      expect(opsOf(sent[0])).toEqual({ directMembers: [A] })
-    })
-
-    it('a $push on a migrated space stays a $push of directMembers, members are left to the recompute', async () => {
+    it('a $push stays a $push of directMembers, members are left to the recompute', async () => {
       const { middleware, sent } = await setup([storedSpace([A, B, G], [A, B]), storedGroup([G])])
       await middleware.tx(sessionCtx(AccountRole.User), [spaceUpdate({ $push: { members: C } })])
       expect(opsOf(sent[0])).toEqual({ $push: { directMembers: C } })
@@ -372,7 +353,7 @@ describe('SpaceMembershipMiddleware', () => {
 
     it('normalizes clearing user group members and rejects dotted anonymous membership', async () => {
       const { middleware, sent } = await setup()
-      const clear = factory.createTxUpdateDoc(core.class.UserGroup, core.space.Workspace, 'g1' as Ref<Doc>, {
+      const clear = factory.createTxUpdateDoc(core.class.UserGroup, core.space.UserGroups, 'g1' as Ref<Doc>, {
         $unset: { members: true }
       })
       await middleware.tx(sessionCtx(AccountRole.Owner), [clear])
@@ -382,7 +363,7 @@ describe('SpaceMembershipMiddleware', () => {
       }
       const dotted = factory.createTxUpdateDoc(
         core.class.UserGroup,
-        core.space.Workspace,
+        core.space.UserGroups,
         'g1' as Ref<Doc>,
         dottedOperations
       )
@@ -399,7 +380,7 @@ describe('SpaceMembershipMiddleware', () => {
     it('only maintainers and owners manage groups', async () => {
       const { middleware, sent } = await setup()
       const create = (): Tx =>
-        factory.createTxCreateDoc(core.class.UserGroup, core.space.Workspace, { name: 'g', members: [A] })
+        factory.createTxCreateDoc(core.class.UserGroup, core.space.UserGroups, { name: 'g', members: [A] })
       await expect(middleware.tx(sessionCtx(AccountRole.User), [create()])).rejects.toThrow()
       await middleware.tx(sessionCtx(AccountRole.Maintainer), [create()])
       await middleware.tx(sessionCtx(AccountRole.Owner), [create()])
@@ -408,11 +389,11 @@ describe('SpaceMembershipMiddleware', () => {
 
     it('a group can not hold the anonymous guest account', async () => {
       const { middleware } = await setup()
-      const create = factory.createTxCreateDoc(core.class.UserGroup, core.space.Workspace, {
+      const create = factory.createTxCreateDoc(core.class.UserGroup, core.space.UserGroups, {
         name: 'g',
         members: [readOnlyGuestAccountUuid]
       })
-      const push = factory.createTxUpdateDoc(core.class.UserGroup, core.space.Workspace, 'g-1' as any, {
+      const push = factory.createTxUpdateDoc(core.class.UserGroup, core.space.UserGroups, 'g-1' as any, {
         $push: { members: readOnlyGuestAccountUuid }
       })
       await expect(middleware.tx(sessionCtx(AccountRole.Owner), [create])).rejects.toThrow()
@@ -422,7 +403,7 @@ describe('SpaceMembershipMiddleware', () => {
 
   describe('group changes are left to the recompute trigger', () => {
     const groupUpdate = (operations: Record<string, any>, _id = GROUP_ID): Tx =>
-      factory.createTxUpdateDoc(core.class.UserGroup, core.space.Workspace, _id as Ref<Doc>, operations as any)
+      factory.createTxUpdateDoc(core.class.UserGroup, core.space.UserGroups, _id as Ref<Doc>, operations as any)
 
     it('binding and unbinding a group keep the update as written', async () => {
       const { middleware, sent } = await setup([storedSpace([A, G], [A], [GROUP_ID]), storedGroup([G, B])])
@@ -451,91 +432,48 @@ describe('SpaceMembershipMiddleware', () => {
 
     it('a change of group members or a removed group does not write spaces here', async () => {
       const { middleware, sent } = await setup([storedSpace([A, G], [A], [GROUP_ID]), storedGroup([B])])
-      const remove = factory.createTxRemoveDoc(core.class.UserGroup, core.space.Workspace, GROUP_ID as Ref<Doc>)
+      const remove = factory.createTxRemoveDoc(core.class.UserGroup, core.space.UserGroups, GROUP_ID as Ref<Doc>)
       await middleware.tx(sessionCtx(AccountRole.Maintainer), [groupUpdate({ $pull: { members: G } }), remove])
       expect(sent).toHaveLength(2)
       expect(sent.every((it) => (it as TxUpdateDoc<Space>).objectClass === core.class.UserGroup)).toBe(true)
     })
   })
 
-  describe('guests and user groups', () => {
-    const group = { _id: 'group-1', _class: core.class.UserGroup, name: 'g', members: [A] } as unknown as Doc
-    const spaceWithLookup = {
-      _id: SPACE_ID,
-      _class: CHANNEL,
-      $lookup: { groups: [group], createdBy: { _id: 'p-1', _class: 'contact:class:Person' } }
-    } as unknown as Doc
-
-    it('a guest does not read user groups', async () => {
-      const { middleware } = await setup([], [group])
-      expect(await middleware.findAll(sessionCtx(AccountRole.Guest), core.class.UserGroup, {})).toHaveLength(0)
-      expect(await middleware.findAll(sessionCtx(AccountRole.User), core.class.UserGroup, {})).toHaveLength(1)
-    })
-
-    it('a guest gets lookups without user groups', async () => {
-      const { middleware } = await setup([], [spaceWithLookup])
-      const options = { lookup: { groups: core.class.UserGroup } } as any
-      const [asGuest] = await middleware.findAll(sessionCtx(AccountRole.Guest), CHANNEL, {}, options)
-      expect((asGuest as any).$lookup).toEqual({
-        groups: [],
-        createdBy: { _id: 'p-1', _class: 'contact:class:Person' }
+  describe('user groups live in the space hidden from guests', () => {
+    it('a group is created only in core.space.UserGroups', async () => {
+      const { middleware, sent } = await setup()
+      const inWorkspace = factory.createTxCreateDoc(core.class.UserGroup, core.space.Workspace, {
+        name: 'g',
+        members: [A]
       })
-      const [asUser] = await middleware.findAll(sessionCtx(AccountRole.User), CHANNEL, {}, options)
-      expect((asUser as any).$lookup.groups).toHaveLength(1)
-    })
-
-    it('a guest does not read user groups through transactions', async () => {
-      const { middleware } = await setup()
-      const queries: any[] = []
-      ;(middleware as any).next.findAll = async (_ctx: MeasureContext, _class: Ref<Class<Doc>>, query: any) => {
-        queries.push(query)
-        return toFindResult([])
-      }
-      const guest = sessionCtx(AccountRole.Guest)
-      await middleware.findAll(guest, core.class.TxCreateDoc, {})
-      await middleware.findAll(guest, core.class.TxCreateDoc, { objectClass: { $in: [core.class.UserGroup, CHANNEL] } })
-      await middleware.findAll(guest, core.class.TxCreateDoc, { objectClass: { $ne: CHANNEL } })
-      // An empty FindResult carries `total`: compare the length.
-      expect(
-        await middleware.findAll(guest, core.class.TxCreateDoc, { objectClass: core.class.UserGroup })
-      ).toHaveLength(0)
-      expect(
-        await middleware.findAll(guest, core.class.TxCreateDoc, { objectClass: { $in: [core.class.UserGroup] } })
-      ).toHaveLength(0)
-      expect(queries).toEqual([
-        { objectClass: { $nin: [core.class.UserGroup] } },
-        { objectClass: { $in: [CHANNEL] } },
-        { objectClass: { $nin: [CHANNEL, core.class.UserGroup] } }
-      ])
-
-      await middleware.findAll(sessionCtx(AccountRole.User), core.class.TxCreateDoc, {
-        objectClass: core.class.UserGroup
+      await expect(middleware.tx(sessionCtx(AccountRole.Owner), [inWorkspace])).rejects.toThrow()
+      const inGroups = factory.createTxCreateDoc(core.class.UserGroup, core.space.UserGroups, {
+        name: 'g',
+        members: [A]
       })
-      expect(queries[3]).toEqual({ objectClass: core.class.UserGroup })
+      await middleware.tx(sessionCtx(AccountRole.Owner), [inGroups])
+      expect(sent).toEqual([inGroups])
     })
 
-    it('a guest does not find user groups in full-text search', async () => {
+    it('a group can not be moved to another space', async () => {
       const { middleware } = await setup()
-      const docs = [
-        { id: 'group-1', doc: { _id: 'group-1', _class: core.class.UserGroup } },
-        { id: 'c-1', doc: { _id: 'c-1', _class: CHANNEL } }
-      ]
-      ;(middleware as any).next.searchFulltext = async () => ({ docs, total: 2 })
-      const asGuest = await middleware.searchFulltext(sessionCtx(AccountRole.Guest), { query: 'g' }, {})
-      expect(asGuest.docs.map((it) => it.id)).toEqual(['c-1'])
-      expect(asGuest.total).toBe(1)
-      const asUser = await middleware.searchFulltext(sessionCtx(AccountRole.User), { query: 'g' }, {})
-      expect(asUser.docs).toHaveLength(2)
+      const move = factory.createTxUpdateDoc(core.class.UserGroup, core.space.UserGroups, 'g-1' as Ref<Doc>, {
+        space: core.space.Workspace
+      })
+      await expect(middleware.tx(sessionCtx(AccountRole.Owner), [move])).rejects.toThrow()
     })
+  })
 
-    it('user group transactions are not broadcast to guests', async () => {
-      const { middleware } = await setup()
-      const ctx = sessionCtx(AccountRole.Owner)
-      await middleware.handleBroadcast(ctx)
-      const target = ctx.contextData.broadcast.targets.userGroups
-      const groupTx = factory.createTxCreateDoc(core.class.UserGroup, core.space.Workspace, { name: 'g', members: [] })
-      expect(await target(groupTx)).toEqual({ exclude: [G] })
-      expect(await target(spaceUpdate({ name: 'x' }))).toBeUndefined()
+  describe('direct writes of members', () => {
+    it('are logged, writes of directMembers are not', async () => {
+      const { middleware } = await setup([storedSpace([A, B], [A, B])])
+      const ctx = sessionCtx(AccountRole.User)
+      const warnings: string[] = []
+      ;(ctx as any).warn = (message: string) => warnings.push(message)
+      await middleware.tx(ctx, [spaceUpdate({ $push: { directMembers: C } }), spaceUpdate({ name: 'renamed' })])
+      expect(warnings).toEqual([])
+      await middleware.tx(ctx, [spaceUpdate({ $push: { members: C } })])
+      expect(warnings).toEqual(['space-membership: direct write of members'])
     })
   })
 })

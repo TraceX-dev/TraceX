@@ -13,7 +13,8 @@
 // limitations under the License.
 //
 
-import { isIntlString, extractObjectTitleOrName } from '../formatter/utils'
+import type { Hierarchy } from '@hcengineering/core'
+import { isIntlString, extractObjectTitleOrName, formatSingleValue } from '../formatter/utils'
 
 jest.mock('@hcengineering/presentation', () => ({
   getClient: jest.fn(() => ({
@@ -116,6 +117,23 @@ describe('formatter/utils', () => {
     it('returns empty string when neither title nor name', async () => {
       expect(await extractObjectTitleOrName({}, undefined)).toBe('')
       expect(await extractObjectTitleOrName({ other: 'x' }, undefined)).toBe('')
+    })
+
+    // Persons store their name as `Last,First`; tables must show it the way the person presenter does.
+    const personHierarchy = {
+      isDerived: (_class: string) => _class === 'contact:class:Person'
+    } as unknown as Hierarchy
+
+    it('formats a person name instead of exposing the stored Last,First value', async () => {
+      const person = { _class: 'contact:class:Person', name: 'Appleseed,John' }
+      expect(await extractObjectTitleOrName(person, undefined, personHierarchy)).toBe('John Appleseed')
+      expect(await formatSingleValue(person, undefined, personHierarchy, undefined)).toBe('John Appleseed')
+    })
+
+    it('keeps names of non-person documents as stored', async () => {
+      const space = { _class: 'core:class:Space', name: 'Quality,Docs' }
+      expect(await extractObjectTitleOrName(space, undefined, personHierarchy)).toBe('Quality,Docs')
+      expect(await formatSingleValue(space, undefined, personHierarchy, undefined)).toBe('Quality,Docs')
     })
   })
 })

@@ -23,13 +23,9 @@ import core, {
   type DocumentQuery,
   type FindResult,
   hasAccountRole,
-  isGuestRole,
   type MeasureContext,
   readOnlyGuestAccountUuid,
   type Ref,
-  type SearchOptions,
-  type SearchQuery,
-  type SearchResult,
   type SessionData,
   type Space,
   supportsUserGroups,
@@ -42,8 +38,7 @@ import core, {
   type TxCUD,
   TxProcessor,
   type TxUpdateDoc,
-  type UserGroup,
-  type WithLookup
+  type UserGroup
 } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import {
@@ -88,8 +83,8 @@ function opValues (value: ArrayOp | undefined, op: '$push' | '$pull'): AccountUu
 interface BatchSpace {
   /** The stored space before the batch: what the client saw when it wrote a whole `members` list. */
   stored: Space
-  /** Direct members after the updates of the batch processed so far; undefined while not migrated. */
-  direct: AccountUuid[] | undefined
+  /** Direct members after the updates of the batch processed so far. */
+  direct: AccountUuid[]
 }
 
 /**
@@ -109,8 +104,10 @@ interface BatchSpace {
  *     a whole list can not tell them apart from the ones the client added;
  *   - a write of `directMembers` sets the direct members as written;
  * - computes `members` of a created space, so the creator has access in the same operation;
- * - lets only workspace maintainers and owners manage user groups and bind them to spaces;
- * - hides user groups from guests: queries, lookups, associations, transactions, full-text search and broadcast.
+ * - logs every direct write of `members`, to find the writers that are left before such writes are rejected;
+ * - lets only workspace maintainers and owners manage user groups and bind them to spaces. Groups live in
+ *   `core.space.UserGroups`, which space security hides from guests, so a group can be neither created elsewhere
+ *   nor moved out of it.
  *
  * It must stay above SpaceSecurityMiddleware and the permission middlewares: they see the rewritten transactions.
  */
@@ -216,6 +213,13 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
       opValues(ops.$pull?.groups as ArrayOp | undefined, '$pull')
     }
     if (!touchesAttribute(ops, 'members') && !touchesAttribute(ops, 'directMembers')) return
+    if (touchesAttribute(ops, 'members')) {
+      ctx.warn('space-membership: direct write of members', {
+        account: ctx.contextData?.account?.uuid,
+        _class: tx.objectClass,
+        space: tx.objectId
+      })
+    }
 
     // A write of `members` and a direct write of `directMembers` both change the direct members.
     const pushed = [...opValues(ops.$push?.members, '$push'), ...opValues(ops.$push?.directMembers, '$push')]
@@ -240,9 +244,7 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     }
 
     const storedMembers = state.stored.members ?? []
-    // Not migrated: `members` is still the list of direct members.
-    const migrated = state.direct !== undefined
-    const current: AccountUuid[] = state.direct ?? [...storedMembers]
+    const current: AccountUuid[] = state.direct
     let direct: AccountUuid[] = writtenDirect ?? current
     if (replaced !== undefined) {
       const next = new Set(replaced)
@@ -257,8 +259,7 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     // An update is applied either as operators or as plain field writes, never both (`isOperator`): the storage
     // takes an update with a plain field as plain writes and drops its `$push` / `$pull`. So the change keeps the
     // form of the update.
-    const asOperators =
-      writtenDirect === undefined && replaced === undefined && migrated && Object.keys(ops).every(isOperatorKey)
+    const asOperators = writtenDirect === undefined && replaced === undefined && Object.keys(ops).every(isOperatorKey)
     if (asOperators) {
       // $push / $pull: concurrent joins and leaves do not overwrite each other. Accounts that are already direct
       // are not pushed again.
@@ -268,8 +269,7 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
       if (toPull.length > 0) addOp(ops, '$pull', 'directMembers', toPull)
       return
     }
-    // Whole list: a full write, a space that is not migrated yet (a $push would start `directMembers` from the
-    // pushed accounts only), or an update with other plain fields.
+    // Whole list: a full write, or an update with other plain fields.
     ops.directMembers = direct
     moveOperatorsToPlain(ops, state.stored)
   }
@@ -283,10 +283,9 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     if (known !== undefined) return known
     const stored = (await this.findInternal(ctx, tx.objectClass, { _id: tx.objectId }, { limit: 1 }))[0]
     if (stored === undefined) return undefined
-    const state: BatchSpace = {
-      stored,
-      direct: stored.directMembers !== undefined ? [...stored.directMembers] : undefined
-    }
+    // Every space has directMembers: existing ones from the migration, created ones from this middleware or, for
+    // spaces created by server code, from OnSpaceMembershipChange.
+    const state: BatchSpace = { stored, direct: [...(stored.directMembers ?? [])] }
     batch.set(tx.objectId, state)
     return state
   }
@@ -331,6 +330,13 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     if (!canManageGroups(ctx)) {
       this.forbid(ctx, 'manage-groups-not-allowed', { _class: tx.objectClass })
     }
+    // Only the space hidden from guests keeps groups from them: a group can be neither put elsewhere nor moved.
+    if (
+      tx.objectSpace !== core.space.UserGroups ||
+      (tx._class === core.class.TxUpdateDoc && touchesAttribute((tx as TxUpdateDoc<UserGroup>).operations, 'space'))
+    ) {
+      badRequest()
+    }
     let members: AccountUuid[] = []
     if (tx._class === core.class.TxCreateDoc) {
       const created = (tx as TxCreateDoc<UserGroup>).attributes.members ?? []
@@ -349,150 +355,6 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
   private forbid (ctx: MeasureContext<SessionData>, reason: string, params: Record<string, any>): never {
     ctx.warn('space-membership: forbidden', { reason, account: ctx.contextData?.account?.uuid, ...params })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-  }
-
-  override async findAll<T extends Doc>(
-    ctx: MeasureContext<SessionData>,
-    _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
-    options?: ServerFindOptions<T>
-  ): Promise<FindResult<T>> {
-    // contextData is unset for internal calls.
-    const account = ctx.contextData?.account
-    if (account === undefined || !isGuestRole(account.role)) {
-      return await this.provideFindAll(ctx, _class, query, options)
-    }
-    if (this.isUserGroup(_class)) {
-      return toFindResult([], 0)
-    }
-    if (this.context.hierarchy.isDerived(_class, core.class.Tx)) {
-      // Transactions carry the documents they create and update: a guest must not read groups through them.
-      const restricted = this.withoutUserGroupTxes(query as DocumentQuery<TxCUD<Doc>>)
-      if (restricted === undefined) return toFindResult([], 0)
-      query = restricted as DocumentQuery<T>
-    }
-    const result = await this.provideFindAll(ctx, _class, query, options)
-    if (options?.lookup === undefined && options?.associations === undefined) {
-      return result
-    }
-    const lookupMap =
-      result.lookupMap !== undefined
-        ? Object.fromEntries(Object.entries(result.lookupMap).filter(([, doc]) => !this.isUserGroup(doc._class)))
-        : undefined
-    return toFindResult(
-      result.map((doc) => this.withoutUserGroups(doc)),
-      result.total,
-      lookupMap
-    )
-  }
-
-  override async searchFulltext (
-    ctx: MeasureContext<SessionData>,
-    query: SearchQuery,
-    options: SearchOptions
-  ): Promise<SearchResult> {
-    const result = await this.provideSearchFulltext(ctx, query, options)
-    const account = ctx.contextData?.account
-    if (account === undefined || !isGuestRole(account.role)) return result
-    // Groups are not full-text indexed; documents indexed before that must not reach guests either.
-    const docs = result.docs.filter((it) => !this.isUserGroup(it.doc._class))
-    if (docs.length === result.docs.length) return result
-    return {
-      ...result,
-      docs,
-      total: result.total !== undefined ? result.total - (result.docs.length - docs.length) : undefined
-    }
-  }
-
-  /**
-   * The query of transactions narrowed to ones that are not about user groups, or undefined when it can only match
-   * those. The condition is added to the query, not applied to the result, so `limit` and `total` stay correct.
-   */
-  private withoutUserGroupTxes (query: DocumentQuery<TxCUD<Doc>>): DocumentQuery<TxCUD<Doc>> | undefined {
-    const excluded = this.userGroupClasses()
-    const objectClass: unknown = query.objectClass
-    if (objectClass === undefined) {
-      return { ...query, objectClass: { $nin: excluded } }
-    }
-    if (typeof objectClass === 'string') {
-      return this.isUserGroup(objectClass as Ref<Class<Doc>>) ? undefined : query
-    }
-    if (typeof objectClass !== 'object' || objectClass === null) return undefined
-    const condition = objectClass as {
-      $in?: Array<Ref<Class<Doc>>>
-      $nin?: Array<Ref<Class<Doc>>>
-      $ne?: Ref<Class<Doc>>
-    }
-    const keys = Object.keys(condition)
-    if (keys.length === 1 && Array.isArray(condition.$in)) {
-      const allowed = condition.$in.filter((it) => !this.isUserGroup(it))
-      return allowed.length === 0 ? undefined : { ...query, objectClass: { $in: allowed } }
-    }
-    if (keys.length === 1 && Array.isArray(condition.$nin)) {
-      return { ...query, objectClass: { $nin: Array.from(new Set([...condition.$nin, ...excluded])) } }
-    }
-    if (keys.length === 1 && typeof condition.$ne === 'string') {
-      return { ...query, objectClass: { $nin: Array.from(new Set([condition.$ne, ...excluded])) } }
-    }
-    // A condition that can not be combined safely: nothing for a guest.
-    return undefined
-  }
-
-  private userGroupClasses (): Array<Ref<Class<Doc>>> {
-    // Descendants include the class itself.
-    return Array.from(new Set([core.class.UserGroup, ...this.context.hierarchy.getDescendants(core.class.UserGroup)]))
-  }
-
-  /** Copies the document without user groups in its lookups and associations, at any depth. */
-  private withoutUserGroups<T extends Doc>(doc: WithLookup<T>): WithLookup<T> {
-    if (doc.$lookup === undefined && doc.$associations === undefined) return doc
-    const result = { ...doc }
-    if (doc.$lookup !== undefined) {
-      const lookup: Record<string, any> = {}
-      for (const [key, value] of Object.entries(doc.$lookup as Record<string, any>)) {
-        if (Array.isArray(value)) {
-          lookup[key] = value
-            .filter((it) => !this.isLookupUserGroup(it))
-            .map((it) => (typeof it === 'object' && it !== null ? this.withoutUserGroups(it) : it))
-        } else if (value !== undefined && !this.isLookupUserGroup(value)) {
-          lookup[key] = typeof value === 'object' && value !== null ? this.withoutUserGroups(value) : value
-        }
-      }
-      result.$lookup = lookup as any
-    }
-    if (doc.$associations !== undefined) {
-      const associations: Record<string, Doc[]> = {}
-      for (const [key, targets] of Object.entries(doc.$associations)) {
-        associations[key] = targets.filter((it) => !this.isUserGroup(it._class)).map((it) => this.withoutUserGroups(it))
-      }
-      result.$associations = associations
-    }
-    return result
-  }
-
-  private isLookupUserGroup (value: unknown): boolean {
-    return typeof value === 'object' && value !== null && this.isUserGroup((value as Doc)._class)
-  }
-
-  private isUserGroup (_class: Ref<Class<Doc>> | undefined): boolean {
-    return _class !== undefined && this.context.hierarchy.isDerived(_class, core.class.UserGroup)
-  }
-
-  override async handleBroadcast (ctx: MeasureContext<SessionData>): Promise<void> {
-    const broadcast = ctx.contextData?.broadcast
-    if (broadcast !== undefined) {
-      broadcast.targets.userGroups = async (tx) => {
-        if (!TxProcessor.isExtendsCUD(tx._class) || !this.isUserGroup((tx as TxCUD<Doc>).objectClass)) {
-          return undefined
-        }
-        const guests = new Set<AccountUuid>()
-        for (const user of ctx.contextData.socialStringsToUsers.values()) {
-          if (isGuestRole(user.role)) guests.add(user.accontUuid)
-        }
-        return guests.size > 0 ? { exclude: Array.from(guests) } : undefined
-      }
-    }
-    await this.next?.handleBroadcast(ctx)
   }
 }
 

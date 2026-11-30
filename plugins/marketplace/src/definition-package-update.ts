@@ -11,6 +11,7 @@
 // limitations under the License.
 
 import card from '@hcengineering/card'
+import chunter from '@hcengineering/chunter'
 import { dump, JSON_SCHEMA } from 'js-yaml'
 import core, { type Class, type Doc, type Hierarchy, type ModelDb, type Ref } from '@hcengineering/core'
 import process, {
@@ -75,7 +76,9 @@ export async function prepareDefinitionPackageUpdate (
   resolutions: Readonly<Record<string, 'local' | 'upstream'>>,
   model: ModelDb,
   hierarchy: Hierarchy,
-  supplementaryDocuments: readonly Doc[] = []
+  supplementaryDocuments: readonly Doc[] = [],
+  allowSameRelease = false,
+  dependencyTree = false
 ): Promise<PreparedDefinitionPackageUpdate> {
   const baseline = await parseDefinitionPackageRelease(installed.release)
   const verifiedIncoming = await createDefinitionPackageRelease({
@@ -87,7 +90,10 @@ export async function prepareDefinitionPackageUpdate (
     throw new DefinitionPackageError('package', 'The saved installation baseline does not match its metadata')
   }
   await planDefinitionPackageUpgrade(baseline, verifiedIncoming)
-  if (compareDefinitionPackageVersions(verifiedIncoming.package.version, baseline.package.version) === 0) {
+  if (
+    !allowSameRelease &&
+    compareDefinitionPackageVersions(verifiedIncoming.package.version, baseline.package.version) === 0
+  ) {
     throw new DefinitionPackageError('package.version', 'This package release is already installed')
   }
   const base = await prepareDefinitionPackageInstallation(
@@ -96,7 +102,8 @@ export async function prepareDefinitionPackageUpdate (
     installed._id,
     model,
     hierarchy,
-    installed.identities
+    installed.identities,
+    dependencyTree
   )
   const next = await prepareDefinitionPackageInstallation(
     verifiedIncoming,
@@ -104,7 +111,8 @@ export async function prepareDefinitionPackageUpdate (
     installed._id,
     model,
     hierarchy,
-    installed.identities
+    installed.identities,
+    dependencyTree
   )
   const current = new Map<string, Doc>()
   const supplementary = new Map(supplementaryDocuments.map((doc) => [doc._id, doc]))
@@ -121,6 +129,12 @@ export async function prepareDefinitionPackageUpdate (
     if (doc._class === card.class.MasterTag || doc._class === card.class.Tag) {
       for (const attribute of model.findAllSync(core.class.Attribute, { attributeOf: doc._id as Ref<Class<Doc>> })) {
         current.set(attribute._id, attribute)
+      }
+    }
+    if (doc._class === card.class.MasterTag) {
+      const discussions = model.findAllSync(chunter.class.DefaultDiscussion, { ofClass: doc._id as Ref<Class<Doc>> })
+      for (const discussion of discussions) {
+        current.set(discussion._id, discussion)
       }
     }
     if ((doc as DefinitionPackageOwner).definitionPackageInstallation !== undefined && actual !== undefined) {

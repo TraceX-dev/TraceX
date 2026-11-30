@@ -15,13 +15,14 @@
 -->
 <script lang="ts">
   import contact, { PermissionsStore } from '@hcengineering/contact'
-  import core, { AnyAttribute, Doc, Ref, TypedSpace } from '@hcengineering/core'
+  import core, { AnyAttribute, Doc, Ref, Relation, TypedSpace, getObjectValue } from '@hcengineering/core'
   import { getResource } from '@hcengineering/platform'
-  import { getClient } from '@hcengineering/presentation'
+  import { getClient, updateAttribute } from '@hcengineering/presentation'
   import { AttributeModel } from '@hcengineering/view'
   import { createEventDispatcher, onMount } from 'svelte'
   import { Readable } from 'svelte/store'
   import { canChangeAttribute, FixedColumn, restrictionStore } from '../..'
+  import { parseRelationAttributeKey, resolveRelationTargets } from '../../utils'
   import DividerPresenter from './DividerPresenter.svelte'
 
   import { isObjectAttributeReadonly } from '../../readonly'
@@ -85,12 +86,82 @@
     if (permissionsStore === undefined) return true
     return canChangeAttribute(attr, object.space as Ref<TypedSpace>, permissionsStore, object._class)
   }
+
+  $: relAttr = parseRelationAttributeKey(attributeModel.key)
+  $: relTargets = relAttr !== undefined ? resolveRelationTargets(docObject, attributeModel.key) : []
+
+  function getRelationOnChange (
+    relation: Relation,
+    attrName: string,
+    attr: AnyAttribute | undefined,
+    permissions: PermissionsStore | undefined
+  ): ((val: any) => void) | undefined {
+    if (readonly || $restrictionStore.readonly || attr === undefined || attr.readonly === true) return undefined
+    if (!canChangeAttr(relation, attr, permissions)) return undefined
+    return (val: any) => {
+      if (readonly || $restrictionStore.readonly || attr.readonly === true) return
+      void updateAttribute(client, relation, relation._class, { key: attrName, attr }, val)
+    }
+  }
 </script>
 
 {#if dp?.dividerBefore === true && !hideDivider}
   <DividerPresenter />
 {/if}
-{#if dp?.fixed}
+{#if relAttr !== undefined}
+  {#if relTargets.length > 0}
+    {@const attrName = relAttr.attrName}
+    {#if dp?.fixed}
+      <FixedColumn key={`list_item_${dp.key}`} justify={dp.fixed}>
+        <div class="flex-row-center flex-gap-1">
+          {#each relTargets as rel (rel._id)}
+            <svelte:component
+              this={attributeModel.presenter}
+              onChange={getRelationOnChange(rel, attrName, attributeModel.attribute, $permissionsStore)}
+              kind={'list'}
+              {compactMode}
+              label={attributeModel.label}
+              attribute={attributeModel.attribute}
+              {...joinProps(
+                attributeModel,
+                rel,
+                props,
+                readonly ||
+                  $restrictionStore.readonly ||
+                  !canChangeAttr(rel, attributeModel.attribute, $permissionsStore),
+                getObjectValue(attrName, rel)
+              )}
+              on:resize={translateSize}
+            />
+          {/each}
+        </div>
+      </FixedColumn>
+    {:else}
+      <div class="flex-row-center flex-gap-1">
+        {#each relTargets as rel (rel._id)}
+          <svelte:component
+            this={attributeModel.presenter}
+            onChange={getRelationOnChange(rel, attrName, attributeModel.attribute, $permissionsStore)}
+            kind={'list'}
+            label={attributeModel.label}
+            {compactMode}
+            attribute={attributeModel.attribute}
+            {...joinProps(
+              attributeModel,
+              rel,
+              props,
+              readonly ||
+                $restrictionStore.readonly ||
+                !canChangeAttr(rel, attributeModel.attribute, $permissionsStore),
+              getObjectValue(attrName, rel)
+            )}
+            on:resize={translateSize}
+          />
+        {/each}
+      </div>
+    {/if}
+  {/if}
+{:else if dp?.fixed}
   <FixedColumn key={`list_item_${dp.key}`} justify={dp.fixed}>
     <svelte:component
       this={attributeModel.presenter}

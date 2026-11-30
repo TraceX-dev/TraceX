@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,22 +14,50 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { Association, Ref } from '@hcengineering/core'
+  import { getClient } from '@hcengineering/presentation'
   import { Label } from '@hcengineering/ui'
-  import { Context, SelectedRelation } from '@hcengineering/process'
+  import { Context, Process, SelectedRelation } from '@hcengineering/process'
 
+  export let process: Process | undefined = undefined
   export let contextValue: SelectedRelation
   export let context: Context
 
-  $: relation = context.relations[contextValue.name]
+  const client = getClient()
+  const hierarchy = client.getHierarchy()
 
-  $: attr = contextValue.key !== '_id' && relation?.attributes?.find((p) => p.name === contextValue.key)
+  $: relation = context.relations[contextValue.name]
+  $: assocId = (process?.bindings?.[contextValue.association] ?? contextValue.association) as Ref<Association>
+  $: assoc = client.getModel().findObject(assocId)
+  $: attrKey = process?.bindings?.[contextValue.key] ?? contextValue.key
+  $: targetClass =
+    assoc !== undefined
+      ? contextValue.relationAttr === true
+        ? assoc._id
+        : contextValue.direction === 'A'
+          ? assoc.classA
+          : assoc.classB
+      : undefined
+
+  $: attr =
+    contextValue.key !== '_id'
+      ? ((contextValue.relationAttr === true
+          ? relation?.relationAttributes?.find((p) => p.name === contextValue.key)
+          : relation?.attributes?.find((p) => p.name === contextValue.key)) ??
+        (targetClass !== undefined && hierarchy.hasClass(targetClass)
+          ? hierarchy.findAttribute(targetClass, attrKey)
+          : undefined))
+      : undefined
+
+  $: displayName =
+    relation?.name ?? (assoc !== undefined ? (contextValue.direction === 'A' ? assoc.nameA : assoc.nameB) : undefined)
 </script>
 
-{#if relation !== undefined}
+{#if displayName !== undefined}
   {#if contextValue.key === '_id'}
-    {relation.name}
+    {displayName}
   {:else if attr}
-    {relation.name}
+    {displayName}
     <span class="attr">
       <Label label={attr.label} />
     </span>

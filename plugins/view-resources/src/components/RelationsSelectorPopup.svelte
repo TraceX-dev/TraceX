@@ -66,7 +66,7 @@
       const newSet = new Set(Array.isArray(e.detail) ? e.detail : [e.detail])
       for (const _id of newSet) {
         if (!currentSet.has(_id)) {
-          await client.createDoc(core.class.Relation, core.space.Workspace, {
+          await client.createDoc<Relation>(associationId, core.space.Workspace, {
             association: associationId,
             docA: direction === 'a' ? _id : target._id,
             docB: direction === 'b' ? _id : target._id

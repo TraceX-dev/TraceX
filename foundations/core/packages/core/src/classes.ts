@@ -134,7 +134,7 @@ export interface UXObject extends Obj {
 /**
  * @public
  */
-export interface Association extends Doc {
+export interface Association extends Class<Relation> {
   classA: Ref<Class<Doc>>
   classB: Ref<Class<Doc>>
   nameA: string
@@ -157,6 +157,7 @@ export interface Association extends Doc {
  * @public
  */
 export interface Relation extends Doc {
+  _class: Ref<Association>
   docA: Ref<Doc>
   docB: Ref<Doc>
   association: Ref<Association>

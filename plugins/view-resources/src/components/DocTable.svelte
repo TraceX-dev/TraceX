@@ -16,7 +16,17 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import contact, { PermissionsStore } from '@hcengineering/contact'
-  import core, { AnyAttribute, Class, Doc, Ref, TxOperations, TypedSpace, getObjectValue } from '@hcengineering/core'
+  import core, {
+    AnyAttribute,
+    Class,
+    Doc,
+    Ref,
+    Relation,
+    TxOperations,
+    TypedSpace,
+    WithLookup,
+    getObjectValue
+  } from '@hcengineering/core'
   import { getClient, reduceCalls, updateAttribute } from '@hcengineering/presentation'
   import { Label, Loading, mouseAttractor } from '@hcengineering/ui'
   import { makeRank } from '@hcengineering/task'
@@ -26,7 +36,7 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import { showMenu } from '../actions'
   import view from '../plugin'
-  import { buildModel, restrictionStore } from '../utils'
+  import { buildModel, parseRelationAttributeKey, restrictionStore } from '../utils'
   import { getResource } from '@hcengineering/platform'
   import { Readable } from 'svelte/store'
   import { canChangeAttribute } from '../permissions'
@@ -190,10 +200,20 @@
     dispatch('row-focus', object)
   }
 
+  function getCellTarget (attribute: AttributeModel, object: Doc): Doc | undefined {
+    const relAttr = parseRelationAttributeKey(attribute.key)
+    if (relAttr?.isDirect === true) {
+      return (object as WithLookup<Doc>).$relation
+    }
+    return object
+  }
+
   const joinProps = (attribute: AttributeModel, object: Doc, readonly: boolean, editable: boolean) => {
+    const target = getCellTarget(attribute, object)
     const readonlyParams =
+      target === undefined ||
       readonly ||
-      isObjectAttributeReadonly(object, attribute, client.getHierarchy()) ||
+      isObjectAttributeReadonly(target, attribute, client.getHierarchy()) ||
       (attribute?.attribute?.readonly ?? false)
         ? {
             readonly: true,
@@ -207,15 +227,20 @@
           }
 
     if (attribute.collectionAttr || attribute.attribute?.type?._class === core.class.TypeIdentifier) {
-      return { object, ...attribute.props, ...readonlyParams }
+      return { object: target ?? object, ...attribute.props, ...readonlyParams }
     }
     if (attribute.attribute?.type._class === core.class.EnumOf) {
       return { ...attribute.props, type: attribute.attribute.type, ...readonlyParams }
     }
-    return { ...attribute.props, space: object.space, ...readonlyParams }
+    return { ...attribute.props, space: (target ?? object).space, ...readonlyParams }
   }
 
   function getValue (attribute: AttributeModel, object: Doc): any {
+    const relAttr = parseRelationAttributeKey(attribute.key)
+    if (relAttr?.isDirect === true) {
+      const relation = (object as WithLookup<Doc>).$relation
+      return relation !== undefined ? getObjectValue(relAttr.attrName, relation) : undefined
+    }
     if (attribute.castRequest) {
       return getObjectValue(
         attribute.key.substring(attribute.castRequest.length + 1),
@@ -245,13 +270,28 @@
 
   function getOnChange (doc: Doc, attribute: AttributeModel) {
     const attr = attribute.attribute
-    if (readonly || $restrictionStore.readonly || isObjectAttributeReadonly(doc, attribute, client.getHierarchy())) {
+    if (readonly || $restrictionStore.readonly) {
       return
     }
     if (attr === undefined) return
     if (attribute.collectionAttr) return
-    if (attribute.isLookup) return
     if (attribute.attribute?.readonly === true) return
+
+    const relAttr = parseRelationAttributeKey(attribute.key)
+    if (relAttr?.isDirect === true) {
+      const relation: Relation | undefined = (doc as WithLookup<Doc>).$relation
+      if (relation === undefined) return
+      if (!canChangeAttr(relation, attr, $permissionsStore)) return
+      return (value: any) => {
+        if (readonly || $restrictionStore.readonly || attr.readonly === true) return
+        void updateAttribute(client, relation, relation._class, { key: relAttr.attrName, attr }, value)
+      }
+    }
+
+    if (isObjectAttributeReadonly(doc, attribute, client.getHierarchy())) {
+      return
+    }
+    if (attribute.isLookup) return
     const key = attribute.castRequest ? attribute.key.substring(attribute.castRequest.length + 1) : attribute.key
     return (value: any) => {
       onChange(value, doc, key, attr, attribute.castRequest)
@@ -434,6 +474,7 @@
           >
             {#await canEdit(object) then canEditObject}
               {#each model as attribute, cell (attribute)}
+                {@const targetDoc = getCellTarget(attribute, object)}
                 <td
                   class:align-left={attribute.displayProps?.align === 'left'}
                   class:align-center={attribute.displayProps?.align === 'center'}
@@ -451,7 +492,8 @@
                         object,
                         readonly ||
                           $restrictionStore.readonly ||
-                          !canChangeAttr(object, attribute.attribute, $permissionsStore),
+                          targetDoc === undefined ||
+                          !canChangeAttr(targetDoc, attribute.attribute, $permissionsStore),
                         canEditObject
                       )}
                     />

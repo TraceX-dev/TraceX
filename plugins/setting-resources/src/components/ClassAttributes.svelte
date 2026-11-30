@@ -50,6 +50,7 @@
   export let isCard: boolean = false
   export let showAll: boolean = false
   export let customOnly: boolean = false
+  export let usePopup: boolean = false
   export let attributeMapper:
     | {
         component: AnySvelteComponent
@@ -101,7 +102,11 @@
 
     showPopup(TypesPopup, { _class }, getEventPositionElement(ev), (_id) => {
       if (_id !== undefined) {
-        $settingsStore = { component: CreateAttribute, props: { selectedType: _id, _class, isCard } }
+        if (usePopup) {
+          showPopup(CreateAttribute, { selectedType: _id, _class, isCard, isPopup: true }, 'top')
+        } else {
+          $settingsStore = { component: CreateAttribute, props: { selectedType: _id, _class, isCard } }
+        }
       }
     })
   }
@@ -146,21 +151,27 @@
   })
   const handleDeselect = (): void => {
     selected = undefined
-    clearSettingsStore()
+    if (!usePopup) clearSettingsStore()
   }
   const handleSelect = async (event: CustomEvent): Promise<void> => {
     selected = event.detail as AnyAttribute
     if (selected?._id != null) {
       const exist = (await client.findOne(selected.attributeOf, { [selected.name]: { $exists: true } })) !== undefined
-      $settingsStore = {
-        id: selected._id,
-        component: EditAttribute,
-        props: { attribute: selected, exist, disabled, isCard }
+      if (usePopup) {
+        showPopup(EditAttribute, { attribute: selected, exist, disabled, isCard, isPopup: true }, 'top', () => {
+          selected = undefined
+        })
+      } else {
+        $settingsStore = {
+          id: selected._id,
+          component: EditAttribute,
+          props: { attribute: selected, exist, disabled, isCard }
+        }
       }
     }
   }
   onDestroy(() => {
-    if (selected !== undefined) clearSettingsStore()
+    if (!usePopup && selected !== undefined) clearSettingsStore()
   })
 </script>
 

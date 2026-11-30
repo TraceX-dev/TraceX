@@ -21,7 +21,13 @@
   import { Card, getClient } from '@hcengineering/presentation'
   import setting from '@hcengineering/setting'
   import { EditBox, Label } from '@hcengineering/ui'
-  import view, { MasterDetailConfig, Viewlet, ViewletDescriptor, ViewOptionsModel } from '@hcengineering/view'
+  import view, {
+    BuildModelKey,
+    MasterDetailConfig,
+    Viewlet,
+    ViewletDescriptor,
+    ViewOptionsModel
+  } from '@hcengineering/view'
 
   import { AttributeConfig, Config } from '@hcengineering/view-resources'
   import card from '../../../plugin'
@@ -50,19 +56,21 @@
     }
   ]
 
+  let config: Array<string | BuildModelKey> = [
+    {
+      key: '',
+      sortingKey: 'title'
+    },
+    'createdBy',
+    'modifiedOn'
+  ]
+
   let viewletConfig: Data<Viewlet> | undefined = undefined
   $: viewletConfig = {
     title,
     attachTo: tag._id,
     descriptor: descriptor ?? view.viewlet.Table,
-    config: [
-      {
-        key: '',
-        sortingKey: 'title'
-      },
-      'createdBy',
-      'modifiedOn'
-    ],
+    config,
     configOptions: {},
     viewOptions: getViewOptions(descriptor)
   }
@@ -95,6 +103,7 @@
   function onConfigUpdate (items: (Config | AttributeConfig)[]): void {
     if (viewletConfig === undefined) return
     updateViewletConfig(viewletConfig, items)
+    config = viewletConfig.config
   }
   function onMasterDetailUpdate (items: MasterDetailConfig[]): void {
     if (viewletConfig === undefined) return

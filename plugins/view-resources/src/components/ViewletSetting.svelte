@@ -37,6 +37,7 @@
 
   export let viewlet: Viewlet
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
+  export let association: Association | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -134,6 +135,18 @@
             icon: clazz.icon
           }
           result.push(assocConfig)
+        } else if (param.startsWith('$relation.')) {
+          if (association !== undefined && param.startsWith(`$relation.${association._id}.`)) {
+            const relConfig: AttributeConfig = {
+              type: 'attribute',
+              value: param,
+              enabled: true,
+              label: getKeyLabel(client, viewlet.attachTo, param, undefined),
+              _class: association._id,
+              icon: clazz.icon
+            }
+            result.push(relConfig)
+          }
         } else {
           if (!canResolveAttribute(hierarchy, viewlet.attachTo, param, lookup)) continue
           const paramValue = param.startsWith('custom') ? { key: param, displayProps: { optional: true } } : param
@@ -376,14 +389,17 @@
       result.push(newValue)
     }
 
-    if (preference === undefined) return
-    const exists = preference.config.find((p) => {
+    const activeConfig = preference?.config ?? viewlet.config
+    const exists = activeConfig.find((p) => {
       const key = typeof p === 'string' ? p : p.key
       return key === resultName
     })
     if (exists) {
-      addAssociations(result, targetClass, preference, [...parents, [association._id, direction === 'a' ? 1 : -1]])
-      await addAssociationAttributes(result, targetClass, resultName, fullLabel)
+      await addAssociations(result, targetClass, preference, [
+        ...parents,
+        [association._id, direction === 'a' ? 1 : -1]
+      ])
+      await addAssociationAttributes(result, targetClass, resultName, fullLabel, association._id)
     }
   }
 
@@ -391,9 +407,14 @@
     result: Config[],
     targetClass: Ref<Class<Doc>>,
     associationKey: string,
-    associationLabel: string
+    associationLabel: string,
+    associationId: Ref<Association>
   ): Promise<void> {
-    const attributes: Array<[string, AnyAttribute]> = Array.from(hierarchy.getAllAttributes(targetClass))
+    const attributes: Array<[string, AnyAttribute]> = []
+    for (const [, attribute] of hierarchy.getOwnAttributes(associationId)) {
+      attributes.push([`$relation.${attribute.name}`, attribute])
+    }
+    attributes.push(...Array.from(hierarchy.getAllAttributes(targetClass)))
     for (const mixin of hierarchy.getAllPossibleMixins(targetClass)) {
       hierarchy.getOwnAttributes(mixin).forEach((attribute) => {
         attributes.push([`${mixin}.${attribute.name}`, attribute])
@@ -419,14 +440,48 @@
       const fieldKey = `${associationKey}.${attributeKey}`
       const fieldLabel = getAssociationLabel(client, fieldKey)
       const translatedLabel = await translate(fieldLabel, {})
+      const isRelationAttr = attributeKey.startsWith('$relation.')
+      const ownerClass = isRelationAttr ? associationId : targetClass
       const clazz = hierarchy.getClass(targetClass)
       const newValue: AttributeConfig = {
         type: 'attribute',
         value: fieldKey,
         label: getEmbeddedLabel(associationLabel + ' > ' + translatedLabel),
         enabled: false,
-        _class: targetClass,
-        icon: clazz.icon
+        _class: ownerClass,
+        icon: isRelationAttr ? (attribute.icon ?? clazz.icon) : clazz.icon
+      }
+      if (!isExist(result, newValue)) {
+        result.push(newValue)
+      }
+    }
+  }
+
+  function addDirectRelationAttributes (result: Config[], assoc: Association): void {
+    if (!hierarchy.hasClass(assoc._id)) return
+    for (const [, attribute] of hierarchy.getOwnAttributes(assoc._id)) {
+      if (attribute.hidden || attribute.label === undefined) continue
+      const { attrClass, category } = getAttributePresenterClass(hierarchy, attribute.type)
+      const mixin =
+        category === 'object'
+          ? view.mixin.ObjectPresenter
+          : category === 'collection'
+            ? view.mixin.CollectionPresenter
+            : view.mixin.AttributePresenter
+      const presenter = hierarchy.classHierarchyMixin(
+        attrClass,
+        mixin,
+        (m) => hasResource(m.presenter) ?? false
+      )?.presenter
+      if (presenter === undefined) continue
+
+      const newValue: AttributeConfig = {
+        type: 'attribute',
+        value: `$relation.${assoc._id}.${attribute.name}`,
+        label: attribute.label,
+        enabled: true,
+        _class: assoc._id,
+        icon: attribute.icon
       }
       if (!isExist(result, newValue)) {
         result.push(newValue)
@@ -438,6 +493,9 @@
     const result = getBaseConfig(viewlet)
 
     if (viewlet.configOptions?.strict !== true) {
+      if (association !== undefined) {
+        addDirectRelationAttributes(result, association)
+      }
       const allAttributes = hierarchy.getAllAttributes(viewlet.attachTo)
       for (const [, attribute] of allAttributes) {
         processAttribute(attribute, result)
@@ -546,10 +604,19 @@
     const previousSourceConfig =
       preferences.find((p) => p.attachedTo === viewletId)?.config ?? selectedViewlet?.config ?? []
 
-    await upsertViewletPreference(viewletId, config)
+    // Preserve direct $relation.<otherAssoc>.* entries configured from other RelationEditor contexts
+    const currentRelationPrefix = association !== undefined ? `$relation.${association._id}.` : undefined
+    const preservedRelationEntries = previousSourceConfig.filter((entry) => {
+      const k = getKey(entry)
+      if (k === undefined || !k.startsWith('$relation.')) return false
+      return currentRelationPrefix === undefined || !k.startsWith(currentRelationPrefix)
+    })
+    const finalConfig = [...config, ...preservedRelationEntries]
+
+    await upsertViewletPreference(viewletId, finalConfig)
 
     if (selectedViewlet !== undefined) {
-      await syncChildViewletPreferences(selectedViewlet, previousSourceConfig, config)
+      await syncChildViewletPreferences(selectedViewlet, previousSourceConfig, finalConfig)
     }
   }
 
@@ -580,7 +647,7 @@
   }
 </script>
 
-<div class="selectPopup" use:resizeObserver={() => dispatch('changeContent')}>
+<div class="selectPopup view-setting-popup" use:resizeObserver={() => dispatch('changeContent')}>
   <div class="menu-space" />
   <div class="scroll">
     <div class="box">
@@ -623,3 +690,10 @@
   </div>
   <div class="menu-space" />
 </div>
+
+<style lang="scss">
+  .selectPopup.view-setting-popup {
+    min-width: 20rem;
+    max-width: 26rem;
+  }
+</style>

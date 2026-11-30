@@ -16,14 +16,23 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import card, { type MasterTag } from '@hcengineering/card'
-  import core, { Association, Class, Doc, DocumentQuery, Ref, SortingOrder, WithLookup } from '@hcengineering/core'
+  import core, {
+    Association,
+    Class,
+    Doc,
+    DocumentQuery,
+    Ref,
+    Relation,
+    SortingOrder,
+    WithLookup
+  } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
-  import { getClient, ObjectCreate } from '@hcengineering/presentation'
+  import { getAttributePresenterClass, getClient, hasResource, ObjectCreate } from '@hcengineering/presentation'
   import { Button, IconAdd, Label, Scroller, Section, Switcher, showPopup } from '@hcengineering/ui'
-  import { ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
+  import { BuildModelKey, ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
   import { showMenu } from '../actions'
   import { buildRelationCandidatesQuery } from '../relations'
-  import { isRelationColumn, reorderRelationColumns } from '../relation-column-order'
+  import { isRelationColumnForAssociation, reorderRelationColumns } from '../relation-column-order'
   import view from '../plugin'
   import { restrictionStore } from '../utils'
   import DocTable from './DocTable.svelte'
@@ -105,7 +114,7 @@
       async (result) => {
         if (result != null) {
           const client = getClient()
-          await client.createDoc(core.class.Relation, core.space.Workspace, {
+          await client.createDoc<Relation>(association._id, core.space.Workspace, {
             docA: direction === 'B' ? object._id : result._id,
             docB: direction === 'B' ? result._id : object._id,
             association: association._id
@@ -188,15 +197,47 @@
     }
   }
 
+  function getDefaultRelationKeys (assoc: Association, existingConfig: Array<string | BuildModelKey>): string[] {
+    const hierarchy = client.getHierarchy()
+    if (!hierarchy.hasClass(assoc._id)) return []
+    const existingKeys = new Set(existingConfig.map((entry) => (typeof entry === 'string' ? entry : entry.key)))
+    const keys: string[] = []
+    for (const [, attribute] of hierarchy.getOwnAttributes(assoc._id)) {
+      if (attribute.hidden === true || attribute.label === undefined) continue
+      const { attrClass, category } = getAttributePresenterClass(hierarchy, attribute.type)
+      const mixin =
+        category === 'object'
+          ? view.mixin.ObjectPresenter
+          : category === 'collection'
+            ? view.mixin.CollectionPresenter
+            : view.mixin.AttributePresenter
+      const presenter = hierarchy.classHierarchyMixin(
+        attrClass,
+        mixin,
+        (m) => hasResource(m.presenter) ?? false
+      )?.presenter
+      if (presenter === undefined) continue
+      const key = `$relation.${assoc._id}.${attribute.name}`
+      if (!existingKeys.has(key)) {
+        keys.push(key)
+      }
+    }
+    return keys
+  }
+
   $: baseClass = client.getHierarchy().getBaseClass(_class)
 
-  $: selectedConfig = preference?.config ?? viewlet?.config
-  $: config = selectedConfig?.filter(isRelationColumn)
+  $: selectedConfig =
+    preference?.config ??
+    (viewlet?.config !== undefined
+      ? [...viewlet.config, ...getDefaultRelationKeys(association, viewlet.config)]
+      : undefined)
+  $: config = selectedConfig?.filter((column) => isRelationColumnForAssociation(column, association._id))
 
   async function reorderColumns (from: number, to: number): Promise<void> {
     if (viewlet === undefined || selectedConfig === undefined || loadingViewlet || savingColumnOrder) return
     if (readonly || $restrictionStore.readonly) return
-    const reorderedConfig = reorderRelationColumns(selectedConfig, from, to)
+    const reorderedConfig = reorderRelationColumns(selectedConfig, from, to, association._id)
     if (reorderedConfig === selectedConfig) return
     const viewletId = viewlet._id
 
@@ -281,6 +322,7 @@
       {/if}
       <ViewletsSettingButton
         viewletQuery={{ attachTo: baseClass }}
+        {association}
         kind="tertiary"
         bind:viewlet
         bind:preference

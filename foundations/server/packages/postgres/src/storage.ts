@@ -16,6 +16,8 @@
 
 import core, {
   AccountRole,
+  guestHiddenSpaces,
+  isGuestHiddenSpacesRole,
   type AnyAttribute,
   type AssociationQuery,
   type Class,
@@ -46,6 +48,7 @@ import core, {
   type Projection,
   RateLimiter,
   type Ref,
+  type Relation,
   type ReverseLookups,
   type SessionData,
   shouldShowArchived,
@@ -649,9 +652,17 @@ abstract class PostgresAdapterBase implements DbAdapter {
         if (acc.role === AccountRole.DocGuest || acc.uuid === systemAccountUuid) {
           return
         }
+        const key = domain === DOMAIN_SPACE ? '_id' : domain === DOMAIN_TX ? '"objectSpace"' : 'space'
+        // Spaces hidden from guests. Built only where it is returned: every added variable must appear in the
+        // statement.
+        const hiddenCheck = (): string =>
+          isGuestHiddenSpacesRole(acc.role)
+            ? ` AND (${tableAlias}.${key} IS NULL OR ${tableAlias}.${key} NOT IN (${Array.from(guestHiddenSpaces)
+                .map((it) => vars.add(it, '::text'))
+                .join(', ')}))`
+            : ''
         if (query.space === acc.uuid) return // TODO: was it for private spaces? If so, need to fix it as they are not identified by acc.uuid now
         if (domain === DOMAIN_SPACE && isOwner(acc) && showArchived) return
-        const key = domain === DOMAIN_SPACE ? '_id' : domain === DOMAIN_TX ? '"objectSpace"' : 'space'
         const privateCheck = domain === DOMAIN_SPACE ? ' OR sec.private = false' : ''
         const archivedCheck = showArchived ? '' : ' AND sec.archived = false'
         const q = `(sec._id = '${core.space.Space}' OR sec."_class" = '${core.class.SystemSpace}' OR sec.members @> '{"${acc.uuid}"}'${privateCheck})${archivedCheck}`
@@ -667,7 +678,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
             collabRes += ` OR EXISTS (SELECT 1 FROM ${translateDomain(DOMAIN_COLLABORATOR)} collab_sec WHERE collab_sec."workspaceId" = ${vars.add(this.workspaceId, '::uuid')} AND collab_sec."attachedTo" = ${tableAlias}."attachedTo" AND collab_sec.collaborator = '${acc.uuid}')`
           }
         }
-        return `AND (${res}${collabRes})`
+        return `AND (${res}${collabRes})${hiddenCheck()}`
       }
     }
   }
@@ -757,7 +768,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const rows = await this.mgr.retry(ctx.id, this.mgrId, async (connection) => {
         return await connection.execute(
           `
-          SELECT assoc.*, r."${keyA}" as parent_id
+          SELECT assoc.*, r."${keyA}" as parent_id, row_to_json(r) as relation_row
           FROM ${tagetDomain} AS assoc
           JOIN ${translateDomain(DOMAIN_RELATION)} AS r
             ON r."${keyB}" = assoc."_id"
@@ -774,9 +785,22 @@ abstract class PostgresAdapterBase implements DbAdapter {
       const key = `${assocId}_${!isReverse ? 'b' : 'a'}`
 
       const nextParentMap = new Map<string, WithLookup<Doc>>()
+      const nextParentDuplicates = new Map<string, WithLookup<Doc>[]>()
+      const parsedBaseById = new Map<string, Doc>()
+      const targetSchema = getSchema(tagetDomain)
+      const relSchema = getSchema(DOMAIN_RELATION)
+
       for (const row of rows) {
-        const parentId = row.parent_id
-        const parsed = nextParentMap.get(row._id) ?? parseDoc(row, getSchema(row._class))
+        const { parent_id: parentId, relation_row: relationRow, ...assocRow } = row
+        let baseParsed = parsedBaseById.get(assocRow._id)
+        if (baseParsed === undefined) {
+          baseParsed = parseDoc(assocRow, targetSchema)
+          parsedBaseById.set(assocRow._id, baseParsed)
+        }
+
+        const parsedRelation = relationRow != null ? parseDoc<Relation>(relationRow, relSchema) : undefined
+        const entry: WithLookup<Doc> =
+          parsedRelation !== undefined ? { ...baseParsed, $relation: parsedRelation } : { ...baseParsed }
 
         const parent = parentMap.get(parentId)
         if (parent === undefined) continue
@@ -786,14 +810,26 @@ abstract class PostgresAdapterBase implements DbAdapter {
         }
 
         if (parent.$associations[key] === undefined) parent.$associations[key] = []
-        parent.$associations[key].push(parsed)
-        if (!nextParentMap.has(parsed._id)) {
-          nextParentMap.set(parsed._id, parsed)
+        parent.$associations[key].push(entry)
+        if (!nextParentMap.has(entry._id)) {
+          nextParentMap.set(entry._id, entry)
+        } else {
+          const dupes = nextParentDuplicates.get(entry._id) ?? []
+          dupes.push(entry)
+          nextParentDuplicates.set(entry._id, dupes)
         }
       }
 
       if (nested !== undefined && nested.length > 0 && nextParentMap.size > 0) {
         await this.fetchAssociations(ctx, nextParentMap, nested, showArchived)
+        for (const [id, dupes] of nextParentDuplicates) {
+          const populated = nextParentMap.get(id)
+          if (populated?.$associations !== undefined) {
+            for (const dupe of dupes) {
+              dupe.$associations = populated.$associations
+            }
+          }
+        }
       }
     }
   }

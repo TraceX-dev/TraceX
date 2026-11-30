@@ -127,11 +127,18 @@ export function getContextMasterTag (
     return (nested?.type as RefTo<Doc>)?.to
   }
   if (context.type === 'relation') {
-    const assoc = model.findObject(context.association)
+    const assocId = (process.bindings?.[context.association] ?? context.association) as Ref<Association>
+    const assoc = model.findObject(assocId)
     if (assoc === undefined) return
+    const attrKey = process.bindings?.[context.key] ?? context.key
+    if (context.relationAttr === true) {
+      if (typeof h.hasClass === 'function' && !h.hasClass(assoc._id)) return
+      const attr = h.findAttribute(assoc._id, attrKey)
+      return (attr?.type as RefTo<Doc>)?.to
+    }
     const targetClass = context.direction === 'A' ? assoc.classA : assoc.classB
-    if (context.key === '_id') return targetClass
-    const nested = h.findAttribute(targetClass, context.key)
+    if (attrKey === '_id') return targetClass
+    const nested = h.findAttribute(targetClass, attrKey)
     return (nested?.type as RefTo<Doc>)?.to
   }
   if (context.type === 'context') {
@@ -231,6 +238,21 @@ export function getContext (
   }
 
   const functions = getContextFunctions(client, _process.masterTag, target, category)
+  const conversions: ProcessFunction[] = includeConvertible
+    ? client.getModel().findAllSync(process.class.ProcessFunction, { type: 'convert', to: target })
+    : []
+  const projectedTypes = new Set([target])
+  if (category === 'attribute') {
+    for (const { arrayElement } of conversions) {
+      if (arrayElement !== undefined) projectedTypes.add(arrayElement)
+    }
+  }
+
+  function getProjectedAttributes (_class: Ref<Class<Doc>>, canAggregate: boolean): AnyAttribute[] {
+    const types = canAggregate ? [...projectedTypes] : [target]
+    return types.flatMap((type) => getClassAttributes(client, _class, type, 'attribute'))
+  }
+
   const nested: Record<string, NestedContext> = {}
   const relations: Record<string, RelatedContext> = {}
   const executionContext: Record<string, ProcessExecutionContext> = {}
@@ -250,7 +272,7 @@ export function getContext (
     const arrOf = (arr.type as ArrOf<Doc>).of
     if (arrOf._class !== core.class.RefTo) continue
     const to = (arrOf as RefTo<Doc>).to
-    const arrAttributes = getClassAttributes(client, to, target, 'attribute')
+    const arrAttributes = getProjectedAttributes(to, true)
     if (arrAttributes.length === 0) continue
     nested[arr.name] = {
       attribute: arr,
@@ -260,54 +282,60 @@ export function getContext (
   const allRelations = client.getModel().findAllSync(core.class.Association, {})
   const ancestors = new Set(client.getHierarchy().getAncestors(_process.masterTag))
 
-  const relationsA = allRelations.filter((it) => ancestors.has(it.classA))
-  for (const rel of relationsA) {
-    if (['object', 'array'].includes(category) && client.getHierarchy().isDerived(rel.classB, target)) {
-      relations[rel.nameB] = {
-        name: rel.nameB,
+  function getRelationAttributes (rel: Association, direction: 'A' | 'B'): AnyAttribute[] {
+    if (typeof hierarchy.hasClass === 'function' && !hierarchy.hasClass(rel._id)) {
+      return []
+    }
+    const attrs =
+      category === 'attribute'
+        ? getProjectedAttributes(rel._id, canAggregateRelation(rel, direction))
+        : getClassAttributes(client, rel._id, target, category)
+    return attrs.filter((it) => it.attributeOf === rel._id)
+  }
+
+  function addRelationContext (rel: Association, direction: 'A' | 'B'): void {
+    const name = direction === 'A' ? rel.nameA : rel.nameB
+    const targetClass = direction === 'A' ? rel.classA : rel.classB
+    const relationAttributes = getRelationAttributes(rel, direction)
+    if (['object', 'array'].includes(category) && hierarchy.isDerived(targetClass, target)) {
+      relations[name] = {
+        name,
         association: rel._id,
-        direction: 'B',
-        attributes: []
+        direction,
+        attributes: [],
+        ...(relationAttributes.length > 0 ? { relationAttributes, allowObject: true } : {})
       }
-    } else {
-      const refAttributes = getClassAttributes(client, rel.classB, target, 'attribute')
-      if (refAttributes.length > 0) {
-        relations[rel.nameB] = {
-          name: rel.nameB,
-          association: rel._id,
-          direction: 'B',
-          attributes: refAttributes
-        }
+      return
+    }
+    const refAttributes = getProjectedAttributes(targetClass, canAggregateRelation(rel, direction))
+    if (refAttributes.length > 0 || relationAttributes.length > 0) {
+      relations[name] = {
+        name,
+        association: rel._id,
+        direction,
+        attributes: refAttributes,
+        ...(relationAttributes.length > 0 ? { relationAttributes } : {})
       }
     }
   }
 
+  const relationsA = allRelations.filter((it) => ancestors.has(it.classA))
+  for (const rel of relationsA) {
+    addRelationContext(rel, 'B')
+  }
+
   const relationsB = allRelations.filter((it) => ancestors.has(it.classB))
   for (const rel of relationsB) {
-    if (['object', 'array'].includes(category) && client.getHierarchy().isDerived(rel.classA, target)) {
-      relations[rel.nameA] = {
-        name: rel.nameA,
-        association: rel._id,
-        direction: 'A',
-        attributes: []
-      }
-    } else {
-      const refAttributes = getClassAttributes(client, rel.classA, target, 'attribute')
-      if (refAttributes.length > 0) {
-        relations[rel.nameA] = {
-          name: rel.nameA,
-          association: rel._id,
-          direction: 'A',
-          attributes: refAttributes
-        }
-      }
-    }
+    addRelationContext(rel, 'A')
   }
 
   for (const key in _process.context) {
     const contextId = key as ContextId
     const value = _process.context[contextId]
-    if (client.getHierarchy().isDerived(value._class, target)) {
+    if (
+      hierarchy.isDerived(value._class, target) ||
+      (target === core.class.ArrOf && value.type?._class === core.class.ArrOf)
+    ) {
       executionContext[key] = {
         attributes: [],
         name: value.name,
@@ -329,9 +357,14 @@ export function getContext (
 
   const convertible: Array<{ func: Ref<ProcessFunction>, context: Context }> = []
   if (includeConvertible) {
-    const funcs = client.getModel().findAllSync(process.class.ProcessFunction, { type: 'convert', to: target })
-    for (const func of funcs) {
-      const convContext = getContext(client, _process, func.of, category, attr, false)
+    const arrayContexts = new Map<Ref<Class<Doc>>, Context>()
+    for (const func of conversions) {
+      const element = func.arrayElement
+      const convContext =
+        element === undefined
+          ? getContext(client, _process, func.of, category, attr, false)
+          : (arrayContexts.get(element) ?? getArrayValueContext(client, _process, element))
+      if (element !== undefined) arrayContexts.set(element, convContext)
       if (
         convContext.attributes.length > 0 ||
         Object.keys(convContext.executionContext).length > 0 ||
@@ -354,6 +387,23 @@ export function getContext (
     relations,
     executionContext,
     convertible: convertible.length > 0 ? convertible : undefined
+  }
+}
+
+function getArrayValueContext (client: Client, definition: Process, element: Ref<Class<Doc>>): Context {
+  const executionContext: Context['executionContext'] = {}
+  for (const [id, result] of Object.entries(definition.context)) {
+    if (result.type?._class === core.class.ArrOf && (result.type as ArrOf<unknown>).of._class === element) {
+      const context = id as ContextId
+      executionContext[context] = { name: result.name, context, value: result.value, attributes: [] }
+    }
+  }
+  return {
+    attributes: getClassAttributes(client, definition.masterTag, element, 'array'),
+    functions: [],
+    nested: {},
+    relations: {},
+    executionContext
   }
 }
 
@@ -459,16 +509,47 @@ export function getRelationObjectReduceFunc (
   return { func: process.function.FirstValue, props: {} }
 }
 
-export function getRelationReduceFunc (
-  client: Client,
-  association: Ref<Association>,
-  direction: 'A' | 'B'
-): Func | undefined {
+export function getRelationReduceFunc (client: Client, association: Ref<Association>): Func | undefined {
   const assoc = client.getModel().findObject(association)
-  if (assoc === undefined) return undefined
-  if (assoc.type === '1:1') return undefined
-  if (assoc.type === '1:N' && direction === 'A') return undefined
+  if (assoc === undefined || assoc.type === '1:1') return undefined
   return { func: process.function.FirstValue, props: {} }
+}
+
+export function canAggregateRelation (association: Association, direction: 'A' | 'B'): boolean {
+  return association.type === 'N:N' || (association.type === '1:N' && direction === 'B')
+}
+
+export function getArrayAggregates (
+  client: Client,
+  arrayElement: Ref<Class<Doc>>,
+  to: Ref<Class<Doc>>
+): Ref<ProcessFunction>[] {
+  return client
+    .getModel()
+    .findAllSync(process.class.ProcessFunction, { type: 'convert', arrayElement, to })
+    .map((func) => func._id)
+}
+
+export function getDefaultArrayAggregate (client: Client, source: AnyAttribute, target: AnyAttribute): Func | undefined {
+  if (source.type._class === target.type._class) return undefined
+  const [func] = getArrayAggregates(client, source.type._class, target.type._class)
+  return func !== undefined ? { func, props: {} } : undefined
+}
+
+/** Selects one array mode while preserving the subsequent value transforms. */
+export function setArraySourceMode (
+  value: SelectedContext,
+  mode: Func,
+  aggregates: Ref<ProcessFunction>[]
+): SelectedContext {
+  if (value.sourceFunction?.func === mode.func) return { ...value, sourceFunction: mode }
+
+  const first = value.functions?.[0]
+  const transforms =
+    first !== undefined && aggregates.includes(first.func) ? value.functions?.slice(1) : value.functions
+  return aggregates.includes(mode.func)
+    ? { ...value, sourceFunction: undefined, functions: [mode, ...(transforms ?? [])] }
+    : { ...value, sourceFunction: mode, functions: transforms }
 }
 
 export function getValueReduceFunc (source: AnyAttribute, target: AnyAttribute): Func | undefined {
