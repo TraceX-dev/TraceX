@@ -147,27 +147,28 @@ test('invalid token claims are never attributed', async () => {
   expect(events()[0].actorAccountUuid).toBeUndefined()
 })
 
-test('the shared actor resolver preserves external source and MFA subject', async () => {
+test('the shared actor resolver preserves the signed author and MFA subject', async () => {
   const externalToken: Token = {
     ...decoded,
-    extra: { externalSource: 'codex', tfaAccount: subject }
+    extra: { socialId: 'external-author', tfaAccount: subject }
   }
   jest.mocked(decodeToken).mockReturnValue(externalToken)
   await auditAccountEvent(ctx, { event: 'account.rpc' }, 'verified-token')
   expect(events()[0]).toMatchObject({
     actorAccountUuid: actor,
-    actorService: 'codex',
+    actorSocialId: 'external-author',
     actorUsesApiKey: false,
     authenticationSubjectUuid: subject
   })
 })
 
-test('API keys keep their existing audit identity even with previously issued external fields', async () => {
-  const apiToken: Token = { ...decoded, extra: { apiKey: 'key-1', externalSource: 'codex' } }
+test('API key author claims are separate from service attribution', async () => {
+  const apiToken: Token = { ...decoded, extra: { apiKey: 'key-1', socialId: 'signed-author' } }
   jest.mocked(decodeToken).mockReturnValue(apiToken)
   await auditAccountEvent(ctx, { event: 'account.rpc' }, 'verified-token')
   expect(events()[0].actorService).toBeUndefined()
   expect(events()[0].actorUsesApiKey).toBe(true)
+  expect(events()[0].actorSocialId).toBe('signed-author')
 })
 
 test('assignment records the resolved recipient only when its role changes', async () => {

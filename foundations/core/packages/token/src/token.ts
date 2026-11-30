@@ -131,10 +131,7 @@ export function decodeToken (token: string, verify: boolean = true, secret?: str
     const decoded: Token = decode(token, secret ?? getSecret(), !verify)
     const { extra } = decoded
     const socialId = extra?.socialId
-    if (
-      (socialId !== undefined || extra?.externalConnectionId !== undefined || extra?.externalSource !== undefined) &&
-      (typeof socialId !== 'string' || socialId === '')
-    ) {
+    if (socialId !== undefined && (typeof socialId !== 'string' || socialId === '')) {
       throw new Error('Missing or invalid socialId claim')
     }
     return decoded

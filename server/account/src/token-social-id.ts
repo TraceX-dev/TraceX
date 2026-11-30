@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { externalIdentityValue, SocialIdType, type AccountUuid, type PersonId } from '@hcengineering/core'
+import type { AccountUuid, PersonId } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import type { AccountDB } from './types'
 
@@ -25,14 +25,12 @@ export async function resolveTokenSocialId (
 ): Promise<PersonId | undefined> {
   const socialId = extra?.socialId
   if (socialId === undefined) return undefined
-  const source = extra?.externalSource
-  if (typeof socialId !== 'string' || socialId === '' || (source !== undefined && typeof source !== 'string')) {
+  if (typeof socialId !== 'string' || socialId === '') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Unauthorized, {}))
   }
   const identity = await db.socialId.findOne({
     _id: socialId as PersonId,
     personUuid: account,
-    ...(source === undefined ? {} : { type: SocialIdType.EXTERNAL, value: externalIdentityValue(account, source) }),
     isDeleted: { $ne: true },
     verifiedOn: { $gt: 0 }
   })

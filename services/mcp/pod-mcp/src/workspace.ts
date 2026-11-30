@@ -92,7 +92,7 @@ export class WorkspaceManager {
       token.account !== accountClaims.account ||
       token.workspace !== login.workspace ||
       token.extra?.socialId !== accountClaims.extra?.socialId ||
-      token.extra?.externalConnectionId !== accountClaims.extra?.externalConnectionId
+      token.extra?.oauthConnectionId !== accountClaims.extra?.oauthConnectionId
     ) {
       throw new Error('Workspace token exchange returned a different account or workspace')
     }
@@ -103,7 +103,7 @@ export class WorkspaceManager {
       return await this.createConnection(token, rawToken, login.endpoint, workspace, login.workspaceDataId)
     }
 
-    const key = `${token.workspace}:${token.account}:${token.extra?.externalConnectionId ?? ''}`
+    const key = `${token.workspace}:${token.account}:${token.extra?.oauthConnectionId ?? ''}`
     const now = Date.now()
     const cached = this.clients.get(key)
     if (cached !== undefined && cached.rawToken === rawToken && cached.expiresAt > now) {

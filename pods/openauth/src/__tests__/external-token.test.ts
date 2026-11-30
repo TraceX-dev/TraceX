@@ -66,9 +66,8 @@ it('resolves an external author using short-lived service RPC credentials and pr
   const payload: unknown = JSON.parse(Buffer.from(result.token.split('.')[1], 'base64url').toString('utf8'))
   expect(payload).toHaveProperty('extra', {
     ...sessionExtra,
-    externalSource: 'codex',
     socialId: 'external-author',
-    externalConnectionId: connection.id
+    oauthConnectionId: connection.id
   })
   expect(decodeToken(result.token, true, secret)).toMatchObject({
     account,

@@ -121,18 +121,19 @@ describe('decodeToken author claim', () => {
   const secret = 'test-secret'
 
   it('reads the signed socialId claim', () => {
-    const token = generateToken(account, undefined, { socialId: 'author', externalSource: 'codex' }, secret)
+    const token = generateToken(account, undefined, { socialId: 'author', oauthConnectionId: 'connection' }, secret)
     const { extra } = decodeToken(token, true, secret)
 
-    expect(extra).toMatchObject({ socialId: 'author', externalSource: 'codex' })
+    expect(extra).toMatchObject({ socialId: 'author', oauthConnectionId: 'connection' })
   })
 
-  const invalidClaims: Array<Record<string, string>> = [
-    { externalConnectionId: 'connection' },
-    { externalSource: 'codex' },
-    { socialId: '' }
-  ]
-  it.each(invalidClaims)('rejects invalid or missing author claims in %j', (extra) => {
+  it('keeps OAuth connection validation outside the generic token decoder', () => {
+    const token = generateToken(account, undefined, { oauthConnectionId: 'connection' }, secret)
+    expect(decodeToken(token, true, secret).extra?.oauthConnectionId).toBe('connection')
+  })
+
+  const invalidClaims: Array<Record<string, string>> = [{ socialId: '' }]
+  it.each(invalidClaims)('rejects invalid author claims in %j', (extra) => {
     const token = generateToken(account, undefined, extra, secret)
 
     expect(() => decodeToken(token, true, secret)).toThrow(TokenError)

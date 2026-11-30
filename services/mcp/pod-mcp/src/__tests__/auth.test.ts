@@ -37,7 +37,7 @@ const accountToken = generateToken(
   account,
   undefined,
   {
-    externalConnectionId: 'connection-id',
+    oauthConnectionId: 'connection-id',
     socialId: 'external-id'
   },
   config.ServerSecret
@@ -123,12 +123,7 @@ describe('opaque MCP OAuth tokens', () => {
 
   it('rejects an older delegation without the signed author claim', async () => {
     const access: ResolvedAccessToken = await resolved().json()
-    const oldToken = generateToken(
-      account,
-      undefined,
-      { externalConnectionId: access.connectionId, externalSource: 'codex' },
-      config.ServerSecret
-    )
+    const oldToken = generateToken(account, undefined, { oauthConnectionId: access.connectionId }, config.ServerSecret)
     fetchMock.mockResolvedValueOnce(Response.json({ ...access, accountToken: oldToken }))
 
     await expect(createMcpTokenVerifier(config).verifyAccessToken('client-token')).rejects.toThrow('Invalid response')

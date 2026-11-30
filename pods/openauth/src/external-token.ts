@@ -137,9 +137,8 @@ export async function exchangeExternalAccess (
       }
       const extra = {
         ...session.extra,
-        externalSource: source,
         socialId,
-        externalConnectionId: connection.id
+        oauthConnectionId: connection.id
       }
       return {
         token: generateToken(session.account, undefined, extra, secret, { exp: expiresAt, nbf: session.nbf }),

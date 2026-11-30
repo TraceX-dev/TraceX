@@ -13,7 +13,14 @@
 // limitations under the License.
 //
 
-import { AccountRole, NoMetricsContext, SocialIdType, type PersonId, type WorkspaceUuid } from '@hcengineering/core'
+import {
+  AccountRole,
+  NoMetricsContext,
+  SocialIdType,
+  systemAccountUuid,
+  type PersonId,
+  type WorkspaceUuid
+} from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import { getLoginInfoByToken, getLoginWithWorkspaceInfo } from '../operations'
@@ -64,7 +71,9 @@ function fixture (): AccountDB {
           identity._id === query._id &&
           identity.personUuid === query.personUuid &&
           (query.type === undefined || identity.type === query.type) &&
-          (query.value === undefined || identity.value === query.value)
+          (query.value === undefined || identity.value === query.value) &&
+          (query.isDeleted === undefined || identity.isDeleted !== true) &&
+          (query.verifiedOn === undefined || (identity.verifiedOn ?? 0) > 0)
       ) ?? null
     )
   })
@@ -128,8 +137,7 @@ it('returns the credential-bound external identity even when the user has a norm
     fixture(),
     null,
     generateToken(account, workspace, {
-      socialId: externalId,
-      externalSource: 'codex'
+      socialId: externalId
     })
   )
   expect(login.socialId).toBe(externalId)
@@ -168,8 +176,7 @@ it('validates an external OAuth author in the lightweight login response', async
     db,
     null,
     generateToken(account, workspace, {
-      socialId: externalId,
-      externalSource: 'codex'
+      socialId: externalId
     })
   )
   expect(login).toMatchObject({ primarySocialId: humanId, socialId: externalId })
@@ -228,18 +235,23 @@ it.each([getLoginInfoByToken, getLoginWithWorkspaceInfo])(
   }
 )
 
-it('rejects an external identity that is not present for the claimed source', async () => {
+it.each([getLoginInfoByToken, getLoginWithWorkspaceInfo])('rejects a missing signed identity (%p)', async (method) => {
   await expect(
-    getLoginInfoByToken(
-      ctx,
-      fixture(),
-      null,
-      generateToken(account, workspace, {
-        socialId: externalId,
-        externalSource: 'claude'
-      })
-    )
+    method(ctx, fixture(), null, generateToken(account, workspace, { socialId: 'missing-author' }))
   ).rejects.toThrow()
+})
+
+it.each(['foreign', 'deleted', 'unverified'])('rejects a %s signed identity', async (kind) => {
+  for (const method of [getLoginInfoByToken, getLoginWithWorkspaceInfo]) {
+    const db = fixture()
+    const identities = await db.socialId.find({ personUuid: account })
+    const identity = identities.find((identity) => identity._id === externalId)
+    if (identity === undefined) throw new Error('Missing identity fixture')
+    if (kind === 'foreign') identity.personUuid = systemAccountUuid
+    if (kind === 'deleted') identity.isDeleted = true
+    if (kind === 'unverified') identity.verifiedOn = 0
+    await expect(method(ctx, db, null, generateToken(account, workspace, { socialId: externalId }))).rejects.toThrow()
+  }
 })
 
 it('continues to reject revoked keys and removed workspace memberships', async () => {

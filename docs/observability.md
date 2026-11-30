@@ -134,6 +134,10 @@ Use `recordAuditEvent` from `@hcengineering/server-core` after an applied domain
 `withAuditEvent` to record an asynchronous action's outcome. Await publication and explicitly
 select safe attributes; never include credentials, request bodies or raw errors.
 
+`auditActorFromToken` records the account and, when present, the signed `socialId` as
+`actorSocialId`. External source information belongs to that social identity; tokens do not carry
+a duplicate source field. `actorService` identifies a service credential rather than an OAuth source.
+
 Event names and workspace-owner visibility are defined in the shared `AUDIT_EVENT_CATALOG`
 in `@hcengineering/core`. New owner-visible events require a UI label; technical events remain
 in the permanent journal and are excluded from owner queries before pagination.

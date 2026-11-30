@@ -76,7 +76,7 @@ it.each(['simple', 'reusable'])('uses the original credential for account lookup
   const token: Token = {
     account: '00000000-0000-4000-8000-000000000001' as AccountUuid,
     workspace: '00000000-0000-4000-8000-000000000002' as WorkspaceUuid,
-    extra: { socialId: 'external-author', externalSource: 'codex' },
+    extra: { socialId: 'external-author' },
     exp: 2000000000,
     nbf: 1900000000
   }

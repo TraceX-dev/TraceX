@@ -1631,7 +1631,6 @@ describe('account utils', () => {
       }
       const claims: Record<string, string> = {
         socialId: 'author',
-        externalSource: 'codex',
         admin: 'true'
       }
 

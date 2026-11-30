@@ -93,9 +93,8 @@ const humanIdentity: SocialIdentity = {
   modifiedOn: 1
 }
 const claims: Record<string, string> = {
-  externalSource: 'codex',
   socialId: externalId,
-  externalConnectionId: 'connection'
+  oauthConnectionId: 'connection'
 }
 const accountToken = JSON.stringify({ account: accountId, extra: claims })
 const config: McpConfig = {
