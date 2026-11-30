@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -17,6 +18,7 @@
   import { Card } from '@hcengineering/card'
   import { WithLookup } from '@hcengineering/core'
   import CardIcon from './CardIcon.svelte'
+  import CardPresenter from './CardPresenter.svelte'
 
   export let value: WithLookup<Card>
 </script>
@@ -26,6 +28,6 @@
     <CardIcon {value} size={'medium'} />
   </div>
   <span class="overflow-label">
-    {value.title}
+    <CardPresenter {value} type="text" showVersion={false} />
   </span>
 </div>

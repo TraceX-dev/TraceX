@@ -129,7 +129,11 @@ export function createModel (builder: Builder): void {
       component: card.component.CardIcon,
       fields: [['_id']]
     },
-    title: [['title']]
+    title: {
+      component: card.component.CardSearchTitle,
+      fields: [['_id'], ['title']],
+      template: [['title']]
+    }
   })
 
   builder.mixin(card.class.Card, core.class.Class, serverNotification.mixin.TextPresenter, {
