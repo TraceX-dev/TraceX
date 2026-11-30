@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -84,7 +85,8 @@ export class IdentifierMiddleware extends BaseMiddleware implements Middleware {
   }
 
   private async setIdentifiersInUpdate (ctx: MeasureContext<SessionData>, tx: TxUpdateDoc<Doc>): Promise<void> {
-    const newClass = (tx.operations as any)._class as Ref<Class<Doc>> | undefined
+    const operations = tx.operations as Record<string, unknown> & { _class?: Ref<Class<Doc>> }
+    const newClass = operations._class
     if (newClass === undefined) {
       return
     }
@@ -92,20 +94,15 @@ export class IdentifierMiddleware extends BaseMiddleware implements Middleware {
     const newAttributes = this.context.hierarchy.getAllAttributes(newClass)
     const oldAttributes = this.context.hierarchy.getAllAttributes(oldClass)
 
-    for (const attr of newAttributes) {
-      if (attr[1].type._class === core.class.TypeIdentifier) {
-        if (!oldAttributes.has(attr[0])) {
-          // This is a new identifier
-          const name = attr[1].name
-          const operations = tx.operations as any
-          if (operations[name] == null) {
-            const idValue = await this.generateIdentifier(ctx, tx, attr[1].type as TypeIdentifier)
-            if (idValue != null) {
-              operations[name] = idValue
-            }
-          }
-        }
-      }
+    for (const [name, { type }] of newAttributes) {
+      if (type._class !== core.class.TypeIdentifier || operations[name] != null) continue
+
+      const identifier = type as TypeIdentifier
+      const oldType = oldAttributes.get(name)?.type
+      if (oldType?._class === core.class.TypeIdentifier && (oldType as TypeIdentifier).of === identifier.of) continue
+
+      const idValue = await this.generateIdentifier(ctx, tx, identifier)
+      if (idValue != null) operations[name] = idValue
     }
   }
 
