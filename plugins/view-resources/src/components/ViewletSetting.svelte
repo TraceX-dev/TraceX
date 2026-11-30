@@ -458,6 +458,7 @@
   }
 
   function addDirectRelationAttributes (result: Config[], assoc: Association): void {
+    if (!hierarchy.hasClass(assoc._id)) return
     for (const [, attribute] of hierarchy.getOwnAttributes(assoc._id)) {
       if (attribute.hidden || attribute.label === undefined) continue
       const { attrClass, category } = getAttributePresenterClass(hierarchy, attribute.type)
@@ -478,7 +479,7 @@
         type: 'attribute',
         value: `$relation.${assoc._id}.${attribute.name}`,
         label: attribute.label,
-        enabled: false,
+        enabled: true,
         _class: assoc._id,
         icon: attribute.icon
       }

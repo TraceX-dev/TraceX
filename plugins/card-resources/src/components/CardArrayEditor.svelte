@@ -25,6 +25,7 @@
   import { createEventDispatcher } from 'svelte'
   import card from '../plugin'
   import CardsPopup from './CardsPopup.svelte'
+  import CardPresenter from './CardPresenter.svelte'
 
   export let _class: Ref<Class<Card>> | undefined = undefined
   export let value: Ref<Card>[] | Ref<Card> | undefined
@@ -133,7 +134,7 @@
   >
     <div slot="content" class="overflow-label">
       {#if docs.length === 1}
-        {docs[0].title}
+        <CardPresenter value={docs[0]} type="text" />
       {:else if docs.length > 1}
         <div class="lower">
           {docs.length}

@@ -7,8 +7,8 @@
 //
 
 import { type PlatformContext } from '@hcengineering/ai-core'
-import { type MasterTag, type Tag } from '@hcengineering/card'
-import core, { type AnyAttribute, type Ref } from '@hcengineering/core'
+import card, { type CardSpace, type MasterTag, type Tag } from '@hcengineering/card'
+import core, { ClassifierKind, type AnyAttribute, type Hierarchy, type Ref } from '@hcengineering/core'
 
 const systemFields = new Set([
   '_id',
@@ -47,6 +47,26 @@ export function isCollaborativeAttribute (attr: AnyAttribute): boolean {
 
 export function isReadonlyAttribute (attr: AnyAttribute): boolean {
   return attr.readonly === true || attr.type._class === core.class.TypeIdentifier
+}
+
+/** Checks the card type hierarchy and the space's enabled root types for card creation. */
+export function isCreatableCardType (hierarchy: Hierarchy, type: MasterTag, space?: CardSpace): boolean {
+  if (type.kind !== ClassifierKind.CLASS || type.removed === true || !hierarchy.isDerived(type._id, card.class.Card)) {
+    return false
+  }
+
+  const ancestors = hierarchy.getAncestors(type._id)
+  const rootType = ancestors[ancestors.indexOf(card.class.Card) - 1]
+  if (rootType === undefined || (space !== undefined && !space.types?.includes(rootType))) return false
+
+  return (
+    type.baseType !== true ||
+    !hierarchy.getDescendants(type._id).some((id) => {
+      if (id === type._id || hierarchy.isMixin(id)) return false
+      const subtype: MasterTag | undefined = hierarchy.findClass(id)
+      return subtype?._class === card.class.MasterTag && subtype.removed !== true
+    })
+  )
 }
 
 export function attributesForOwner (

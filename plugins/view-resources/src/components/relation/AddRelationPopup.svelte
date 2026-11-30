@@ -88,31 +88,35 @@
   }
 
   let selected: Item | undefined = undefined
+  let target: Ref<Doc> | undefined = undefined
+
+  $: objects = Array.isArray(value) ? value : [value]
+  $: excluded = objects.map((obj) => obj._id)
+  $: canSave = target !== undefined && !excluded.includes(target)
 
   async function save (): Promise<void> {
-    if (selected === undefined || target === undefined) return
-    const objects = Array.isArray(value) ? value : [value]
+    const relation = selected
+    const targetId = target
+    if (relation === undefined || targetId === undefined || excluded.includes(targetId)) return
     for (const obj of objects) {
       const data: Data<Relation> = {
-        docA: selected.direction === 'B' ? obj._id : target,
-        docB: selected.direction === 'B' ? target : obj._id,
-        association: selected.association
+        docA: relation.direction === 'B' ? obj._id : targetId,
+        docB: relation.direction === 'B' ? targetId : obj._id,
+        association: relation.association
       }
       const op = client.apply(obj._id).notMatch(core.class.Relation, data)
-      op.createDoc<Relation>(selected.association, core.space.Workspace, data)
+      op.createDoc<Relation>(relation.association, core.space.Workspace, data)
       await op.commit()
     }
     dispatch('close')
   }
-
-  let target: Ref<Doc> | undefined = undefined
 </script>
 
 <Card
   label={core.string.AddRelation}
   okAction={save}
   width={'x-small'}
-  canSave={target !== undefined}
+  {canSave}
   on:close={() => {
     dispatch('close')
   }}
@@ -124,6 +128,7 @@
   {#if selected !== undefined}
     <ObjectBox
       _class={selected._class}
+      {excluded}
       options={{ sort: { modifiedOn: SortingOrder.Descending } }}
       bind:value={target}
       label={core.string.Relation}

@@ -28,7 +28,7 @@ import core, {
 import { Type } from 'typebox'
 import { cardMasterTagDetailsTool } from './card.master_tag_details'
 import { cardCreateToolId, cardListMasterTagsToolId, cardListSpacesToolId } from './tool-ids'
-import { isCollaborativeAttribute } from './utils'
+import { isCollaborativeAttribute, isCreatableCardType } from './utils'
 import { AttributeUpdateSchema, createCardContentRef } from '../shared'
 
 export const CreateCardInputSchema = Type.Object(
@@ -37,7 +37,7 @@ export const CreateCardInputSchema = Type.Object(
       description: `Stable card space identifier returned by ${cardListSpacesToolId}.`
     }),
     masterTagId: Type.String({
-      description: `Stable master tag identifier returned by ${cardListMasterTagsToolId}.`
+      description: `Stable card type or subtype identifier returned by ${cardListMasterTagsToolId} for this space.`
     }),
     title: Type.String({
       description: 'Card title.'
@@ -54,8 +54,7 @@ export const CreateCardInputSchema = Type.Object(
     ),
     attributes: Type.Optional(
       Type.Array(AttributeUpdateSchema, {
-        description:
-          'Master tag attribute values. Use only attribute ids from masterTag.attributes. Collaborative attributes are not accepted here; use top-level content for card content HTML.'
+        description: `Own and inherited attribute values for the selected card type. Use keys returned by ${cardMasterTagDetailsTool.name}. Use top-level content for card content HTML.`
       })
     ),
     tags: Type.Optional(
@@ -114,7 +113,6 @@ export const cardCreateTool = createTool({
     const { client, hierarchy } = toolCtx
 
     const spaceId = args.spaceId as Ref<CardSpace>
-    const masterTagId = args.masterTagId as Ref<MasterTag>
     const parentId = args.parentId as Ref<Card> | undefined
     const attributes = args.attributes ?? []
     const tags = args.tags ?? []
@@ -124,15 +122,16 @@ export const cardCreateTool = createTool({
       return toolFail('Card space not found', 'invalid_space_id')
     }
 
-    const masterTag = await client.findOne(card.class.MasterTag, { _id: masterTagId })
-    if (masterTag === undefined || !space.types.includes(masterTagId)) {
+    const masterTag = await client.findOne(card.class.MasterTag, { _id: args.masterTagId as Ref<MasterTag> })
+    if (masterTag === undefined || !isCreatableCardType(hierarchy, masterTag, space)) {
       return toolFail('Master tag not found', 'invalid_master_tag_id')
     }
 
+    const masterTagId = masterTag._id
     const cardId = generateId<Card>()
     const { title } = args
 
-    const data: Data<Card> = {
+    const data: Data<Card> & Record<string, unknown> = {
       title,
       rank: '',
       blobs: {},
@@ -162,14 +161,14 @@ export const cardCreateTool = createTool({
     const allAttributes = hierarchy.getAllAttributes(masterTagId, core.class.Doc)
 
     for (const attr of attributes) {
-      if (!allAttributes.has(attr.key)) {
+      const attribute = allAttributes.get(attr.key)
+      if (attribute === undefined) {
         return toolFail(`Attribute not found: ${attr.key}`, 'invalid_attribute')
       }
-      const attribute = allAttributes.get(attr.key)
-      if (attribute !== undefined && isCollaborativeAttribute(attribute)) {
+      if (isCollaborativeAttribute(attribute)) {
         return toolFail(`Collaborative attribute is not supported in attributes: ${attr.key}`, 'invalid_attribute')
       }
-      ;(data as any)[attr.key] = attr.value
+      data[attr.key] = attr.value
     }
 
     // Handle Tag mixin attributes

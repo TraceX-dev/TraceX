@@ -16,6 +16,7 @@ import { type Resources } from '@hcengineering/platform'
 import MasterTags from './components/MasterTags.svelte'
 import CreateTag from './components/CreateTag.svelte'
 import CardPresenter from './components/CardPresenter.svelte'
+import CardSearchTitle from './components/CardSearchTitle.svelte'
 import CardsPresenter from './components/CardsPresenter.svelte'
 import EditCard from './components/EditCard.svelte'
 import Main from './components/Main.svelte'
@@ -120,6 +121,7 @@ export default async (): Promise<Resources> => ({
     MasterTags,
     CreateTag,
     CardPresenter,
+    CardSearchTitle,
     EditCard,
     Main,
     ManageMasterTags,

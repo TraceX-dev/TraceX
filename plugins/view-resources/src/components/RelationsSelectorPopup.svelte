@@ -58,14 +58,14 @@
     })
   }
 
-  $: ignoredObjects = occupiedObjects.filter((id) => !selectedObjects.includes(id))
+  $: ignoredObjects = [target._id, ...occupiedObjects.filter((id) => !selectedObjects.includes(id))]
 
-  async function handler (e: CustomEvent<any>): Promise<void> {
+  async function handler (e: CustomEvent<Ref<Doc> | Ref<Doc>[] | null | undefined>): Promise<void> {
     if (e.detail != null) {
       const currentSet = new Set(selectedObjects)
       const newSet = new Set(Array.isArray(e.detail) ? e.detail : [e.detail])
       for (const _id of newSet) {
-        if (!currentSet.has(_id)) {
+        if (_id !== target._id && !currentSet.has(_id)) {
           await client.createDoc<Relation>(associationId, core.space.Workspace, {
             association: associationId,
             docA: direction === 'a' ? _id : target._id,

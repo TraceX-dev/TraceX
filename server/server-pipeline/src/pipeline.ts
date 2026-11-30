@@ -37,6 +37,7 @@ import {
   BroadcastMiddleware,
   ConfigurationMiddleware,
   ContextNameMiddleware,
+  createRelationValidationMiddlewares,
   DBAdapterInitMiddleware,
   DBAdapterMiddleware,
   DomainFindMiddleware,
@@ -64,6 +65,7 @@ import {
   RankMiddleware,
   ReadOnlyMiddleware,
   SpacePermissionsMiddleware,
+  SpaceMembershipMiddleware,
   SpaceSecurityMiddleware,
   VersioningMiddleware,
   TriggersMiddleware,
@@ -157,6 +159,7 @@ export function createServerPipeline (
     const metricsCtx = opt.usePassedCtx === true ? ctx : metrics
     const wsMetrics = metricsCtx.newChild('🧲 session', {}, { span: false })
     const conf = getConfig(metrics, dbUrl, wsMetrics, opt, extensions)
+    const relationValidation = createRelationValidationMiddlewares()
 
     const middlewares: MiddlewareCreator[] = [
       ReadOnlyMiddleware.create,
@@ -169,6 +172,9 @@ export function createServerPipeline (
       ObjectProjectionMiddleware.create,
       PluginConfigurationMiddleware.create,
       PrivateMiddleware.create,
+      // Turns writes of Space.members into writes of directMembers: must stay above the space security and permission
+      // middlewares, so they see only the rewritten tx; members follow from the recompute trigger.
+      SpaceMembershipMiddleware.create,
       (ctx: MeasureContext, context: PipelineContext, next?: Middleware) =>
         SpaceSecurityMiddleware.create(opt.adapterSecurity ?? false, ctx, context, next),
       ObjectSecurityMiddleware.create, // Object-level access policies for user requests
@@ -185,6 +191,7 @@ export function createServerPipeline (
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       RatingMiddleware.create, // Rating editing restrictions
       TransientMiddleware.create,
+      relationValidation.validate,
       TxMiddleware.create, // Store tx into transaction domain
       ...(opt.disableTriggers === true ? [] : [TriggersMiddleware.create]),
       ...(opt.fulltextUrl !== undefined
@@ -203,6 +210,7 @@ export function createServerPipeline (
       LiveQueryMiddleware.create,
       DomainFindMiddleware.create,
       DomainTxMiddleware.create,
+      relationValidation.afterWrite,
       ...(opt.queue !== undefined ? [QueueMiddleware.create(opt.queue)] : []),
       DBAdapterInitMiddleware.create,
       ModelMiddleware.create(model),
