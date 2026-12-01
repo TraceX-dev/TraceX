@@ -33,7 +33,9 @@ import core, {
 import { getResource } from '@hcengineering/platform'
 import { getClient } from '@hcengineering/presentation'
 import marketplace, {
+  hasDefinitionPackageTagDestination,
   stripDefinitionPackageInfo,
+  TAG_PACKAGE_PARENT,
   parseDefinitionPackageRelease,
   withDefinitionPackageDependencies,
   type DefinitionPackageOwner
@@ -145,7 +147,6 @@ export async function exportModule (_id: Ref<Class<Doc>>, format: 'json' | 'yaml
 
 /** Exports all recorded card-module package owners, including their shared dependencies once. */
 export async function exportModulePackageSource (ids: Array<Ref<Class<Doc>>>): Promise<string> {
-  const source = await exportModules(ids, 'yaml')
   const client = getClient()
   const model = client.getModel()
   const installations = new Set(
@@ -153,12 +154,21 @@ export async function exportModulePackageSource (ids: Array<Ref<Class<Doc>>>): P
       .map((id) => model.findObject<DefinitionPackageOwner>(id)?.definitionPackageInstallation?.id)
       .filter((id) => id !== undefined)
   )
-  if (installations.size === 0) return source
-  if (installations.size !== 1) throw new Error('Package owners belong to different installations')
-  const installation = await client.findOne(marketplace.class.DefinitionPackageInstallation, {
-    _id: [...installations][0]
-  })
-  if (installation === undefined) throw new Error('The package installation is unavailable')
+  if (installations.size > 1) throw new Error('Package owners belong to different installations')
+  const installationId = [...installations][0]
+  const installation =
+    installationId === undefined
+      ? undefined
+      : await client.findOne(marketplace.class.DefinitionPackageInstallation, { _id: installationId })
+  if (installationId !== undefined && installation === undefined)
+    {throw new Error('The package installation is unavailable')}
+  const baseline = installation === undefined ? undefined : await parseDefinitionPackageRelease(installation.release)
+  const tagOnly =
+    ids.length > 0 &&
+    ids.every((id) => model.findObject(id)?._class === card.class.Tag) &&
+    baseline?.definition.docs.every((doc) => doc._class !== card.class.MasterTag) !== false
+  const source = await exportModules(ids, 'yaml', tagOnly)
+  if (installation === undefined && !tagOnly) return source
   const exported = compileProcessYaml(source).docs
   const excluded = new Set(
     exported
@@ -167,7 +177,7 @@ export async function exportModulePackageSource (ids: Array<Ref<Class<Doc>>>): P
         const membership = model.findObject<DefinitionPackageOwner>(
           doc._id as Ref<DefinitionPackageOwner>
         )?.definitionPackageInstallation
-        return membership !== undefined && membership.id !== installation._id
+        return membership !== undefined && membership.id !== installationId
       })
       .map((doc) => doc._id)
   )
@@ -175,16 +185,29 @@ export async function exportModulePackageSource (ids: Array<Ref<Class<Doc>>>): P
   const mapping = new Map(
     [...native.map((doc) => doc._id), ...getAuthoringProcessIdentities(native)].map((id) => [id, id])
   )
-  for (const [original, local] of Object.entries(installation.identities)) mapping.set(local, original)
+  for (const [original, local] of Object.entries(installation?.identities ?? {})) mapping.set(local, original)
+  if (tagOnly && (baseline === undefined || hasDefinitionPackageTagDestination(baseline.definition))) {
+    const types = new Set(native.filter((doc) => doc._class === card.class.Tag).map((doc) => doc._id))
+    const roots = native.filter(
+      (doc) => doc._class === card.class.Tag && typeof doc.extends === 'string' && !types.has(doc.extends)
+    )
+    const parents = new Set(roots.map((doc) => String(doc.extends)))
+    const parent =
+      installation === undefined ? [...parents][0] : installation.destinations[TAG_PACKAGE_PARENT]?.masterTag
+    if (parent === undefined || parents.size !== 1 || !parents.has(parent)) {
+      throw new Error('The standalone tag package must have a shared parent matching its installation')
+    }
+    if (parent !== card.class.Card) mapping.set(parent, TAG_PACKAGE_PARENT)
+    else for (const root of roots) root.extends = TAG_PACKAGE_PARENT
+  }
   const documents = cloneAuthoringModule(native as unknown as Doc[], model, client.getHierarchy(), mapping)
-  const baseline = await parseDefinitionPackageRelease(installation.release)
   return withDefinitionPackageDependencies(
     exportAuthoringModel(documents, 'card', getAuthoringCatalog(model)),
-    baseline.dependencies ?? {}
+    baseline?.dependencies ?? {}
   )
 }
 
-async function exportModules (ids: Array<Ref<Class<Doc>>>, format: 'json' | 'yaml'): Promise<string> {
+async function exportModules (ids: Array<Ref<Class<Doc>>>, format: 'json' | 'yaml', tagOnly = false): Promise<string> {
   const client = getClient()
   const model = client.getModel()
   const hierarchy = client.getHierarchy()
@@ -198,26 +221,28 @@ async function exportModules (ids: Array<Ref<Class<Doc>>>, format: 'json' | 'yam
     if (type === undefined) continue
     if (!roots.has(id) && type._class !== card.class.MasterTag && type._class !== card.class.Tag) continue
     for (const descendant of hierarchy.getDescendants(id)) {
-      if (hierarchy.getClass(descendant).extends === id) moduleTypes.add(descendant)
+      const child = hierarchy.getClass(descendant)
+      if (child.extends === id && (!tagOnly || child._class === card.class.Tag)) moduleTypes.add(descendant)
     }
     for (const association of [
       ...model.findAllSync(core.class.Association, { classA: id }),
       ...model.findAllSync(core.class.Association, { classB: id })
     ]) {
       associations.set(association._id, association)
-      moduleTypes.add(association.classA === id ? association.classB : association.classA)
+      if (!tagOnly) moduleTypes.add(association.classA === id ? association.classB : association.classA)
     }
   }
 
   const processed = new Set<Ref<Doc>>()
   const res: Doc[] = []
-  for (const id of moduleTypes) res.push(...(await exportType(id, processed, format === 'yaml')))
+  const scope = tagOnly ? moduleTypes : undefined
+  for (const id of moduleTypes) res.push(...(await exportType(id, processed, format === 'yaml', scope)))
   for (const association of associations.values()) {
     for (const [, attr] of hierarchy.getOwnAttributes(association._id)) {
       const exported = await exportAttribute(attr, model, hierarchy)
       res.push(...exported.docs)
       for (const req of exported.required) {
-        res.push(...(await exportType(req, processed, format === 'yaml')))
+        res.push(...(await exportType(req, processed, format === 'yaml', scope)))
       }
     }
   }
@@ -284,8 +309,13 @@ async function exportAttribute (
   return { docs, required }
 }
 
-async function exportType (_id: Ref<Class<Doc>>, processed: Set<Ref<Doc>>, preserveIcon: boolean): Promise<Doc[]> {
-  if (processed.has(_id)) return []
+async function exportType (
+  _id: Ref<Class<Doc>>,
+  processed: Set<Ref<Doc>>,
+  preserveIcon: boolean,
+  scope?: ReadonlySet<Ref<Class<Doc>>>
+): Promise<Doc[]> {
+  if (processed.has(_id) || (scope !== undefined && !scope.has(_id))) return []
   processed.add(_id)
   const res: Doc[] = []
   const required: Array<Ref<Class<Doc>>> = []
@@ -298,7 +328,7 @@ async function exportType (_id: Ref<Class<Doc>>, processed: Set<Ref<Doc>>, prese
   const parent = h.getClass(_id).extends
   if (parent !== undefined && h.isDerived(parent, card.class.Card) && parent !== card.class.Card) {
     if (!processed.has(parent)) {
-      res.push(...(await exportType(parent, processed, preserveIcon)))
+      res.push(...(await exportType(parent, processed, preserveIcon, scope)))
     }
   }
 
@@ -333,7 +363,7 @@ async function exportType (_id: Ref<Class<Doc>>, processed: Set<Ref<Doc>>, prese
   }
 
   for (const req of required) {
-    res.push(...(await exportType(req, processed, preserveIcon)))
+    res.push(...(await exportType(req, processed, preserveIcon, scope)))
   }
   return res
 }

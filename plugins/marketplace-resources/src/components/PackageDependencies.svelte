@@ -11,7 +11,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import core from '@hcengineering/core'
   import marketplace, {
+    TAG_PACKAGE_PARENT,
     type DefinitionPackageRelease,
     type ResolvedDefinitionPackage
   } from '@hcengineering/marketplace'
@@ -40,7 +42,10 @@
         <div class="text-sm content-dark-color overflow-x-auto">{dependency.contentHash}</div>
         {#each Object.entries(dependency.destinations) as [member, destination] (member)}
           <div class="flex-col flex-gap-1 text-sm" data-id="package-dependency-destination">
-            <span>{member} → {destination.masterTag}</span>
+            <span>
+              {#if member === TAG_PACKAGE_PARENT}<Label label={core.string.TargetClass} />{:else}{member}{/if}
+              → {destination.masterTag}
+            </span>
             {#each Object.entries(destination.bindings) as [slot, value] (slot)}
               <span class="content-dark-color">{slot} → {value}</span>
             {/each}

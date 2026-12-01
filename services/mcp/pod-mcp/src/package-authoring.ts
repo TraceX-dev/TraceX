@@ -19,6 +19,7 @@ import marketplace, {
   parseDefinitionPackageSource,
   withDefinitionPackageDependencies,
   resolveDefinitionPackageDependencies,
+  hasDefinitionPackageTagDestination,
   prepareDefinitionPackageTreeInstallation,
   serializeDefinitionPackageRelease,
   DefinitionPackageError,
@@ -156,7 +157,7 @@ async function validatePackageDependencies (
     for (const child of Object.values(node.dependencies)) validate(child)
   }
   validate(resolved)
-  if (release.definition.kind === 'card') {
+  if (release.definition.kind === 'card' && !hasDefinitionPackageTagDestination(release.definition)) {
     await prepareDefinitionPackageTreeInstallation(
       resolved,
       {},

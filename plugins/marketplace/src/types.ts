@@ -30,7 +30,7 @@ export interface DefinitionPackageOwner extends Doc {
   definitionPackageInstallation?: { id: Ref<DefinitionPackageInstallation>, member: string }
 }
 
-/** Destination and slot bindings of one process within a package installation. */
+/** Destination of a process or the parent of a tag package. Processes may also supply slot bindings. */
 export interface DefinitionPackageDestination {
   masterTag: Ref<MasterTag>
   bindings: Record<string, string>

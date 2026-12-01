@@ -24,7 +24,7 @@ import {
   resolveDefinitionPackageDependencies
 } from '../definition-package-dependencies'
 import { prepareDefinitionPackageTreeUpdate } from '../definition-package-tree-update'
-import { prepareDefinitionPackageInstallation } from '../definition-package-installation'
+import { prepareDefinitionPackageInstallation, TAG_PACKAGE_PARENT } from '../definition-package-installation'
 import type { DefinitionPackageDependency, DefinitionPackageRelease } from '../definition-package-types'
 import type { DefinitionPackageInstallation } from '../types'
 
@@ -105,6 +105,38 @@ async function parent (
 }
 
 describe('locked package dependencies', () => {
+  it('installs a standalone tag dependency on a type created by the parent package', async () => {
+    const ws = workspace()
+    const tag = await child(
+      '1.0.0',
+      `version: 2
+kind: card
+tags:
+  audit: {label: Audit, kind: 2, extends: ${TAG_PACKAGE_PARENT}}
+`
+    )
+    const release = await parent({
+      tags: {
+        ...lock(tag),
+        destinations: { [TAG_PACKAGE_PARENT]: { masterTag: '$parent.purchase' as Process['masterTag'], bindings: {} } }
+      }
+    })
+    const resolved = await resolveDefinitionPackageDependencies(release, async () => tag)
+    const prepared = await prepareDefinitionPackageTreeInstallation(
+      resolved,
+      {},
+      'root' as Ref<DefinitionPackageInstallation>,
+      ws.model,
+      ws.hierarchy
+    )
+    const purchase = prepared.installation.identities.purchase
+    const installedTag = prepared.installations[1].installation
+    expect(installedTag.destinations[TAG_PACKAGE_PARENT].masterTag).toBe(purchase)
+    expect(prepared.documents.find((doc) => doc._id === installedTag.identities.audit)).toMatchObject({
+      extends: purchase
+    })
+  })
+
   it('round-trips references and bindings under the parent digest without embedding child graphs', async () => {
     const dependency = await child()
     const release = await parent({ approval: lock(dependency) })

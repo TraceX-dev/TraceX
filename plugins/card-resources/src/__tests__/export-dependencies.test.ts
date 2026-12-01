@@ -21,6 +21,7 @@ import marketplace, {
   createDefinitionPackageRelease,
   parseDefinitionPackageSource,
   serializeDefinitionPackageRelease,
+  TAG_PACKAGE_PARENT,
   withDefinitionPackageDependencies,
   type DefinitionPackageDependency,
   type DefinitionPackageInstallation
@@ -122,8 +123,8 @@ processes:
       dependency_done: {label: Done}
 `
 
-function setup (): AuthoringNativeDocument[] {
-  const docs = compileProcessYaml(source).docs
+function setup (input = source): AuthoringNativeDocument[] {
+  const docs = compileProcessYaml(input).docs
   const extension: AuthoringNativeDocument = {
     _id: 'process_export',
     _class: card.class.ExportExtension,
@@ -198,6 +199,65 @@ function typeIds (docs: AuthoringNativeDocument[]): string[] {
 }
 
 describe('card module export dependencies', () => {
+  it('exports a tag package with its children and own definitions, binding references to the parent', async () => {
+    setup(
+      source
+        .replace('  association_tag:', '  nested_tag: {extends: child_tag}\n  association_tag:')
+        .replace(
+          '  root_relation:',
+          '  tag_parent: {classA: child_tag, classB: child, nameA: Tags, nameB: Parent, type: N:N}\n  root_relation:'
+        )
+        .replace('  root_workflow:', '  tag_workflow: {label: Tag workflow, masterTag: child_tag}\n  root_workflow:')
+    )
+    const exported = compileProcessYaml(await exportModulePackageSource([typeRef('child_tag')])).docs
+    expect(typeIds(exported)).toEqual(['child_tag', 'nested_tag'])
+    expect(exported).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ _id: 'child_tag', extends: TAG_PACKAGE_PARENT }),
+        expect.objectContaining({ _id: 'nested_tag', extends: 'child_tag' }),
+        expect.objectContaining({ _id: 'tag_note', attributeOf: 'child_tag' }),
+        expect.objectContaining({ _id: 'tag_workflow', masterTag: 'child_tag' }),
+        expect.objectContaining({ _id: 'tag_parent', classA: 'child_tag', classB: TAG_PACKAGE_PARENT })
+      ])
+    )
+  })
+
+  it('reuses the release identities and portable parent when exporting a new version of an installed tag', async () => {
+    const docs = setup()
+    const installationId = 'tag-installation' as Ref<DefinitionPackageInstallation>
+    const tag = docs.find((doc) => doc._id === 'child_tag')
+    if (tag === undefined) throw new Error('Missing tag fixture')
+    const source = await exportModulePackageSource([typeRef('child_tag')])
+    const baseline = await createDefinitionPackageRelease({
+      package: { id: 'acme/tag', author: 'author', version: '1.0.0' },
+      source: source.replace('  child_tag:', '  published_tag:')
+    })
+    tag.definitionPackageInstallation = { id: installationId, member: 'published_tag' }
+    const installation: DefinitionPackageInstallation = {
+      _id: installationId,
+      _class: marketplace.class.DefinitionPackageInstallation,
+      space: core.space.Configuration,
+      modifiedOn: 1,
+      modifiedBy: core.account.System,
+      name: 'Tag package',
+      package: baseline.package,
+      release: serializeDefinitionPackageRelease(baseline),
+      identities: { published_tag: 'child_tag', tag_note: 'tag_note' },
+      destinations: { [TAG_PACKAGE_PARENT]: { masterTag: 'child' as Ref<MasterTag>, bindings: {} } }
+    }
+    const client: ExportClientMock = (getClient as jest.Mock)()
+    client.findOne = async () => installation
+
+    const exported = compileProcessYaml(await exportModulePackageSource([typeRef('child_tag')])).docs
+    expect(typeIds(exported)).toEqual(['published_tag'])
+    expect(exported).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ _id: 'published_tag', extends: TAG_PACKAGE_PARENT }),
+        expect.objectContaining({ _id: 'tag_note', attributeOf: 'published_tag' })
+      ])
+    )
+  })
+
   it('retains locked package dependencies without flattening their separately owned process graphs', async () => {
     const docs = setup()
     const rootId = 'parent-installation' as Ref<DefinitionPackageInstallation>

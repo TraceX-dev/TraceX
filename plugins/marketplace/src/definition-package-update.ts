@@ -29,7 +29,9 @@ import {
   parseDefinitionPackageRelease
 } from './definition-package'
 import {
+  hasDefinitionPackageTagDestination,
   prepareDefinitionPackageInstallation,
+  TAG_PACKAGE_PARENT,
   type PreparedDefinitionPackageInstallation
 } from './definition-package-installation'
 import {
@@ -105,6 +107,17 @@ export async function prepareDefinitionPackageUpdate (
     installed.identities,
     dependencyTree
   )
+  const tagParent = installed.destinations[TAG_PACKAGE_PARENT]
+  if (tagParent !== undefined && hasDefinitionPackageTagDestination(verifiedIncoming.definition)) {
+    const selected = destinations[TAG_PACKAGE_PARENT]
+    if (selected !== undefined && selected.masterTag !== tagParent.masterTag) {
+      throw new DefinitionPackageError(
+        `destinations.${TAG_PACKAGE_PARENT}`,
+        'The installed tag parent cannot change during an update'
+      )
+    }
+    destinations = { ...destinations, [TAG_PACKAGE_PARENT]: selected ?? tagParent }
+  }
   const next = await prepareDefinitionPackageInstallation(
     verifiedIncoming,
     destinations,

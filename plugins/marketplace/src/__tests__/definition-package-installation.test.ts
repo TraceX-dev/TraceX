@@ -16,7 +16,8 @@ import process from '@hcengineering/process'
 import { createDefinitionPackageRelease } from '../definition-package'
 import {
   getDefinitionPackageProcessSlots,
-  prepareDefinitionPackageInstallation
+  prepareDefinitionPackageInstallation,
+  TAG_PACKAGE_PARENT
 } from '../definition-package-installation'
 import type { Process } from '@hcengineering/process'
 import { prepareDefinitionPackageUpdate } from '../definition-package-update'
@@ -64,6 +65,20 @@ cardTypes:
     kind: 0
     fields:
       amount_field: {name: amount, label: Amount, type: number, isCustom: true}
+`
+const tagSource = `version: 2
+kind: card
+tags:
+  audit_tag:
+    label: Audit
+    kind: 2
+    extends: ${TAG_PACKAGE_PARENT}
+    fields:
+      audit_card: {name: source, label: Source, type: {ref: ${TAG_PACKAGE_PARENT}}}
+  follow_up:
+    label: Follow up
+    kind: 2
+    extends: audit_tag
 `
 const identifierModule =
   moduleSource +
@@ -120,6 +135,88 @@ async function release (source = bundle, version = '1.0.0'): ReturnType<typeof c
 }
 
 describe('workspace package installations', () => {
+  it('installs standalone tags with their own identities beneath the selected workspace parent', async () => {
+    const { model, hierarchy } = workspace()
+    const tag = await release(tagSource)
+    const id = 'tag-installation' as Ref<DefinitionPackageInstallation>
+    const target: DefinitionPackageDestination = { masterTag: destinations.parent.masterTag, bindings: {} }
+    await expect(prepareDefinitionPackageInstallation(tag, {}, id, model, hierarchy)).rejects.toThrow('Select a parent')
+    await expect(
+      prepareDefinitionPackageInstallation(
+        tag,
+        {
+          [TAG_PACKAGE_PARENT]: { ...target, masterTag: 'unknown' as DefinitionPackageDestination['masterTag'] }
+        },
+        id,
+        model,
+        hierarchy
+      )
+    ).rejects.toThrow('Select an active parent')
+
+    const prepared = await prepareDefinitionPackageInstallation(
+      tag,
+      { [TAG_PACKAGE_PARENT]: target },
+      id,
+      model,
+      hierarchy
+    )
+    const { identities } = prepared.installation
+    expect(prepared.documents.map((doc) => doc._class)).not.toContain(card.class.MasterTag)
+    expect(prepared.documents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ _id: identities.audit_tag, extends: target.masterTag }),
+        expect.objectContaining({ _id: identities.follow_up, extends: identities.audit_tag }),
+        expect.objectContaining({
+          _id: identities.audit_card,
+          attributeOf: identities.audit_tag,
+          type: expect.objectContaining({ to: target.masterTag })
+        })
+      ])
+    )
+    expect(identities).not.toHaveProperty(TAG_PACKAGE_PARENT)
+    expect(prepared.installation.destinations).toEqual({ [TAG_PACKAGE_PARENT]: target })
+  })
+
+  it('updates an installed tag package in place and retains its parent destination', async () => {
+    const { model, hierarchy, docs } = workspace()
+    const id = 'tag-installation' as Ref<DefinitionPackageInstallation>
+    const target: DefinitionPackageDestination = { masterTag: destinations.parent.masterTag, bindings: {} }
+    const prepared = await prepareDefinitionPackageInstallation(
+      await release(tagSource),
+      { [TAG_PACKAGE_PARENT]: target },
+      id,
+      model,
+      hierarchy
+    )
+    const installation: DefinitionPackageInstallation = {
+      ...prepared.installation,
+      _id: id,
+      _class: marketplace.class.DefinitionPackageInstallation,
+      space: core.space.Configuration,
+      modifiedOn: 1,
+      modifiedBy: core.account.System
+    }
+    docs.push(...prepared.documents)
+    const next = await release(tagSource.replace('label: Audit', 'label: Audit evidence'), '1.0.1')
+    const update = await prepareDefinitionPackageUpdate(installation, next, {}, {}, model, hierarchy)
+    expect(update.blocked).toBe(false)
+    expect(update.installation.identities).toEqual(installation.identities)
+    expect(update.installation.destinations).toEqual({ [TAG_PACKAGE_PARENT]: target })
+    expect(update.documents).toContainEqual(
+      expect.objectContaining({
+        _id: installation.identities.audit_tag,
+        extends: target.masterTag,
+        label: 'embedded:embedded:Audit evidence'
+      })
+    )
+    const changedParent: Record<string, DefinitionPackageDestination> = {
+      [TAG_PACKAGE_PARENT]: { masterTag: 'other' as DefinitionPackageDestination['masterTag'], bindings: {} }
+    }
+    await expect(
+      prepareDefinitionPackageUpdate(installation, next, changedParent, {}, model, hierarchy)
+    ).rejects.toThrow('The installed tag parent cannot change')
+  })
+
   it('installs identifier sequences in their workspace space and remaps the field reference', async () => {
     const { model, hierarchy } = workspace()
     const prepared = await prepareDefinitionPackageInstallation(
