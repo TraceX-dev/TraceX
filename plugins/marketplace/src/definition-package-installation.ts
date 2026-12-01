@@ -10,7 +10,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import card from '@hcengineering/card'
+import card, { type MasterTag } from '@hcengineering/card'
 import core, { generateId, type Doc, type Hierarchy, type ModelDb, type Ref } from '@hcengineering/core'
 import process, {
   authoringDataEqual,
@@ -21,6 +21,7 @@ import process, {
   isAuthoringSlotBindingCompatible,
   validateAuthoringModelOperations,
   type Process,
+  type ProcessAuthoringResult,
   type SlotModel
 } from '@hcengineering/process'
 import {
@@ -35,6 +36,16 @@ import type { DefinitionPackageDestination, DefinitionPackageInstallation, Defin
 export interface PreparedDefinitionPackageInstallation {
   documents: Doc[]
   installation: Omit<DefinitionPackageInstallation, keyof Doc>
+}
+
+export const TAG_PACKAGE_PARENT = '__MASTER_TAG__'
+
+/** Detects a card module whose tags need a parent supplied at installation. */
+export function hasDefinitionPackageTagDestination (definition: ProcessAuthoringResult): boolean {
+  return (
+    definition.kind === 'card' &&
+    definition.docs.some((doc) => doc._class === card.class.Tag && doc.extends === TAG_PACKAGE_PARENT)
+  )
 }
 
 /** Lists bindings supplied by the workspace; typed references to bundled processes are resolved internally. */
@@ -126,10 +137,35 @@ export async function prepareDefinitionPackageInstallation (
   )
   const documents = new Map<string, Doc>()
   if (definition.kind === 'card') {
-    if (Object.keys(destinations).length !== 0) {
-      throw new DefinitionPackageError('processes', 'Card modules create their own destination types')
+    const needsParent = hasDefinitionPackageTagDestination(definition)
+    if (Object.keys(destinations).some((id) => !needsParent || id !== TAG_PACKAGE_PARENT)) {
+      throw new DefinitionPackageError('destinations', 'Unknown destination for this card module')
     }
-    const cloned = cloneAuthoringModule(definition.docs as unknown as Doc[], model, hierarchy, identities)
+    const references = new Map(identities)
+    if (needsParent) {
+      const path = `destinations.${TAG_PACKAGE_PARENT}`
+      const target = destinations[TAG_PACKAGE_PARENT]
+      if (target === undefined) throw new DefinitionPackageError(path, 'Select a parent for the package tags')
+      if (identities.has(TAG_PACKAGE_PARENT) || Object.keys(target.bindings).length > 0) {
+        throw new DefinitionPackageError(path, 'The tag parent is reserved and does not accept slot bindings')
+      }
+      const parent = model.findObject<MasterTag>(target.masterTag)
+      const installedTags = definition.docs
+        .filter((doc) => doc._class === card.class.Tag)
+        .map((doc) => previousIdentities.get(doc._id))
+      if (
+        parent === undefined ||
+        (parent._class !== card.class.MasterTag && parent._class !== card.class.Tag) ||
+        parent.removed === true ||
+        installedTags.some(
+          (id) => id !== undefined && (id === parent._id || hierarchy.isDerived(parent._id, id as Ref<MasterTag>))
+        )
+      ) {
+        throw new DefinitionPackageError(path, 'Select an active parent outside this package hierarchy')
+      }
+      references.set(TAG_PACKAGE_PARENT, parent._id)
+    }
+    const cloned = cloneAuthoringModule(definition.docs as unknown as Doc[], model, hierarchy, references)
     const owners = cloned.filter((doc) => doc._class === card.class.MasterTag || doc._class === card.class.Tag)
     for (const owner of owners) {
       const member: DefinitionPackageOwner = owner
@@ -151,7 +187,7 @@ export async function prepareDefinitionPackageInstallation (
         package: verified.package,
         release: serializeDefinitionPackageRelease(verified),
         identities: Object.fromEntries(identities),
-        destinations: {}
+        destinations: structuredClone(destinations)
       }
     }
   }

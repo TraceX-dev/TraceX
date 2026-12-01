@@ -80,6 +80,8 @@ Card tools use the `card_` prefix:
 card_list_spaces
 card_list_master_tags
 card_master_tag_details
+card_type_add_field
+card_type_rename_field
 card_get
 card_search
 card_create
@@ -89,6 +91,17 @@ card_update
 Use `card_list_spaces` to discover visible card spaces. Use `card_list_master_tags` and `card_master_tag_details` to discover available card types, master attributes, versioning settings, and tag mixins before creating or updating cards.
 
 `card_get`, `card_create`, and `card_update` support top-level collaborative card content as HTML. `card_update` also supports `TypeCollaborativeDoc` attribute updates through the collaborator service.
+
+Maintainers and owners can edit the schema of an installed card type or tag in the selected workspace. The tools apply changes directly to the workspace model.
+
+| Tool | Arguments in addition to `workspace` |
+| --- | --- |
+| `card_type_add_field` | `typeId`, `label`, `type`, and optional `description`, `required`, `showInForm`, `showInCreate` |
+| `card_type_rename_field` | `typeId` from the field's `ownerId`, its stable `key`, and the new `label` |
+
+Use a card type or tag ID from `card_master_tag_details`. To add a text field, pass `type: {"kind":"string"}`. Other kinds are `number`, `boolean`, `date`, `markup`, `hyperlink`, `collaborative`, `reference` (with `targetClassId` and optional `multiple`) and `enum` (with an existing `enumId`). The add tool generates a stable field key. If the result of an add call is uncertain, reload the type details before retrying.
+
+Both tools return the field `id`, `key` and `label`. A rename preserves the field key, card values and process bindings. A field declared on a parent type has the new label wherever it is inherited.
 
 ### Package authoring
 

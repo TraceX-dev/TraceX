@@ -12,8 +12,11 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import core from '@hcengineering/core'
   import marketplace, {
+    hasDefinitionPackageTagDestination,
     parseDefinitionPackageRelease,
+    TAG_PACKAGE_PARENT,
     type DefinitionPackageDestination,
     type DefinitionPackageInstallation,
     type DefinitionPackageRelease,
@@ -45,6 +48,7 @@
   let destinations = structuredClone(installation.destinations)
   let resolutions: Record<string, 'local' | 'upstream'> = {}
   let members: Process[] = []
+  let tagParent = false
   let loading = true
   let busy = false
   let error = ''
@@ -69,14 +73,21 @@
     void parseDefinitionPackageRelease(source)
       .then(async (release) => {
         incoming = release
+        tagParent = hasDefinitionPackageTagDestination(release.definition)
         members =
           release.definition.kind === 'process'
             ? (release.definition.docs.filter((doc) => doc._class === process.class.Process) as unknown as Process[])
             : []
         destinations = Object.fromEntries(
-          Object.entries(destinations).filter(([key]) => members.some((member) => member._id === key))
+          Object.entries(destinations).filter(
+            ([key]) => (tagParent && key === TAG_PACKAGE_PARENT) || members.some((member) => member._id === key)
+          )
         )
-        if (members.every((member) => destinations[member._id] !== undefined)) await review()
+        if (
+          (!tagParent || destinations[TAG_PACKAGE_PARENT] !== undefined) &&
+          members.every((member) => destinations[member._id] !== undefined)
+        )
+          await review()
       })
       .catch((cause: unknown) => {
         error = cause instanceof Error ? cause.message : String(cause)
@@ -164,17 +175,19 @@
     <Scroller padding="var(--spacing-5)" bottomPadding="var(--spacing-5)" noStretch>
       <div class="review-content flex-col flex-no-shrink min-w-0">
         {#if incoming !== undefined}<PackageDependencies release={incoming} />{/if}
-        {#if members.length > 0}
+        {#if members.length > 0 || tagParent}
           <AccordionItem
             id={`package-update-destinations-${installation._id}`}
-            label={process.string.RequiredSlots}
+            label={tagParent ? core.string.TargetClass : process.string.RequiredSlots}
             size="large"
             kind="no-border"
             contentAlign="stretch"
-            isOpen={members.some((member) => destinations[member._id] === undefined)}
+            isOpen={tagParent || members.some((member) => destinations[member._id] === undefined)}
           >
             <PackageProcessDestinations
               {members}
+              {tagParent}
+              tagParentLocked={installation.destinations[TAG_PACKAGE_PARENT] !== undefined}
               {busy}
               {destinations}
               on:change={(event) => changeDestinations(event.detail)}
@@ -221,7 +234,10 @@
   <svelte:fragment slot="footerLeft">
     <Button
       label={marketplace.string.ReviewPackageChanges}
-      disabled={busy || loading || incoming === undefined}
+      disabled={busy ||
+        loading ||
+        incoming === undefined ||
+        (tagParent && destinations[TAG_PACKAGE_PARENT] === undefined)}
       on:click={review}
     />
   </svelte:fragment>

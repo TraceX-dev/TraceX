@@ -54,6 +54,13 @@ describe('MCP tool naming', () => {
         expect.objectContaining({ title: 'List accessible workspaces' }),
         expect.any(Function)
       )
+      for (const name of ['card_type_add_field', 'card_type_rename_field']) {
+        expect(register).toHaveBeenCalledWith(
+          name,
+          expect.objectContaining({ annotations: expect.objectContaining({ readOnlyHint: false }) }),
+          expect.any(Function)
+        )
+      }
       const packageTools = register.mock.calls.filter(([name]) => name.startsWith('package_'))
       expect(packageTools.map(([name]) => name).sort()).toEqual([
         'package_add_dependency',
