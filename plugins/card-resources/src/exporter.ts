@@ -160,8 +160,9 @@ export async function exportModulePackageSource (ids: Array<Ref<Class<Doc>>>): P
     installationId === undefined
       ? undefined
       : await client.findOne(marketplace.class.DefinitionPackageInstallation, { _id: installationId })
-  if (installationId !== undefined && installation === undefined)
-    {throw new Error('The package installation is unavailable')}
+  if (installationId !== undefined && installation === undefined) {
+    throw new Error('The package installation is unavailable')
+  }
   const baseline = installation === undefined ? undefined : await parseDefinitionPackageRelease(installation.release)
   const tagOnly =
     ids.length > 0 &&
