@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -34,7 +35,7 @@ export const AttributeTypeSchema = Type.Union(
         }),
         referenceOf: Type.Optional(
           Type.With(ClassSummarySchema, {
-            description: 'Referenced class summary for reference attributes.'
+            description: 'Target class or mixin for reference attributes. Use its id as object_lookup classId.'
           })
         ),
         collectionOf: Type.Optional(
@@ -44,7 +45,7 @@ export const AttributeTypeSchema = Type.Union(
         ),
         values: Type.Optional(
           Type.Array(Type.String({ description: 'Allowed enum value.' }), {
-            description: 'Allowed values for enum attributes.'
+            description: 'Allowed stored values for Select (enum) attributes. Use one of these strings exactly.'
           })
         ),
         items: Type.Optional(
@@ -88,7 +89,7 @@ export async function buildAttributeType (
     case core.class.TypeCollaborativeDoc:
       return { kind: 'collaborative' }
     case core.class.RefTo: {
-      const refTo = type as RefTo<any>
+      const refTo = type as RefTo<Doc>
       return {
         kind: 'reference',
         referenceOf: refTo.to !== undefined ? await buildClassSummary(hierarchy, refTo.to) : undefined
@@ -106,16 +107,13 @@ export async function buildAttributeType (
       }
     }
     case core.class.EnumOf: {
-      const enumOf = type as EnumOf
-      const values = enumOf.of !== undefined ? getEnumValues(modelDb, enumOf.of) : undefined
-      return { kind: 'enum', values }
+      return { kind: 'enum', values: getEnumValues(modelDb, type as EnumOf) }
     }
     default:
       return { kind: 'unknown' }
   }
 }
 
-function getEnumValues (modelDb: ModelDb, id: Ref<Enum>): string[] | undefined {
-  const doc = modelDb.findObject<Enum>(id)
-  return doc?.enumValues
+export function getEnumValues (modelDb: ModelDb, type: EnumOf): string[] | undefined {
+  return type.of === undefined ? undefined : modelDb.findObject<Enum>(type.of)?.enumValues
 }

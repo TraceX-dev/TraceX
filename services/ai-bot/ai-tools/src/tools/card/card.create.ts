@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -28,8 +29,9 @@ import core, {
 import { Type } from 'typebox'
 import { cardMasterTagDetailsTool } from './card.master_tag_details'
 import { cardCreateToolId, cardListMasterTagsToolId, cardListSpacesToolId } from './tool-ids'
-import { isCollaborativeAttribute, isCreatableCardType } from './utils'
-import { AttributeUpdateSchema, createCardContentRef } from '../shared'
+import { isCreatableCardType } from './utils'
+import { AttributeUpdateSchema, cardAttributeValueInstructions, createCardContentRef } from '../shared'
+import { prepareCardAttributes } from './attribute-values'
 
 export const CreateCardInputSchema = Type.Object(
   {
@@ -101,7 +103,9 @@ export const cardCreateTool = createTool({
   name: cardCreateToolId,
   title: 'Create card',
   description:
-    'Create a card. Card collaborative content goes to top-level content as HTML. Master attributes go to attributes; tag mixins are assigned with tags[].attributes.',
+    'Create a card. Card collaborative content goes to top-level content as HTML. ' +
+    'Master attributes go to attributes and tag mixin fields go to tags[].attributes. ' +
+    cardAttributeValueInstructions,
   inputSchema: CreateCardInputSchema,
   outputSchema: CreateCardOutputSchema,
   annotations: {
@@ -159,17 +163,9 @@ export const cardCreateTool = createTool({
     // Handle MasterTag attributes
 
     const allAttributes = hierarchy.getAllAttributes(masterTagId, core.class.Doc)
-
-    for (const attr of attributes) {
-      const attribute = allAttributes.get(attr.key)
-      if (attribute === undefined) {
-        return toolFail(`Attribute not found: ${attr.key}`, 'invalid_attribute')
-      }
-      if (isCollaborativeAttribute(attribute)) {
-        return toolFail(`Collaborative attribute is not supported in attributes: ${attr.key}`, 'invalid_attribute')
-      }
-      data[attr.key] = attr.value
-    }
+    const prepared = await prepareCardAttributes(toolCtx, allAttributes, attributes, 'invalid_attribute')
+    if (!prepared.ok) return prepared
+    Object.assign(data, prepared.output)
 
     // Handle Tag mixin attributes
 
@@ -190,18 +186,9 @@ export const cardCreateTool = createTool({
       }
 
       const tagAttributes = hierarchy.getOwnAttributes(tagId)
-      const data: Record<string, unknown> = {}
-      for (const attr of tag.attributes ?? []) {
-        if (!tagAttributes.has(attr.key)) {
-          return toolFail(`Attribute not found for tag ${tagId}: ${attr.key}`, 'invalid_attribute')
-        }
-        const attribute = tagAttributes.get(attr.key)
-        if (attribute !== undefined && isCollaborativeAttribute(attribute)) {
-          return toolFail(`Collaborative attribute is not supported for tag ${tagId}: ${attr.key}`, 'invalid_attribute')
-        }
-        data[attr.key] = attr.value
-      }
-      tagMixins.set(tagId, data)
+      const prepared = await prepareCardAttributes(toolCtx, tagAttributes, tag.attributes ?? [], 'invalid_attribute', tagId)
+      if (!prepared.ok) return prepared
+      tagMixins.set(tagId, prepared.output)
     }
 
     try {

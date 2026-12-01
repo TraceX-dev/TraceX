@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,6 +16,13 @@
 
 import { Type, type Static } from 'typebox'
 import { cardMasterTagDetailsToolId } from '../card/tool-ids'
+import { objectLookupToolId } from '../object/tool-ids'
+
+export const cardAttributeValueInstructions =
+  `Read field metadata with ${cardMasterTagDetailsToolId}. For Select, copy the exact stored string from type.values. ` +
+  `For Reference names, call ${objectLookupToolId} with classId from type.referenceOf.id and name from the user's request. ` +
+  'Use the returned ID for a unique match. If no match is found or multiple objects match, ask the user to clarify before calling this tool. ' +
+  'A Reference ID provided by the user can be passed directly. For an array, apply these rules to each item using type.items.'
 
 export const AttributeUpdateSchema = Type.Object(
   {
@@ -22,7 +30,9 @@ export const AttributeUpdateSchema = Type.Object(
       description: `Stable attribute key returned by ${cardMasterTagDetailsToolId}.`
     }),
     value: Type.Any({
-      description: `Attribute value. The value shape must match the attribute type from ${cardMasterTagDetailsToolId}. Collaborative content values are HTML when exposed by a tool.`
+      description:
+        'Attribute value. Use the exact metadata option for Select and the object ID for Reference. ' +
+        'Use an array for array fields and null to clear an optional Select or Reference.'
     })
   },
   {

@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,13 +14,13 @@
 // limitations under the License.
 //
 
-import { type PlatformContext, ToolError, createTool, toolFail, toolOk } from '@hcengineering/ai-core'
+import { type PlatformContext, createTool, toolFail, toolOk } from '@hcengineering/ai-core'
 import card, { type Card, type MasterTag, type Tag } from '@hcengineering/card'
 import core, { Hierarchy, type Class, type Data, type Doc, type Ref } from '@hcengineering/core'
 import { Type, type Static } from 'typebox'
-import { cardCreateToolId, cardMasterTagDetailsToolId, cardSearchToolId, cardUpdateToolId } from './tool-ids'
-import { isCollaborativeAttribute } from './utils'
-import { AttributeUpdateSchema, updateCardContentHtml } from '../shared'
+import { cardCreateToolId, cardGetToolId, cardMasterTagDetailsToolId, cardSearchToolId, cardUpdateToolId } from './tool-ids'
+import { AttributeUpdateSchema, cardAttributeValueInstructions, updateCardContentHtml } from '../shared'
+import { prepareCardAttributes } from './attribute-values'
 
 const TagUpdateSchema = Type.Object(
   {
@@ -56,7 +57,8 @@ export const UpdateCardInputSchema = Type.Object(
     attributes: Type.Optional(
       Type.Array(AttributeUpdateSchema, {
         description:
-          'Master tag attribute updates. Use only attribute keys from masterTag.attributes. Collaborative attributes are not accepted here; use top-level content for card content HTML.'
+          `Master attribute updates. Use keys from the attributes returned by ${cardMasterTagDetailsToolId}. ` +
+          'Use top-level content for card content HTML.'
       })
     ),
     tags: Type.Optional(
@@ -103,16 +105,16 @@ export const UpdateCardOutputSchema = Type.Object(
   }
 )
 
-type AttributeUpdate = Static<typeof AttributeUpdateSchema>
-type TagUpdate = Static<typeof TagUpdateSchema>
 type UpdateCardInput = Static<typeof UpdateCardInputSchema>
-type CardDataUpdate = Partial<Data<Card>>
 
 export const cardUpdateTool = createTool({
   name: cardUpdateToolId,
   title: 'Update card',
   description:
-    'Update a card. Card collaborative content goes to top-level content as HTML. Master attributes go to attributes; tag mixins are added, updated, or removed with tags[].',
+    'Update a card. Card collaborative content goes to top-level content as HTML. ' +
+    'Master attributes go to attributes and tag mixin fields go to tags[].attributes. ' +
+    `Use ${cardGetToolId} to obtain the card's masterTag.id when needed. ` +
+    cardAttributeValueInstructions,
   inputSchema: UpdateCardInputSchema,
   outputSchema: UpdateCardOutputSchema,
   annotations: {
@@ -139,19 +141,22 @@ export const cardUpdateTool = createTool({
       update.title = args.title
     }
 
-    const attributes = args.attributes ?? []
-
     const allAttributes = hierarchy.getAllAttributes(doc._class, core.class.Doc)
+    const prepared = await prepareCardAttributes(toolCtx, allAttributes, args.attributes ?? [], 'attribute_not_found')
+    if (!prepared.ok) return prepared
+    Object.assign(update, prepared.output)
 
-    for (const attr of attributes) {
-      if (!allAttributes.has(attr.key)) {
-        return toolFail(`Attribute ${attr.key} not found`, 'attribute_not_found')
+    const ancestors = hierarchy.getAncestors(doc._class)
+    const tagUpdates: Array<[Ref<Tag>, Record<string, unknown>]> = []
+    for (const tag of args.tags ?? []) {
+      const tagId = tag.id as Ref<Tag>
+      if (!isPossibleMixin(hierarchy, doc._class, ancestors, tagId)) {
+        return toolFail(`Tag ${tagId} is not applicable to master tag ${doc._class}`, 'invalid_tag')
       }
-      const attribute = allAttributes.get(attr.key)
-      if (attribute !== undefined && isCollaborativeAttribute(attribute)) {
-        return toolFail(`Collaborative attribute ${attr.key} is not supported in attributes`, 'attribute_not_found')
-      }
-      ;(update as any)[attr.key] = attr.value
+      const attributes = hierarchy.getOwnAttributes(tagId)
+      const prepared = await prepareCardAttributes(toolCtx, attributes, tag.attributes ?? [], 'attribute_not_found', tagId)
+      if (!prepared.ok) return prepared
+      if (Object.keys(prepared.output).length > 0) tagUpdates.push([tagId, prepared.output])
     }
 
     if (typeof args.content === 'string') {
@@ -167,57 +172,17 @@ export const cardUpdateTool = createTool({
 
     await client.diffUpdate(doc, update)
 
-    const ancestors = hierarchy.getAncestors(doc._class)
-    for (const tagUpdate of args.tags ?? []) {
-      await applyTagUpdate(toolCtx, doc, ancestors, tagUpdate)
+    for (const [tagId, data] of tagUpdates) {
+      if (hierarchy.hasMixin(doc, tagId)) {
+        await client.updateMixin(doc._id, doc._class, doc.space, tagId, data)
+      } else {
+        await client.createMixin(doc._id, doc._class, doc.space, tagId, data)
+      }
     }
 
     return toolOk({ id: cardId, updated: true })
   }
 })
-
-function prepareTagAttributes (toolCtx: PlatformContext, tagId: Ref<Tag>, updates: AttributeUpdate[]): CardDataUpdate {
-  const tagAttributes = toolCtx.hierarchy.getOwnAttributes(tagId)
-  const tagData: CardDataUpdate = {}
-
-  for (const attr of updates) {
-    if (!tagAttributes.has(attr.key)) {
-      throw new ToolError(`Attribute ${attr.key} not found for tag ${tagId}`, 'attribute_not_found')
-    }
-    const attribute = tagAttributes.get(attr.key)
-    if (attribute !== undefined && isCollaborativeAttribute(attribute)) {
-      throw new ToolError(
-        `Collaborative attribute ${attr.key} is not supported for tag ${tagId}`,
-        'attribute_not_found'
-      )
-    }
-    ;(tagData as any)[attr.key] = attr.value
-  }
-
-  return tagData
-}
-
-async function applyTagUpdate (
-  toolCtx: PlatformContext,
-  doc: Card,
-  ancestors: Array<Ref<Class<Doc>>>,
-  tagUpdate: TagUpdate
-): Promise<void> {
-  const { hierarchy } = toolCtx
-
-  const tagId = tagUpdate.id as Ref<Tag>
-
-  if (!isPossibleMixin(hierarchy, doc._class, ancestors, tagId)) {
-    throw new ToolError(`Tag ${tagId} is not applicable to master tag ${doc._class}`, 'invalid_tag')
-  }
-
-  const data = prepareTagAttributes(toolCtx, tagId, tagUpdate.attributes ?? [])
-  if (Object.keys(data).length > 0) {
-    toolCtx.hierarchy.hasMixin(doc, tagId)
-      ? await toolCtx.client.updateMixin(doc._id, doc._class, doc.space, tagId, data)
-      : await toolCtx.client.createMixin(doc._id, doc._class, doc.space, tagId, data)
-  }
-}
 
 function isPossibleMixin (
   hierarchy: Hierarchy,

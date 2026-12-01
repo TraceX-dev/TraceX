@@ -90,6 +90,8 @@ card_update
 
 Use `card_list_spaces` to discover visible card spaces. Use `card_list_master_tags` and `card_master_tag_details` to discover available card types, master attributes, versioning settings, and tag mixins before creating or updating cards.
 
+For Select fields, send the exact stored option from `type.values`. For Reference fields, pass the object ID. To resolve a name, call `object_lookup` with `classId` from `type.referenceOf.id` and the requested `name`. Use the returned ID when `nameMatch` is `unique`, and ask the user to clarify when it is `none` or `ambiguous`. Both card write tools return `invalid_attribute_value` with the field key and reason in `error.details` when the value fails validation.
+
 `card_get`, `card_create`, and `card_update` support top-level collaborative card content as HTML. `card_update` also supports `TypeCollaborativeDoc` attribute updates through the collaborator service.
 
 Maintainers and owners can edit the schema of an installed card type or tag in the selected workspace. The tools apply changes directly to the workspace model.
