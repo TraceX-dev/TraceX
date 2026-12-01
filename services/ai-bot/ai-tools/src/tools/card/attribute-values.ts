@@ -90,7 +90,10 @@ async function validateValue (
   const target = (type as RefTo<Doc>).to
   const { client, hierarchy } = toolCtx
   if (target === undefined || hierarchy.findClass(target) === undefined) {
-    return { reason: 'reference_target_unavailable', message: 'The target class or mixin is unavailable in the field metadata.' }
+    return {
+      reason: 'reference_target_unavailable',
+      message: 'The target class or mixin is unavailable in the field metadata.'
+    }
   }
   for (const [index, id] of values.entries()) {
     const item = isArray ? { index } : {}

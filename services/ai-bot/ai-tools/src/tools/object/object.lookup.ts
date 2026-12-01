@@ -22,8 +22,10 @@ import core, {
   type Doc,
   type DocumentQuery,
   type FindOptions,
+  type FindResult,
   type Ref,
-  type SortingQuery
+  type SortingQuery,
+  type WithLookup
 } from '@hcengineering/core'
 import { Type, type Static } from 'typebox'
 import { CollaborativeFieldsSchema, getCollaborativeFields } from '../shared/collaborative-document'
@@ -172,7 +174,7 @@ export const objectLookupTool = createTool({
       return toolFail('Name lookup requires a limit of at least 1.', 'invalid_object_lookup')
     }
     const named = name === undefined ? undefined : await lookupByName(toolCtx, classId, name, options)
-    const docs = named?.docs ?? await toolCtx.client.findAll(classId, toQueryRecord(args.query), options)
+    const docs = named?.docs ?? (await toolCtx.client.findAll(classId, toQueryRecord(args.query), options))
 
     const output: ObjectLookupOutput = {
       ...(named !== undefined ? { nameMatch: named.match } : {}),
@@ -197,12 +199,17 @@ export const objectLookupTool = createTool({
   }
 })
 
+interface NameLookupResult {
+  docs: WithLookup<Doc>[]
+  match: NonNullable<ObjectLookupOutput['nameMatch']>
+}
+
 async function lookupByName (
   { client, hierarchy }: PlatformContext,
   classId: Ref<Class<Doc>>,
   name: string,
   options: FindOptions<Doc> & { limit: number }
-) {
+): Promise<NameLookupResult> {
   const names = [name]
   if (hierarchy.isDerived(hierarchy.getBaseClass(classId), contact.class.Person)) {
     const parts = name.split(/\s+/)
@@ -215,7 +222,7 @@ async function lookupByName (
   }
 
   // Object access checks can filter the limited result while still reporting the visible total.
-  const findMatches = async (query: DocumentQuery<Doc>) => {
+  const findMatches = async (query: DocumentQuery<Doc>): Promise<FindResult<Doc>> => {
     const docs = await client.findAll(classId, query, { ...options, limit: Math.max(2, options.limit), total: true })
     if (docs.length === 0 && docs.total === 1) {
       return await client.findAll(classId, query, { ...options, limit: undefined, total: true })
@@ -225,7 +232,7 @@ async function lookupByName (
   const [byTitle, byName] = await Promise.all([findMatches({ title: name }), findMatches({ name: { $in: names } })])
   const docs = Array.from(new Map([...byTitle, ...byName].map((doc) => [doc._id, doc])).values())
   const ambiguous = docs.length > 1 || byTitle.total > 1 || byName.total > 1
-  const match: NonNullable<ObjectLookupOutput['nameMatch']> = ambiguous ? 'ambiguous' : docs.length === 1 ? 'unique' : 'none'
+  const match: NameLookupResult['match'] = ambiguous ? 'ambiguous' : docs.length === 1 ? 'unique' : 'none'
   return { docs: docs.slice(0, options.limit), match }
 }
 

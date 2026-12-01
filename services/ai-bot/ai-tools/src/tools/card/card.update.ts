@@ -18,7 +18,13 @@ import { type PlatformContext, createTool, toolFail, toolOk } from '@hcengineeri
 import card, { type Card, type MasterTag, type Tag } from '@hcengineering/card'
 import core, { Hierarchy, type Class, type Data, type Doc, type Ref } from '@hcengineering/core'
 import { Type, type Static } from 'typebox'
-import { cardCreateToolId, cardGetToolId, cardMasterTagDetailsToolId, cardSearchToolId, cardUpdateToolId } from './tool-ids'
+import {
+  cardCreateToolId,
+  cardGetToolId,
+  cardMasterTagDetailsToolId,
+  cardSearchToolId,
+  cardUpdateToolId
+} from './tool-ids'
 import { AttributeUpdateSchema, cardAttributeValueInstructions, updateCardContentHtml } from '../shared'
 import { prepareCardAttributes } from './attribute-values'
 
@@ -154,7 +160,13 @@ export const cardUpdateTool = createTool({
         return toolFail(`Tag ${tagId} is not applicable to master tag ${doc._class}`, 'invalid_tag')
       }
       const attributes = hierarchy.getOwnAttributes(tagId)
-      const prepared = await prepareCardAttributes(toolCtx, attributes, tag.attributes ?? [], 'attribute_not_found', tagId)
+      const prepared = await prepareCardAttributes(
+        toolCtx,
+        attributes,
+        tag.attributes ?? [],
+        'attribute_not_found',
+        tagId
+      )
       if (!prepared.ok) return prepared
       if (Object.keys(prepared.output).length > 0) tagUpdates.push([tagId, prepared.output])
     }

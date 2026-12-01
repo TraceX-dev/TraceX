@@ -20,6 +20,7 @@ const Type = {
   Optional: (schema) => ({ ...schema, optional: true }),
   String: (options = {}) => ({ ...options, type: 'string' }),
   Union: (schemas, options = {}) => ({ ...options, anyOf: schemas }),
+  Unknown: (options = {}) => ({ ...options }),
   With: (schema, options = {}) => ({ ...schema, ...options })
 }
 

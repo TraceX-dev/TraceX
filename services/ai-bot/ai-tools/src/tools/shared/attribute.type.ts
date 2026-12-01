@@ -10,7 +10,6 @@
 import core, {
   Hierarchy,
   type Doc,
-  type Ref,
   type Type as CoreType,
   type RefTo,
   type ArrOf,
