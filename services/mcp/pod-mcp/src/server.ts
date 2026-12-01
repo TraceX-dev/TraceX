@@ -38,6 +38,7 @@ import { type Server } from 'http'
 import { type McpConfig } from './config'
 import { createMcpTokenVerifier, type TraceXAuthInfo } from './auth'
 import { jsonStructuredText, jsonText } from './mcp'
+import { registerCardTypeTools } from './tools/card/type-fields'
 import { registerMeWorkspacesTool } from './tools/me/workspaces'
 import { meWorkspacesToolId } from './tools/me/tool-ids'
 import { packageAuthoringGuideToolId } from './tools/package/tool-ids'
@@ -141,6 +142,7 @@ export function createMcpServer (
   )
 
   registerMeWorkspacesTool(server, workspaceManager, auth, ctx)
+  registerCardTypeTools(server, auth, workspaceManager)
   registerPackageAuthoringTools(server, auth, workspaceManager, authorizePackages, ctx, marketplaceUrl)
 
   for (const tool of tools) {

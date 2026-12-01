@@ -11,8 +11,9 @@
 // limitations under the License.
 
 import card from '@hcengineering/card'
-import core from '@hcengineering/core'
+import core, { type Class, type Doc, type Hierarchy, type Ref } from '@hcengineering/core'
 import type { DefinitionPackageRelease } from '@hcengineering/marketplace'
+import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
 import process, {
   type AuthoringNativeDocument,
   type Process,
@@ -23,6 +24,12 @@ import { jsonToMarkup, MarkupNodeType, type MarkupNode } from '@hcengineering/te
 
 export interface DraftCardPreview {
   definition: AuthoringNativeDocument
+  fields: AuthoringNativeDocument[]
+}
+
+interface DraftFieldGroup {
+  id: string
+  label: IntlString
   fields: AuthoringNativeDocument[]
 }
 
@@ -39,6 +46,44 @@ export interface PackageDraftPreview {
 
 function compareRank (left: { rank: string }, right: { rank: string }): number {
   return left.rank === right.rank ? 0 : left.rank < right.rank ? -1 : 1
+}
+
+export function draftDefinitionLabel (value: unknown, fallback: string): IntlString {
+  if (typeof value !== 'string') return getEmbeddedLabel(fallback)
+  return /^[^:\s]+:[^:\s]+:/.test(value) ? (value as IntlString) : getEmbeddedLabel(value)
+}
+
+/** Returns field groups in order of precedence, including custom fields from installed ancestors. */
+export function draftFieldGroups (
+  owner: DraftCardPreview,
+  cards: readonly DraftCardPreview[],
+  hierarchy: Hierarchy
+): DraftFieldGroup[] {
+  const groups: DraftFieldGroup[] = []
+  const visited = new Set<string>()
+  const seenFields = new Set<string>()
+  let id: string | undefined = owner.definition._id
+
+  while (id !== undefined && id !== card.class.Card && !visited.has(id)) {
+    visited.add(id)
+    const local = cards.find(({ definition }) => definition._id === id)
+    const installed: Class<Doc> | undefined =
+      local === undefined ? hierarchy.findClass(id as Ref<Class<Doc>>) : undefined
+    const definition: AuthoringNativeDocument | Class<Doc> | undefined = local?.definition ?? installed
+    if (definition === undefined) break
+
+    const attributes = local?.fields ?? Array.from(hierarchy.getOwnAttributes(id as Ref<Class<Doc>>).values())
+    const fields = attributes.filter((field) => {
+      const key = typeof field.name === 'string' ? field.name : field._id
+      if (seenFields.has(key)) return false
+      seenFields.add(key)
+      return local !== undefined || field.isCustom === true
+    })
+    if (fields.length > 0) groups.push({ id, label: draftDefinitionLabel(definition.label, id), fields })
+
+    id = typeof definition.extends === 'string' ? definition.extends : undefined
+  }
+  return groups
 }
 
 /** Groups compiled definitions in their authored display and branch priority order. */

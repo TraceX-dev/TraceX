@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -17,6 +18,7 @@ import { createRestTxOperations } from '@hcengineering/api-client'
 import { getClient as getAccountClient } from '@hcengineering/account-client'
 import { getClient as getCollaboratorClient, type CollaboratorClient } from '@hcengineering/collaborator-client'
 import {
+  type AccountRole,
   type MeasureContext,
   type TxOperations,
   type WorkspaceDataId,
@@ -30,6 +32,7 @@ import type { McpConfig } from './config'
 import { meWorkspacesToolId } from './tools/me/tool-ids'
 
 export interface WorkspaceConnection {
+  role: AccountRole
   token: Token
   rawToken: string
   client: TxOperations
@@ -43,7 +46,7 @@ export interface WorkspaceConnection {
 }
 
 interface CachedConnection {
-  connection: Promise<WorkspaceConnection>
+  connection: Promise<Omit<WorkspaceConnection, 'role'>>
   expiresAt: number
 }
 
@@ -94,14 +97,17 @@ export class WorkspaceManager {
       throw new Error('Workspace token exchange returned a different account or workspace')
     }
     if (this.config.WorkspaceClientCacheMs <= 0) {
-      return await this.createConnection(token, rawToken, login.endpoint, workspace, login.workspaceDataId)
+      return {
+        ...(await this.createConnection(token, rawToken, login.endpoint, workspace, login.workspaceDataId)),
+        role: login.role
+      }
     }
 
     const key = `${token.workspace}:${token.account}:${rawToken}`
     const now = Date.now()
     const cached = this.clients.get(key)
     if (cached !== undefined && cached.expiresAt > now) {
-      return await cached.connection
+      return { ...(await cached.connection), role: login.role }
     }
 
     if (cached !== undefined) {
@@ -118,7 +124,7 @@ export class WorkspaceManager {
       connection,
       expiresAt: now + this.config.WorkspaceClientCacheMs
     })
-    return await connection
+    return { ...(await connection), role: login.role }
   }
 
   async close (): Promise<void> {
@@ -146,7 +152,7 @@ export class WorkspaceManager {
     transactorUrl: string,
     workspace: { name: string, url: string },
     dataId?: WorkspaceDataId
-  ): Promise<WorkspaceConnection> {
+  ): Promise<Omit<WorkspaceConnection, 'role'>> {
     const client = await createRestTxOperations(transactorUrl, token.workspace, rawToken, true)
     const collaborator = getCollaboratorClient(token.workspace, rawToken, this.config.CollaboratorURL)
 
