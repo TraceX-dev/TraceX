@@ -15,7 +15,7 @@
 <script lang="ts">
   import card from '@hcengineering/card'
   import core, { type Class, type Doc, type Enum, type Ref } from '@hcengineering/core'
-  import marketplace from '@hcengineering/marketplace'
+  import marketplace, { TAG_PACKAGE_PARENT } from '@hcengineering/marketplace'
   import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
   import { getClient } from '@hcengineering/presentation'
   import process, { type AuthoringNativeDocument } from '@hcengineering/process'
@@ -43,6 +43,7 @@
 
   function classLabel (id: unknown, definitions: readonly DraftCardPreview[]): IntlString {
     if (typeof id !== 'string') return getEmbeddedLabel('—')
+    if (id === TAG_PACKAGE_PARENT) return core.string.TargetClass
     const local = definitions.find(({ definition }) => definition._id === id)?.definition
     return draftDefinitionLabel(local?.label ?? hierarchy.findClass(id as Ref<Class<Doc>>)?.label, id)
   }
