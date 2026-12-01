@@ -323,6 +323,17 @@ test('derives the actor only from a verified token', () => {
   expect(auditActorFromToken(undefined)).toEqual({})
 })
 
+test('records an OAuth author separately from service credentials', () => {
+  setMetadata(serverToken.metadata.Secret, 'secret')
+  const account = '00000000-0000-4000-8000-000000000001' as AccountUuid
+  const actor = auditActorFromToken(
+    generateToken(account, undefined, { socialId: 'external-author', oauthConnectionId: 'connection' })
+  )
+  expect(actor.actorAccountUuid).toBe(account)
+  expect(actor.actorSocialId).toBe('external-author')
+  expect(actor.actorService).toBeUndefined()
+})
+
 test('a skipped action records nothing on success but still records its failure', async () => {
   await withAuditEvent(ctx, { event: 'workspace.backup.download' }, async (audit) => {
     audit.skip()

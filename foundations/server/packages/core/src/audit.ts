@@ -25,6 +25,7 @@ export interface AuditEvent {
   event: AuditEventName
   outcome?: 'succeeded' | 'denied' | 'failed'
   actorAccountUuid?: string
+  actorSocialId?: string
   actorService?: string
   workspaceUuid?: string | null
   targetType?: string
@@ -248,10 +249,12 @@ export function auditActorFromToken (token: string | undefined): AuditDetails {
     const { account, workspace, extra } = decodeToken(token)
     return {
       actorAccountUuid: account,
+      actorSocialId: typeof extra?.socialId === 'string' ? extra.socialId : undefined,
       workspaceUuid: workspace,
       actorService: typeof extra?.service === 'string' ? extra.service : undefined,
       actorIsAdmin: extra?.admin === 'true',
-      actorUsesApiKey: extra?.apiKey != null
+      actorUsesApiKey: extra?.apiKey != null,
+      authenticationSubjectUuid: typeof extra?.tfaAccount === 'string' ? extra.tfaAccount : undefined
     }
   } catch {
     return {}

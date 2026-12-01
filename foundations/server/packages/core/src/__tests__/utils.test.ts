@@ -14,7 +14,28 @@
 // limitations under the License.
 //
 
-import { estimateDocSize } from '../utils'
+import {
+  NoMetricsContext,
+  type LowLevelStorage,
+  type PersonId,
+  type WorkspaceIds,
+  type WorkspaceUuid
+} from '@hcengineering/core'
+import type { Pipeline, PipelineContext } from '../types'
+import { estimateDocSize, wrapPipeline } from '../utils'
+
+it('preserves an explicit author for direct operations using the system pipeline context', () => {
+  const ctx = new NoMetricsContext()
+  const workspace: WorkspaceIds = { uuid: 'workspace' as WorkspaceUuid, url: 'workspace' }
+  const storage: Partial<LowLevelStorage> = {}
+  const pipelineContext: Partial<PipelineContext> = { lowLevelStorage: storage as LowLevelStorage }
+  const pipeline: Partial<Pipeline> = { context: pipelineContext as PipelineContext }
+  const author = 'explicit-author' as PersonId
+
+  wrapPipeline(ctx, pipeline as Pipeline, workspace, true, author)
+
+  expect(ctx.contextData).toMatchObject({ socialId: author })
+})
 
 describe('estimateDocSize', () => {
   describe('primitive types', () => {

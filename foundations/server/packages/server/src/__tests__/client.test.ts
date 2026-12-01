@@ -33,7 +33,13 @@ const modelDbStub = {}
 
 function makeSession (): ClientSession {
   const token: any = { account: 'user-1', workspace: 'ws-1', extra: {} }
-  const account: any = { uuid: 'user-1', role: 'USER', primarySocialId: 'social-1', socialIds: ['social-1'] }
+  const account: any = {
+    uuid: 'user-1',
+    role: 'USER',
+    socialId: 'social-1',
+    primarySocialId: 'social-1',
+    socialIds: ['social-1']
+  }
   const info: any = { socialIds: [], workspaces: {} }
   return new ClientSession(token, { uuid: 'ws-1', url: 'ws' } as any, account, info, true)
 }
@@ -58,6 +64,17 @@ function makeCtx (pipeline: Record<string, any>): { ctx: any, sendResponse: jest
 }
 
 describe('ClientSession response path', () => {
+  it('passes only the explicit token author to transaction middleware', () => {
+    const session = makeSession()
+    const { ctx } = makeCtx({})
+    session.includeSessionContext(ctx)
+    expect(ctx.ctx.contextData.socialId).toBeUndefined()
+
+    session.token.extra = { socialId: 'explicit-author' }
+    session.includeSessionContext(ctx)
+    expect(ctx.ctx.contextData.socialId).toBe('explicit-author')
+  })
+
   // The size estimate walked the whole result just to feed a counter - it must not come back.
   it('sends findAll results as is, without sizing them or counting clientSendMemory', async () => {
     const result = [{ _id: 'a' }, { _id: 'b' }]

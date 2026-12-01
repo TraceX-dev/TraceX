@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the PolyForm Shield License 1.0.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -70,12 +71,20 @@ import integration, {
 import { getMetadata, getResource } from '@hcengineering/platform'
 import { RequestStatus } from '@hcengineering/request'
 import process from '@hcengineering/process'
-import type { ClientSessionCtx, Session } from '@hcengineering/server-core'
+import type { ClientSessionCtx, Session as TransactorSession } from '@hcengineering/server-core'
 import { makeRank } from '@hcengineering/task'
 import time, { ToDoPriority, type ToDo } from '@hcengineering/time'
 import training, { TrainingState, type Training } from '@hcengineering/training'
 import { jsonToMarkup, markupToJSON } from '@hcengineering/text'
 import { markdownToMarkup, markupToMarkdown } from '@hcengineering/text-markdown'
+
+export interface V2WorkspaceIdentity {
+  socialId: PersonId
+  /** The identity used to look up records owned by the caller. */
+  ownerSocialId: PersonId
+}
+
+type Session = Omit<TransactorSession, 'getRawAccount'> & { getRawAccount: () => V2WorkspaceIdentity }
 
 /**
  * Adapts the low-level workspace client to the narrow session shape used by
@@ -84,7 +93,7 @@ import { markdownToMarkup, markupToMarkdown } from '@hcengineering/text-markdown
 export function createV2ClientSession (
   client: Client,
   workspaceId: string,
-  primarySocialId: PersonId
+  account: V2WorkspaceIdentity
 ): {
   ctx: ClientSessionCtx
   session: Session
@@ -94,7 +103,7 @@ export function createV2ClientSession (
   } as unknown as ClientSessionCtx
   const session = {
     workspace: { uuid: workspaceId },
-    getRawAccount: () => ({ primarySocialId }),
+    getRawAccount: () => account,
     findAllRaw: async <T extends Doc>(
       _ctx: ClientSessionCtx,
       _class: Ref<Class<T>>,
@@ -399,7 +408,7 @@ export async function invokeV2Capability (
     input.content = markdownToStoredMarkupValue(content)
   }
   const value = await handler(
-    { client, currentUser: session.getRawAccount().primarySocialId },
+    { client, currentUser: session.getRawAccount().ownerSocialId },
     { ...input, targetClass: targetClass.id, ...(request.id === undefined ? {} : { id: request.id }) }
   )
   return await serializeV2CapabilityValue(ctx, session, token, value)
@@ -849,7 +858,7 @@ export async function createV2CalendarEvent (
       visibility: request.visibility ?? 'private',
       access: AccessLevel.Owner,
       timeZone: request.timeZone,
-      user: session.getRawAccount().primarySocialId,
+      user: session.getRawAccount().ownerSocialId,
       blockTime: request.allDay !== true
     }
   )
@@ -869,7 +878,7 @@ export async function patchV2CalendarEvent (
 ): Promise<V2Document> {
   if (request.id.trim() === '') throw new Error('Calendar event id is required')
   const event = await findRequired(ctx, session, calendar.class.Event, request.id as Ref<Event>, 'Calendar event')
-  if (event.user !== session.getRawAccount().primarySocialId || event.access !== AccessLevel.Owner) {
+  if (event.user !== session.getRawAccount().ownerSocialId || event.access !== AccessLevel.Owner) {
     throw new Error('Only an event owned by the API key user can be updated')
   }
   const update: Record<string, unknown> = {}
@@ -1250,7 +1259,7 @@ function createSessionOperations (ctx: ClientSessionCtx, session: Session): TxOp
     },
     close: async (): Promise<void> => {}
   }
-  return new TxOperations(sessionClient as unknown as Client, session.getRawAccount().primarySocialId)
+  return new TxOperations(sessionClient as unknown as Client, session.getRawAccount().socialId)
 }
 
 async function resolveV2Target (
@@ -1314,7 +1323,7 @@ async function resolveCalendar (ctx: ClientSessionCtx, session: Session, name: s
     calendar.class.Calendar,
     {
       name,
-      user: session.getRawAccount().primarySocialId,
+      user: session.getRawAccount().ownerSocialId,
       hidden: { $ne: true }
     },
     { limit: 2 }
@@ -1365,7 +1374,7 @@ async function resolveLegacyChannel (ctx: ClientSessionCtx, session: Session, na
 async function getCurrentEmployee (ctx: ClientSessionCtx, session: Session): Promise<Employee> {
   const employee = await getEmployeeBySocialId(
     createSessionOperations(ctx, session),
-    session.getRawAccount().primarySocialId
+    session.getRawAccount().ownerSocialId
   )
   if (employee === undefined || !employee.active) {
     throw new Error('The API key user is not an active employee')

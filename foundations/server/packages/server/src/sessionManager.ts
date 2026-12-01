@@ -509,7 +509,7 @@ export class TSessionManager implements SessionManager {
         role = AccountRole.DocGuest
         break
       default:
-        primarySocialId = pickPrimarySocialId(info.socialIds)._id
+        primarySocialId = info.primarySocialId ?? pickPrimarySocialId(info.socialIds)._id
     }
 
     return new ClientSession(
@@ -519,6 +519,7 @@ export class TSessionManager implements SessionManager {
         uuid: info.account,
         socialIds: info.socialIds.map((it) => it._id),
         primarySocialId,
+        socialId: token.extra?.socialId ?? info.socialId ?? primarySocialId,
         fullSocialIds: info.socialIds,
         role
       },
@@ -1285,7 +1286,10 @@ export class TSessionManager implements SessionManager {
           const byUser = new Map(existing.map((st) => [st.user, st]))
           const txes: Tx[] = []
           for (const [user, { session, online }] of entries) {
-            const txFactory = new TxFactory(session.getRawAccount().primarySocialId, true)
+            const txFactory = new TxFactory(
+              session.token.extra?.socialId ?? session.getRawAccount().primarySocialId,
+              true
+            )
             const cur = byUser.get(user)
             if (cur === undefined) {
               if (online) {
@@ -1642,34 +1646,22 @@ export class TSessionManager implements SessionManager {
   getActiveSocialStringsToUsersMap (
     workspace: WorkspaceUuid,
     ...extra: Session[]
-  ): Map<
-    PersonId,
-    {
-      accontUuid: AccountUuid
-      role: AccountRole
-    }
-  > {
+  ): ClientSessionCtx['socialStringsToUsers'] {
     const ws = this.workspaces.get(workspace)
     if (ws === undefined) {
       return new Map()
     }
-    const res = new Map<
-      PersonId,
-      {
-        accontUuid: AccountUuid
-        role: AccountRole
-      }
-    >()
+    const res: ClientSessionCtx['socialStringsToUsers'] = new Map()
     for (const s of [...Array.from(ws.sessions.values()).map((it) => it.session), ...extra]) {
       const sessionAccount = s.getUser()
       if (sessionAccount === systemAccountUuid) {
         continue
       }
-      const userSocialIds = s.getUserSocialIds()
-      for (const id of userSocialIds) {
+      const { role } = s.getRawAccount()
+      for (const id of s.getUserSocialIds()) {
         res.set(id, {
           accontUuid: sessionAccount,
-          role: s.getRawAccount().role
+          role
         })
       }
     }
@@ -1814,7 +1806,7 @@ export class TSessionManager implements SessionManager {
           },
           {
             user: service.getUser(),
-            socialId: service.getRawAccount().primarySocialId,
+            socialId: service.token.extra?.socialId ?? service.getRawAccount().primarySocialId,
             workspace: workspace.wsId.uuid
           },
           { meta: request.meta }
@@ -1898,7 +1890,7 @@ export class TSessionManager implements SessionManager {
           },
           {
             user: service.getUser(),
-            socialId: service.getRawAccount().primarySocialId,
+            socialId: service.token.extra?.socialId ?? service.getRawAccount().primarySocialId,
             workspace: workspace.wsId.uuid
           }
         )

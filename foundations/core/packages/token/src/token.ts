@@ -128,7 +128,13 @@ export function generateToken (
  */
 export function decodeToken (token: string, verify: boolean = true, secret?: string): Token {
   try {
-    return decode(token, secret ?? getSecret(), !verify)
+    const decoded: Token = decode(token, secret ?? getSecret(), !verify)
+    const { extra } = decoded
+    const socialId = extra?.socialId
+    if (socialId !== undefined && (typeof socialId !== 'string' || socialId === '')) {
+      throw new Error('Missing or invalid socialId claim')
+    }
+    return decoded
   } catch (err: any) {
     throw new TokenError(err.message)
   }

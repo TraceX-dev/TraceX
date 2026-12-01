@@ -368,8 +368,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         modifiedBy?: PersonId
       } = (await retrieveJson(req)) ?? {}
 
-      const pid = session.getRawAccount().primarySocialId
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true)
+      const pid = session.getRawAccount().socialId
+      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, session.token.extra?.socialId)
       const ops = new TxOperations(client, pid)
 
       await sendJson(
@@ -403,8 +403,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         modifiedBy?: PersonId
       } = (await retrieveJson(req)) ?? {}
 
-      const pid = session.getRawAccount().primarySocialId
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true)
+      const pid = session.getRawAccount().socialId
+      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, session.token.extra?.socialId)
       const ops = new TxOperations(client, pid)
 
       await sendJson(
@@ -442,8 +442,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         modifiedBy?: PersonId
       } = (await retrieveJson(req)) ?? {}
 
-      const pid = session.getRawAccount().primarySocialId
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true)
+      const pid = session.getRawAccount().socialId
+      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, session.token.extra?.socialId)
       const rops = new TxOperations(client, pid)
 
       const hierarchy = ctx.pipeline.context.hierarchy
@@ -489,8 +489,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         modifiedBy?: PersonId
       } = (await retrieveJson(req)) ?? {}
 
-      const pid = session.getRawAccount().primarySocialId
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true)
+      const pid = session.getRawAccount().socialId
+      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, session.token.extra?.socialId)
       const ops = new TxOperations(client, pid)
 
       await sendJson(
@@ -522,8 +522,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         modifiedBy?: PersonId
       } = (await retrieveJson(req)) ?? {}
 
-      const pid = session.getRawAccount().primarySocialId
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true)
+      const pid = session.getRawAccount().socialId
+      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, session.token.extra?.socialId)
       const ops = new TxOperations(client, pid)
 
       await sendJson(
@@ -558,8 +558,8 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
         collection: string
       } = (await retrieveJson(req)) ?? {}
 
-      const pid = session.getRawAccount().primarySocialId
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true)
+      const pid = session.getRawAccount().socialId
+      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, session.token.extra?.socialId)
       const ops = new TxOperations(client, pid)
 
       if (ctx.pipeline.context.hierarchy.isDerived(request._class, core.class.AttachedDoc)) {
@@ -689,9 +689,12 @@ export function registerRPC (app: Express, sessions: SessionManager, ctx: Measur
       const accountClient = getAccountClient(token)
 
       const { uuid, socialId } = await accountClient.ensurePerson(socialType, socialValue, firstName, lastName)
-      const primaryPersonId =
-        session.getUser() === systemAccountUuid ? core.account.System : pickPrimarySocialId(session.getSocialIds())._id
-      const txFactory: TxFactory = new TxFactory(primaryPersonId)
+      const author =
+        session.token.extra?.socialId ??
+        (session.getUser() === systemAccountUuid
+          ? core.account.System
+          : pickPrimarySocialId(session.getSocialIds())._id)
+      const txFactory = new TxFactory(author)
 
       let [person] = await session.findAllRaw(ctx, contact.class.Person, { personUuid: uuid }, { limit: 1 })
       let personRef: Ref<Person> = person?._id

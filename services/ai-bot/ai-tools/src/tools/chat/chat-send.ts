@@ -40,7 +40,7 @@ export const chatSendTool = createTool({
   name: chatSendToolId,
   title: 'Send chat message',
   description:
-    'Send Markdown as the authenticated user to target={class,id}. Use a chat document for a main-stream message, or a root chat message for a thread reply, including its first reply. Never creates or joins chats. Do not blindly retry an uncertain send.',
+    'Send Markdown as the authenticated user to target={class,id}. Use a chat document for a main-stream message or a root chat message for a thread reply, including its first reply. Send directly when the workspace and target are known from tool results. Read history only when needed to understand the request or identify the destination. Never creates or joins chats. Verify whether the message was sent before retrying an uncertain send.',
   inputSchema: ChatSendInputSchema,
   outputSchema: ChatSendOutputSchema,
   annotations: {
