@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -17,6 +18,9 @@ export const AttributeDetailsSchema = Type.Object(
   {
     key: Type.String({
       description: 'Stable attribute key.'
+    }),
+    ownerId: Type.String({
+      description: 'ID of the class or tag that declares the field. For inherited fields this is the parent class ID.'
     }),
     label: Type.String({
       description: 'Human-readable attribute label.'
@@ -51,6 +55,7 @@ export async function buildAttributeDetails (toolCtx: PlatformContext, attr: Any
   const { hierarchy, model } = toolCtx
   return {
     key: attr.name,
+    ownerId: attr.attributeOf,
     type: await buildAttributeType(hierarchy, model, attr.type),
     label: await translate(attr.label, {}),
     description: await translate(attr.description ?? attr.label, {}),

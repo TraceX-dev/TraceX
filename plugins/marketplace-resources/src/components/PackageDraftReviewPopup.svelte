@@ -13,62 +13,74 @@
 -->
 <script lang="ts">
   import card from '@hcengineering/card'
-  import core, { getCurrentAccount, isOwnerOrMaintainer, type Ref } from '@hcengineering/core'
+  import { getCurrentAccount, isOwnerOrMaintainer, type Ref } from '@hcengineering/core'
   import marketplace, {
     parseDefinitionPackageRelease,
     type DefinitionPackageDraft,
     type DefinitionPackageRelease,
     type ResolvedDefinitionPackage
   } from '@hcengineering/marketplace'
-  import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
+  import { getEmbeddedLabel, type Asset, type IntlString } from '@hcengineering/platform'
   import { getClient, MessageViewer } from '@hcengineering/presentation'
   import process from '@hcengineering/process'
   import { jsonToMarkup } from '@hcengineering/text-core'
   import { markdownToMarkup } from '@hcengineering/text-markdown'
   import {
+    Breadcrumb,
     Button,
     Dialog,
-    IconCheck,
+    IconDropdown,
     Label,
+    NavItem,
     Notice,
     Scroller,
     SelectPopup,
     Spinner,
-    TabsControl,
     eventToHTMLElement,
-    showPopup,
-    tooltip
+    showPopup
   } from '@hcengineering/ui'
   import { createEventDispatcher, onMount } from 'svelte'
-  import { createPackageDraftPreview, draftCodeMarkup, type PackageDraftPreview } from '../package-draft-preview'
+  import {
+    createPackageDraftPreview,
+    draftCodeMarkup,
+    draftDefinitionLabel,
+    type PackageDraftPreview
+  } from '../package-draft-preview'
   import { hasMarketplace } from '../catalog'
   import DefinitionPackageInstallPopup from './DefinitionPackageInstallPopup.svelte'
   import PublishPackagePopup from './PublishPackagePopup.svelte'
+  import PackageDraftCardPreview from './PackageDraftCardPreview.svelte'
   import PackageDraftProcessPreview from './PackageDraftProcessPreview.svelte'
-  import PackageDraftType from './PackageDraftType.svelte'
   import PackageDependencies from './PackageDependencies.svelte'
   import PackageFieldLabelsPopup from './PackageFieldLabelsPopup.svelte'
   import { resolvePackageInstallation } from '../installations'
 
-  interface ReviewTab {
-    id: 'overview' | 'cards' | 'processes' | 'dependencies' | 'source'
+  interface ReviewItem {
+    id: string
     label: IntlString
+    icon?: Asset
+  }
+
+  interface ReviewGroup {
+    label: IntlString
+    items: ReviewItem[]
   }
 
   export let draft: DefinitionPackageDraft
 
   const dispatch = createEventDispatcher<{ close: void }>()
+  let dialog: Dialog | undefined
   let release: DefinitionPackageRelease | undefined
   let resolved: ResolvedDefinitionPackage | undefined
   let dependencyError = ''
   let preview: PackageDraftPreview = { cards: [], processes: [] }
-  let selected = 0
-  let selectedProcessId: string | undefined
+  let selectedId: string | undefined
   let reviewMarkup = ''
-  let sourceMarkup = ''
   let error = ''
-  let scrollArea: HTMLElement | undefined | null
   const canInstall = isOwnerOrMaintainer()
+  const OVERVIEW: ReviewItem = { id: 'overview', label: marketplace.string.PackageOverview }
+  const DEPENDENCIES: ReviewItem = { id: 'dependencies', label: marketplace.string.PackageDependencies }
+  const SOURCE: ReviewItem = { id: 'source', label: marketplace.string.PackageSource }
 
   function loadDraft (current: DefinitionPackageDraft): void {
     error = ''
@@ -79,7 +91,6 @@
         if (current !== draft) return
         preview = createPackageDraftPreview(value)
         reviewMarkup = jsonToMarkup(markdownToMarkup(current.review))
-        sourceMarkup = draftCodeMarkup(current.release, 'yaml')
         release = value
         if (Object.keys(value.dependencies ?? {}).length > 0) {
           try {
@@ -95,50 +106,52 @@
       })
   }
 
-  onMount(() => {
-    loadDraft(draft)
-  })
+  $: dialog?.maximize()
+  onMount(() => loadDraft(draft))
 
-  function reviewTabs (value: PackageDraftPreview, artifact: DefinitionPackageRelease | undefined): ReviewTab[] {
-    const result: ReviewTab[] = [{ id: 'overview', label: marketplace.string.PackageOverview }]
-    if (value.cards.length > 0) result.push({ id: 'cards', label: card.string.MasterTags })
-    if (value.processes.length > 0) result.push({ id: 'processes', label: process.string.Processes })
-    if (Object.keys(artifact?.dependencies ?? {}).length > 0)
-      result.push({ id: 'dependencies', label: marketplace.string.PackageDependencies })
-    result.push({ id: 'source', label: marketplace.string.PackageSource })
-    return result
+  function reviewGroups (value: PackageDraftPreview): ReviewGroup[] {
+    const cardItems = (classId: string, icon: Asset): ReviewItem[] =>
+      value.cards
+        .filter(({ definition }) => definition._class === classId)
+        .map(({ definition }) => ({
+          id: `type:${definition._id}`,
+          icon,
+          label: draftDefinitionLabel(definition.label, definition._id)
+        }))
+    const groups: ReviewGroup[] = [
+      { label: card.string.MasterTags, items: cardItems(card.class.MasterTag, card.icon.MasterTag) },
+      { label: card.string.Tags, items: cardItems(card.class.Tag, card.icon.Tag) },
+      {
+        label: process.string.Processes,
+        items: value.processes.map(({ definition }) => ({
+          id: `process:${definition._id}`,
+          icon: process.icon.Process,
+          label: getEmbeddedLabel(definition.name)
+        }))
+      }
+    ]
+    return groups.filter(({ items }) => items.length > 0)
   }
 
-  $: tabs = reviewTabs(preview, release)
-  $: activeTab = tabs[selected]?.id ?? 'overview'
-  $: selectedProcess =
-    preview.processes.find((item) => item.definition._id === selectedProcessId) ?? preview.processes[0]
-  $: fieldsCount = preview.cards.reduce((count, item) => count + item.fields.length, 0)
+  $: groups = reviewGroups(preview)
+  $: extraItems = Object.keys(release?.dependencies ?? {}).length > 0 ? [DEPENDENCIES, SOURCE] : [SOURCE]
+  $: items = [OVERVIEW, ...groups.flatMap((group) => group.items), ...extraItems]
+  $: active = items.find(({ id }) => id === selectedId) ?? items.find(({ id }) => id.startsWith('type:')) ?? OVERVIEW
+  $: selectedCard = preview.cards.find(({ definition }) => `type:${definition._id}` === active.id)
+  $: selectedProcess = preview.processes.find(({ definition }) => `process:${definition._id}` === active.id)
+  $: hasFields = preview.cards.some((item) => item.fields.length > 0)
+  $: sourceMarkup = active.id === SOURCE.id ? draftCodeMarkup(draft.release, 'yaml') : ''
 
-  function definitionLabel (value: unknown, fallback: string): IntlString {
-    return typeof value === 'string' ? (value as IntlString) : getEmbeddedLabel(fallback)
-  }
-
-  function valueText (value: unknown): string {
-    return typeof value === 'string' ? value : (JSON.stringify(value) ?? '—')
-  }
-
-  function selectProcess (event: MouseEvent): void {
+  function selectSection (event: MouseEvent): void {
     showPopup(
       SelectPopup,
       {
-        value: preview.processes.map((item) => ({
-          id: item.definition._id,
-          label: getEmbeddedLabel(item.definition.name),
-          isSelected: item.definition._id === selectedProcess?.definition._id
-        })),
+        value: items.map(({ id, label, icon }) => ({ id, label, icon, isSelected: id === active.id })),
         searchable: true
       },
       eventToHTMLElement(event),
       (id: string | undefined): void => {
-        if (id === undefined) return
-        selectedProcessId = id
-        scrollArea?.scrollTo({ top: 0 })
+        if (id !== undefined) selectedId = id
       }
     )
   }
@@ -184,113 +197,104 @@
 </script>
 
 <Dialog
-  label={marketplace.string.ReviewPackageDraft}
   width="72rem"
   height="min(54rem, calc(100dvh - 3rem))"
   padding="0"
   isFullSize
+  bind:this={dialog}
   on:fullsize
   on:changeContent
   on:close={close}
 >
+  <svelte:fragment slot="title">
+    <div class="flex-row-center gap-2 min-w-0">
+      <Breadcrumb label={getEmbeddedLabel(draft.name)} icon={marketplace.icon.Marketplace} size="large" isCurrent />
+      {#if release !== undefined}
+        <span class="text-sm content-dark-color flex-no-shrink">v{release.package.version}</span>
+      {/if}
+    </div>
+  </svelte:fragment>
   <div class="flex-col flex-grow min-h-0 min-w-0" data-id="package-draft-review">
     {#if release !== undefined}
-      <div class="summary flex-col flex-gap-2 flex-no-shrink">
-        <div class="flex-row-center flex-wrap flex-gap-3">
-          <h2>{draft.name}</h2>
-          <span class="version text-sm">v{release.package.version}</span>
-        </div>
-        <div class="metadata flex-row-center flex-wrap flex-gap-4 text-sm content-dark-color">
-          <span
-            ><Label
-              label={release.definition.kind === 'card'
-                ? marketplace.string.CardModule
-                : marketplace.string.ProcessBundle}
-            /></span
-          >
-          {#if preview.cards.length > 0}<span><Label label={card.string.MasterTags} />: {preview.cards.length}</span
-            >{/if}
-          {#if fieldsCount > 0}<span><Label label={marketplace.string.Fields} />: {fieldsCount}</span>{/if}
-          {#if preview.processes.length > 0}<span
-              ><Label label={process.string.Processes} />: {preview.processes.length}</span
-            >{/if}
-        </div>
+      <div class="compact-nav flex-no-shrink" data-id="package-draft-compact-navigation">
+        <Button label={active.label} iconRight={IconDropdown} size="small" width="100%" on:click={selectSection} />
       </div>
-      <div class="flex-no-shrink overflow-x-auto">
-        <TabsControl model={tabs} bind:selected size="small" gap="medium" padding="0 var(--spacing-4)" noMargin />
-      </div>
-      {#if activeTab === 'processes' && selectedProcess !== undefined}
-        <div class="process-toolbar flex-row-center flex-gap-3 flex-no-shrink">
-          <Button label={getEmbeddedLabel(selectedProcess.definition.name)} on:click={selectProcess} />
-          <span class="text-sm content-dark-color"
-            ><Label label={marketplace.string.Transitions} />: {selectedProcess.transitions.length}</span
-          >
-        </div>
-      {/if}
-      {#key activeTab}
-        <Scroller bind:divScroll={scrollArea} padding="var(--spacing-5)" bottomPadding="var(--spacing-5)" noStretch>
-          <div class="review-content flex-col flex-no-shrink min-w-0" data-id="package-draft-scroll-content">
-            {#if activeTab === 'overview'}
-              {#if release.package.description}<p class="description content-dark-color">
-                  {release.package.description}
-                </p>{/if}
-              <div class="overflow-x-auto" data-id="package-draft-explanation">
-                <MessageViewer message={reviewMarkup} />
-              </div>
-              {#if !canInstall}<Notice label={marketplace.string.InstallationRequiresMaintainer} />{/if}
-            {:else if activeTab === 'cards'}
-              {#each preview.cards as item (item.definition._id)}
-                <section class="flex-col flex-gap-3" data-id="package-draft-card-type">
-                  <h3><Label label={definitionLabel(item.definition.label, item.definition._id)} /></h3>
-                  <div class="fields-table overflow-x-auto">
-                    <table>
-                      <thead
-                        ><tr>
-                          <th><Label label={core.string.Name} /></th>
-                          <th><Label label={marketplace.string.FieldType} /></th>
-                          <th><Label label={marketplace.string.Required} /></th>
-                          <th><Label label={marketplace.string.DefaultValue} /></th>
-                        </tr></thead
-                      >
-                      <tbody>
-                        {#each item.fields as field (field._id)}
-                          <tr>
-                            <td><Label label={definitionLabel(field.label, String(field.name ?? field._id))} /></td>
-                            <td class="content-dark-color"
-                              ><PackageDraftType value={field.type} documents={release.definition.docs} /></td
-                            >
-                            <td
-                              >{#if field.required === true}<span use:tooltip={{ label: marketplace.string.Required }}
-                                  ><span aria-hidden="true"><IconCheck size="small" /></span></span
-                                >{:else}—{/if}</td
-                            >
-                            <td class="field-value"
-                              >{field.defaultValue === undefined ? '—' : valueText(field.defaultValue)}</td
-                            >
-                          </tr>
-                        {/each}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
+      <div class="review-layout flex-grow min-h-0 min-w-0">
+        <nav class="review-nav background-navpanel-color flex-no-shrink" data-id="package-draft-navigation">
+          <Scroller noStretch padding="var(--spacing-2)" bottomPadding="var(--spacing-2)">
+            <div class="flex-col gap-2 min-w-0">
+              <NavItem
+                label={OVERVIEW.label}
+                selected={active.id === OVERVIEW.id}
+                on:click={() => (selectedId = OVERVIEW.id)}
+              />
+              {#each groups as group (group.label)}
+                <div class="flex-col gap-1">
+                  <h3 class="nav-heading font-medium-12 content-dark-color"><Label label={group.label} /></h3>
+                  {#each group.items as item (item.id)}
+                    <NavItem
+                      label={item.label}
+                      icon={item.icon}
+                      selected={active.id === item.id}
+                      shouldTooltip
+                      on:click={() => (selectedId = item.id)}
+                    />
+                  {/each}
+                </div>
               {/each}
-            {:else if activeTab === 'processes' && selectedProcess !== undefined}
-              {#key selectedProcess.definition._id}
-                <PackageDraftProcessPreview
-                  preview={selectedProcess}
-                  documents={release.definition.docs}
-                  draftId={draft._id}
-                />
-              {/key}
-            {:else if activeTab === 'dependencies'}
-              {#if dependencyError}<Notice label={getEmbeddedLabel(dependencyError)} kind="error" />{/if}
-              <PackageDependencies {release} {resolved} />
-            {:else if activeTab === 'source'}
-              <div class="overflow-x-auto" data-id="package-draft-source"><MessageViewer message={sourceMarkup} /></div>
-            {/if}
-          </div>
-        </Scroller>
-      {/key}
+              <div class="extra-items flex-col gap-1">
+                {#each extraItems as item (item.id)}
+                  <NavItem
+                    label={item.label}
+                    selected={active.id === item.id}
+                    on:click={() => (selectedId = item.id)}
+                  />
+                {/each}
+              </div>
+            </div>
+          </Scroller>
+        </nav>
+        <div class="flex-col flex-grow min-h-0 min-w-0">
+          {#key active.id}
+            <Scroller align="center" padding="var(--spacing-4)" bottomPadding="var(--spacing-4)" noStretch>
+              <div class="hulyComponent-content gap" data-id="package-draft-scroll-content">
+                {#if selectedCard !== undefined}
+                  <PackageDraftCardPreview
+                    item={selectedCard}
+                    cards={preview.cards}
+                    processes={preview.processes}
+                    documents={release.definition.docs}
+                    on:type={(event) => (selectedId = `type:${event.detail}`)}
+                    on:process={(event) => (selectedId = `process:${event.detail}`)}
+                  />
+                {:else if selectedProcess !== undefined}
+                  <h2>{selectedProcess.definition.name}</h2>
+                  <PackageDraftProcessPreview
+                    preview={selectedProcess}
+                    documents={release.definition.docs}
+                    draftId={draft._id}
+                  />
+                {:else if active.id === DEPENDENCIES.id}
+                  {#if dependencyError}<Notice label={getEmbeddedLabel(dependencyError)} kind="error" />{/if}
+                  <PackageDependencies {release} {resolved} />
+                {:else if active.id === SOURCE.id}
+                  <div class="overflow-x-auto" data-id="package-draft-source">
+                    <MessageViewer message={sourceMarkup} />
+                  </div>
+                {:else}
+                  {#if release.package.description}<p class="description content-dark-color">
+                      {release.package.description}
+                    </p>{/if}
+                  <div class="overflow-x-auto" data-id="package-draft-explanation">
+                    <MessageViewer message={reviewMarkup} />
+                  </div>
+                  {#if !canInstall}<Notice label={marketplace.string.InstallationRequiresMaintainer} />{/if}
+                {/if}
+              </div>
+            </Scroller>
+          {/key}
+        </div>
+      </div>
     {:else if !error}
       <div class="flex-center flex-grow p-5"><Spinner /></div>
     {/if}
@@ -299,7 +303,7 @@
     {/if}
   </div>
   <svelte:fragment slot="footerLeft">
-    {#if fieldsCount > 0 && draft.author === getCurrentAccount().uuid}
+    {#if hasFields && draft.author === getCurrentAccount().uuid}
       <Button label={marketplace.string.EditFieldLabels} on:click={editFieldLabels} />
     {/if}
   </svelte:fragment>
@@ -330,62 +334,37 @@
     font-weight: 600;
     overflow-wrap: anywhere;
   }
-  h3 {
-    font-size: 1rem;
-    font-weight: 600;
-  }
-  .summary {
-    padding: var(--spacing-4) var(--spacing-5);
-  }
-  .version {
-    padding: var(--spacing-0_5) var(--spacing-2);
-    background: var(--theme-button-default);
-    border-radius: var(--spacing-1);
-    white-space: nowrap;
-  }
-  .metadata {
-    line-height: 1.5;
-  }
-  .review-content {
-    width: 100%;
-    gap: var(--spacing-5);
-  }
   .description {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     line-height: 1.6;
   }
-  .process-toolbar {
-    padding: var(--spacing-3) var(--spacing-5);
-    border-bottom: 1px solid var(--theme-divider-color);
-    flex-wrap: wrap;
+  .review-layout {
+    display: flex;
   }
-  .fields-table {
-    border: 1px solid var(--theme-divider-color);
-    border-radius: var(--spacing-2);
+  .review-nav {
+    display: flex;
+    width: clamp(12rem, 25vw, 17rem);
+    border-right: 1px solid var(--theme-divider-color);
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.875rem;
+  .nav-heading {
+    padding: var(--spacing-2) var(--spacing-2) 0;
   }
-  th {
-    background: var(--theme-button-default);
-    color: var(--theme-dark-color);
-    font-weight: 500;
-    text-align: left;
-  }
-  th,
-  td {
-    padding: var(--spacing-3) var(--spacing-4);
-    vertical-align: top;
-  }
-  tbody tr + tr {
+  .extra-items {
     border-top: 1px solid var(--theme-divider-color);
+    padding-top: var(--spacing-2);
   }
-  .field-value {
-    overflow-wrap: anywhere;
-    max-width: 18rem;
-    white-space: pre-wrap;
+  .compact-nav {
+    display: none;
+  }
+  @media (max-width: 45rem) {
+    .review-nav {
+      display: none;
+    }
+    .compact-nav {
+      display: flex;
+      padding: var(--spacing-2) var(--spacing-4);
+      border-bottom: 1px solid var(--theme-divider-color);
+    }
   }
 </style>
