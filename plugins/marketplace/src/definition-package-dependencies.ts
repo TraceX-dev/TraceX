@@ -272,6 +272,7 @@ export async function prepareDefinitionPackageTreeInstallation (
     true
   )
   const documents = [...prepared.documents]
+  prepared.installation.draft = null
   const installations: PreparedDefinitionPackageRecord[] = [{ id, installation: prepared.installation }]
   const dependencies: Record<string, Ref<DefinitionPackageInstallation>> = {}
   for (const [alias, child] of Object.entries(resolved.dependencies)) {

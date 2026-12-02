@@ -20,6 +20,7 @@
     hasDefinitionPackageTagDestination,
     TAG_PACKAGE_PARENT,
     type DefinitionPackageDestination,
+    type DefinitionPackageDraft,
     type DefinitionPackageInstallation,
     type DefinitionPackageRelease,
     type ResolvedDefinitionPackage
@@ -38,6 +39,7 @@
 
   export let source: string
   export let masterTag: Ref<MasterTag> | undefined = undefined
+  export let draft: DefinitionPackageDraft | undefined = undefined
 
   const dispatch = createEventDispatcher<{ close: boolean }>()
   let release: DefinitionPackageRelease | undefined
@@ -79,7 +81,7 @@
     busy = true
     error = ''
     try {
-      await installDefinitionPackage(release, destinations)
+      await installDefinitionPackage(release, destinations, draft)
       dispatch('close', true)
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -131,7 +133,7 @@
               kind="secondary"
               disabled={busy}
               on:click={() =>
-                showPopup(DefinitionPackageUpdatePopup, { source, installation }, 'centered', (result) => {
+                showPopup(DefinitionPackageUpdatePopup, { source, installation, draft }, 'centered', (result) => {
                   if (result === true) dispatch('close', true)
                 })}
             />

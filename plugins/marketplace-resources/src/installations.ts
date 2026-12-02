@@ -15,15 +15,20 @@ import core, {
   type ApplyOperations,
   type AttachedDoc,
   type Doc,
+  type DocumentQuery,
   type Ref,
-  type Sequence
+  type Sequence,
+  type TxCreateDoc,
+  type TxUpdateDoc
 } from '@hcengineering/core'
 import marketplace, {
+  MarketplaceError,
   prepareDefinitionPackageTreeInstallation,
   prepareDefinitionPackageTreeUpdate,
   resolveDefinitionPackageDependencies,
   parseDefinitionPackageRelease,
   type DefinitionPackageDestination,
+  type DefinitionPackageDraft,
   type DefinitionPackageInstallation,
   type DefinitionPackageOwner,
   type DefinitionPackageRelease,
@@ -33,7 +38,7 @@ import marketplace, {
 import { getClient } from '@hcengineering/presentation'
 import process, { authoringDataEqual } from '@hcengineering/process'
 import card from '@hcengineering/card'
-import { getMarketplaceClient } from './catalog'
+import { downloadCatalogRelease, getMarketplaceClient, hasMarketplace } from './catalog'
 
 /** Resolves every pinned release with the viewing account's catalog permissions. */
 export async function resolvePackageInstallation (
@@ -57,12 +62,72 @@ async function createDefinition (apply: ApplyOperations, doc: Doc): Promise<void
   } else await apply.createDoc(_class, space, data, _id)
 }
 
+function draftSnapshot (draft: DefinitionPackageDraft): DocumentQuery<DefinitionPackageDraft> {
+  return { _id: draft._id, space: draft.space, author: draft.author, revision: draft.revision, release: draft.release }
+}
+
+async function checkDraft (draft: DefinitionPackageDraft, release: DefinitionPackageRelease): Promise<void> {
+  const current = await getClient().findOne(marketplace.class.DefinitionPackageDraft, draftSnapshot(draft))
+  if (
+    current === undefined ||
+    (await parseDefinitionPackageRelease(current.release)).contentHash !== release.contentHash
+  ) {
+    throw new Error('The package draft changed; reopen it and review the latest revision')
+  }
+}
+
+async function findLegacyDraftRevision (
+  installation: DefinitionPackageInstallation,
+  draft: DefinitionPackageDraft
+): Promise<number | undefined> {
+  const client = getClient()
+  const history = {
+    objectClass: marketplace.class.DefinitionPackageDraft,
+    objectId: draft._id,
+    objectSpace: draft.space,
+    modifiedOn: { $lte: installation.modifiedOn }
+  }
+  const [created, updated] = await Promise.all([
+    client.findOne<TxCreateDoc<DefinitionPackageDraft>>(core.class.TxCreateDoc, {
+      ...history,
+      'attributes.release': installation.release
+    }),
+    client.findAll<TxUpdateDoc<DefinitionPackageDraft>>(core.class.TxUpdateDoc, {
+      ...history,
+      'operations.release': installation.release
+    })
+  ])
+  const revision = [created?.attributes.revision, ...updated.map((tx) => tx.operations.revision)].find(
+    (revision) => revision !== undefined && revision > 0 && revision < draft.revision
+  )
+  if (revision === undefined) return undefined
+
+  const parents = await client.findAll(marketplace.class.DefinitionPackageInstallation, {
+    dependencies: { $exists: true }
+  })
+  if (parents.some((parent) => Object.values(parent.dependencies ?? {}).includes(installation._id))) return undefined
+
+  const { id, author, version } = installation.package
+  if (author !== undefined && hasMarketplace()) {
+    try {
+      const published = await parseDefinitionPackageRelease(await downloadCatalogRelease({ id, author }, version))
+      const baseline = await parseDefinitionPackageRelease(installation.release)
+      if (published.contentHash === baseline.contentHash) return undefined
+    } catch (cause) {
+      if (!(cause instanceof MarketplaceError) || cause.status !== 404) throw cause
+    }
+  }
+  return revision
+}
+
 /** Applies the complete validated definition set and its installation record in one workspace batch. */
 export async function installDefinitionPackage (
   release: DefinitionPackageRelease,
-  destinations: Record<string, DefinitionPackageDestination>
+  destinations: Record<string, DefinitionPackageDestination>,
+  draft?: DefinitionPackageDraft
 ): Promise<Ref<DefinitionPackageInstallation>> {
   const client = getClient()
+  if (draft !== undefined) await checkDraft(draft, release)
   const id = generateId<DefinitionPackageInstallation>()
   const prepared = await prepareDefinitionPackageTreeInstallation(
     await resolvePackageInstallation(release),
@@ -72,6 +137,10 @@ export async function installDefinitionPackage (
     client.getHierarchy()
   )
   const apply = client.apply('Install definition package')
+  if (draft !== undefined) {
+    prepared.installation.draft = { id: draft._id, revision: draft.revision }
+    apply.match(marketplace.class.DefinitionPackageDraft, draftSnapshot(draft))
+  }
   for (const doc of prepared.documents) {
     apply.notMatch(doc._class, { _id: doc._id })
     await createDefinition(apply, doc)
@@ -94,9 +163,22 @@ export async function reviewDefinitionPackageUpdate (
   installation: DefinitionPackageInstallation,
   incoming: DefinitionPackageRelease,
   destinations: Record<string, DefinitionPackageDestination>,
-  resolutions: Readonly<Record<string, 'local' | 'upstream'>>
+  resolutions: Readonly<Record<string, 'local' | 'upstream'>>,
+  draft?: DefinitionPackageDraft
 ): Promise<PreparedDefinitionPackageTreeUpdate> {
   const client = getClient()
+  let legacyRevision: number | undefined
+  if (draft !== undefined) {
+    await checkDraft(draft, incoming)
+    if (
+      installation.draft === undefined &&
+      installation.package.id === incoming.package.id &&
+      installation.package.author === incoming.package.author &&
+      installation.package.version === incoming.package.version
+    ) {
+      legacyRevision = await findLegacyDraftRevision(installation, draft)
+    }
+  }
   const installations = new Map<string, DefinitionPackageInstallation>()
   const load = async (current: DefinitionPackageInstallation): Promise<void> => {
     if (installations.has(current._id)) throw new Error('Cyclic or shared dependency installation records')
@@ -128,7 +210,9 @@ export async function reviewDefinitionPackageUpdate (
     installations,
     client.getModel(),
     client.getHierarchy(),
-    sequences
+    sequences,
+    false,
+    draft === undefined ? undefined : { incoming: { id: draft._id, revision: draft.revision }, legacyRevision }
   )
 }
 
@@ -138,18 +222,23 @@ export async function updateDefinitionPackage (
   incoming: DefinitionPackageRelease,
   destinations: Record<string, DefinitionPackageDestination>,
   resolutions: Readonly<Record<string, 'local' | 'upstream'>>,
-  fingerprint: string
+  fingerprint: string,
+  draft?: DefinitionPackageDraft
 ): Promise<void> {
   const client = getClient()
   const current = await client.findOne(marketplace.class.DefinitionPackageInstallation, { _id: installation._id })
-  if (current === undefined || current.release !== installation.release) {
+  if (
+    current === undefined ||
+    current.release !== installation.release ||
+    !authoringDataEqual(current.draft, installation.draft)
+  ) {
     throw new Error('The installed package changed; reopen the update')
   }
-  const prepared = await reviewDefinitionPackageUpdate(current, incoming, destinations, resolutions)
+  const prepared = await reviewDefinitionPackageUpdate(current, incoming, destinations, resolutions, draft)
   if (prepared.blocked) throw new Error('Resolve package conflicts and unsupported changes before updating')
   if (prepared.fingerprint !== fingerprint) throw new Error('Local definitions changed; review the update again')
   const apply = client.apply('Update definition package')
-  apply.match(current._class, { _id: current._id, modifiedOn: current.modifiedOn })
+  if (draft !== undefined) apply.match(marketplace.class.DefinitionPackageDraft, draftSnapshot(draft))
   for (const doc of prepared.current) {
     apply.match(doc._class, { _id: doc._id, modifiedOn: doc.modifiedOn })
     if (doc._class === process.class.Process) {
@@ -196,7 +285,12 @@ export async function updateDefinitionPackage (
         record.id
       )
     } else {
-      apply.match(record.current._class, { _id: record.id, modifiedOn: record.current.modifiedOn })
+      apply.match(record.current._class, {
+        _id: record.id,
+        modifiedOn: record.current.modifiedOn,
+        release: record.current.release,
+        'draft.revision': record.current.draft?.revision ?? { $exists: false }
+      })
       if (!authoringDataEqual(definitionData(record.current), record.installation)) {
         await apply.updateDoc(record.current._class, record.current.space, record.id, record.installation)
       }

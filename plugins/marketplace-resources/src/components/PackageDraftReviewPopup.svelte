@@ -168,7 +168,7 @@
 
   function install (): void {
     if (!isOwnerOrMaintainer() || release === undefined) return
-    showPopup(DefinitionPackageInstallPopup, { source: draft.release }, 'centered')
+    showPopup(DefinitionPackageInstallPopup, { source: draft.release, draft }, 'centered')
   }
 
   function publish (): void {
