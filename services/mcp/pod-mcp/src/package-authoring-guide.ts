@@ -15,6 +15,7 @@ import { resolve } from 'node:path'
 import { packageAuthoringGuideToolId } from './tools/package/tool-ids'
 
 const EXAMPLES = [
+  'change-request.card.yaml',
   'risk-management-reactive.card.yaml',
   'risk-management.card.yaml',
   'review-task.process.yaml',

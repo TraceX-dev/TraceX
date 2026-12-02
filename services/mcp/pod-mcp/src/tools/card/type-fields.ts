@@ -40,6 +40,7 @@ import type { TraceXAuthInfo } from '../../auth'
 import { jsonStructuredText, jsonText } from '../../mcp'
 import type { WorkspaceManager } from '../../workspace'
 import { meWorkspacesToolId } from '../me/tool-ids'
+import { packageAuthoringGuideToolId } from '../package/tool-ids'
 
 const DATE_TYPE: TypeDate = {
   _class: core.class.TypeDate,
@@ -271,8 +272,7 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
     'card_type_add_field',
     {
       title: 'Add card type field',
-      description:
-        'Adds a custom field to an installed card type or tag. The workspace assigns a stable field key. Read card_master_tag_details before adding or retrying.',
+      description: `Adds a custom field to an installed card type or tag. The workspace assigns a stable field key. Read card_master_tag_details before adding or retrying. Configure automatic IDs on an installed type in the TraceX Identifier field editor. For card module drafts, see Card identifier prefixes in ${packageAuthoringGuideToolId}.`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: fromJsonSchema<AddFieldInput>({
         type: 'object',

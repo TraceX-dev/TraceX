@@ -451,7 +451,7 @@ export function registerPackageAuthoringTools (
       title: 'Read package authoring guide',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       description:
-        'Read the canonical TraceX YAML v2 guide before designing a package. Returns available sections and worked examples. Restricted to administrator-approved authors. AI generation runs in your client.',
+        'Read the canonical TraceX YAML v2 guide before designing a package. Returns available sections and worked examples. For automatic card IDs with a prefix and an incrementing number, read Card identifier prefixes. Restricted to administrator-approved authors. AI generation runs in your client.',
       inputSchema: fromJsonSchema<{ workspace: string, section?: string }>({
         type: 'object',
         properties: {
@@ -478,7 +478,7 @@ export function registerPackageAuthoringTools (
     {
       title: 'List package operation contracts',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      description: `Get installed process methods, triggers and functions for package authoring. Use card_list_master_tags and card_master_tag_details for existing card fields. Contracts do not universally describe optional parameters or execution semantics; consult ${packageAuthoringGuideToolId} and stop on unsupported requirements.`,
+      description: `Get installed process methods, triggers and functions for package authoring. Use card_list_master_tags and card_master_tag_details for existing card fields. For automatic card IDs, read Card identifier prefixes in ${packageAuthoringGuideToolId}. Contracts do not universally describe optional parameters or execution semantics; consult the guide and stop on unsupported requirements.`,
       inputSchema: fromJsonSchema<{ workspace: string }>({
         type: 'object',
         properties: { workspace },

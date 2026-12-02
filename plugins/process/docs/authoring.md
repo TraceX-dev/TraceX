@@ -32,6 +32,7 @@ Turn the manager's business request into a validated private draft. Choose techn
 | Working independently for a manager | Manager-facing authoring |
 | Design defaults and reactive calculations | Design preferences |
 | YAML syntax and validation limits | YAML contract; Validation boundaries |
+| Card IDs with a prefix and an incrementing number | Card identifier prefixes |
 | Tasks, card selection and relations | Initiator and manual actions; Choosing and linking cards |
 | Actual child executions and cancellation | Repeating and stopping a child process |
 | Adding an existing Marketplace process to a card type | Reusing a Marketplace process |
@@ -54,6 +55,7 @@ Give the manager a concise account of the resulting behavior. Keep technical fie
 
 | Worked definition | Purpose |
 | --- | --- |
+| [`change-request.card.yaml`](./examples/change-request.card.yaml) | Card type with automatic IDs `CCR-1`, `CCR-2`, and so on |
 | [`risk-management-reactive.card.yaml`](./examples/risk-management-reactive.card.yaml) | Default risk example: text prefixes, three independent reactive processes and an asymmetric decision formula |
 | [`risk-management.card.yaml`](./examples/risk-management.card.yaml) | Multiplicative matrix policy and serialization example; equally valid for its own target matrix |
 | [`review-task.process.yaml`](./examples/review-task.process.yaml) | Standalone slots, task group and completion wait |
@@ -512,6 +514,14 @@ The root contains `version: 2`, `kind: card | process` and the named sections. B
 Attribute slots bind to actual `Attribute.name` values, not attribute document ids. Entity slots bind to model ids. The importer checks destination types, owners and enum values. Slots may intentionally share a destination field. Missing or incompatible bindings are errors.
 
 Standalone imports generate fresh graph/action/result/context identities. Card module file imports retain their declared native identities, like JSON. The card editor's Create new action clones the module with fresh identities and consistent references. Save current process retains the selected process id, owner and rank and replaces its graph; active executions are not migrated.
+
+### Card identifier prefixes
+
+For a request such as “ID = CCR- plus an incrementing number”, declare a card module with `kind: card`. In the card type's `fields`, use `type: {class: core.TypeIdentifier, of: change_request_sequence}`. The `of` value is the block name of the sequence declared in the top-level `sequences` map. That block represents a `CustomSequence` in `core:space:Workspace` with `attachedTo: core:class:CustomSequence`, `prefix: CCR`, and `sequence: 0`. The server adds the hyphen and fills the ID field when a new card is created without a supplied value. The card's internal `_id` is generated separately.
+
+Read [`change-request.card.yaml`](./examples/change-request.card.yaml) for a complete definition. Through MCP, request `example:change-request.card.yaml` from `package_authoring_guide`, then submit the adapted module to `package_validate`. Check the sequence's `prefix` and the field's `type.of` in the returned YAML before saving the private draft with `package_save_draft`. A new Marketplace installation starts its own counter at zero. After installation through the UI, create two cards and check that the ID field shows `CCR-1` and `CCR-2`.
+
+A standalone process (`kind: process`) can read the Identifier field configured on its destination card type. For an already installed type, use the Identifier field editor in TraceX to configure the prefix. The field types listed by `card_type_add_field` apply to direct workspace edits through that tool.
 
 ### Examples and manual import
 
