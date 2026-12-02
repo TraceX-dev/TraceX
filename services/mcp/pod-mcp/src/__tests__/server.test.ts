@@ -71,6 +71,7 @@ describe('MCP tool naming', () => {
         'package_inspect',
         'package_inspect_installed',
         'package_installed',
+        'package_list_drafts',
         'package_releases',
         'package_save_draft',
         'package_search',

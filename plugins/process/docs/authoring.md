@@ -110,6 +110,8 @@ If a process is already installed on the intended workspace type, inspect it wit
 
 ### Editing packages and creating versions
 
+When the user names a private draft and its ID is unknown, call `package_list_drafts` in the selected workspace with the exact display `name`, or omit `name` to browse. If several drafts match, ask the user to choose using their modification times. Use the selected `draftId` to read its current source and revision with `package_get_draft`.
+
 MCP supports two different edits. Do not confuse the private draft revision with the package release version:
 
 - **Edit the same draft:** call `package_get_draft`, change its plain YAML, run `package_validate`, then call `package_save_draft` with that `draftId` and `expectedRevision`. The draft revision increases; its package ID, author, kind and release version remain unchanged.
