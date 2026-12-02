@@ -127,7 +127,7 @@ export const cardMasterTagDetailsTool = createTool({
 
     const versionable = hierarchy.classHierarchyMixin(masterTag._id, core.mixin.VersionableClass)
     const attributes = hierarchy.getAllAttributes(masterTagId, core.class.Doc)
-    const requiredOnCreate = getRequiredCardCreateAttributes(hierarchy, masterTagId)
+    const requiredAttributes = getRequiredCardCreateAttributes(hierarchy, masterTagId)
     const tags = await getApplicableTags(client, hierarchy, masterTagId)
 
     const result = {
@@ -142,7 +142,11 @@ export const cardMasterTagDetailsTool = createTool({
         attributes
           .entries()
           .filter(([, attr]) => attr.isCustom === true || !isCollaborativeAttribute(attr))
-          .map(([key, attr]) => buildAttributeDetails(toolCtx, attr, key === 'title' || requiredOnCreate.has(key)))
+          .map(async ([key, attr]) => {
+            const isTitle = key === 'title'
+            const details = await buildAttributeDetails(toolCtx, attr, isTitle || requiredAttributes.has(key))
+            return isTitle ? { ...details, nullable: false } : details
+          })
           .toArray()
       ),
       tags: await Promise.all(

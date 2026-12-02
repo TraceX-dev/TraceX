@@ -26,6 +26,16 @@ interface InvalidValue {
   index?: number
 }
 
+function getSelectOrReferenceType (attribute: AnyAttribute): AnyAttribute['type'] | undefined {
+  const type = attribute.type._class === core.class.ArrOf ? (attribute.type as ArrOf<unknown>).of : attribute.type
+  return type._class === core.class.EnumOf || type._class === core.class.RefTo ? type : undefined
+}
+
+/** Whether an attribute accepts an explicit null value in a card update. */
+export function isNullableCardAttribute (attribute: AnyAttribute): boolean {
+  return attribute.required !== true || getSelectOrReferenceType(attribute) === undefined
+}
+
 /** Prepare and validate supplied card or tag attributes before any writes. */
 export async function prepareCardAttributes (
   toolCtx: PlatformContext,
@@ -61,10 +71,11 @@ async function validateValue (
   attribute: AnyAttribute,
   value: unknown
 ): Promise<InvalidValue | undefined> {
+  if (value === null && isNullableCardAttribute(attribute)) return
+  const type = getSelectOrReferenceType(attribute)
+  if (type === undefined) return
+
   const isArray = attribute.type._class === core.class.ArrOf
-  const type = isArray ? (attribute.type as ArrOf<unknown>).of : attribute.type
-  if (type._class !== core.class.EnumOf && type._class !== core.class.RefTo) return
-  if (value === null && attribute.required !== true) return
   if (isArray && !Array.isArray(value)) {
     return { reason: 'expected_array', message: 'Expected an array of field values.' }
   }

@@ -117,9 +117,10 @@ export const cardUpdateTool = createTool({
   name: cardUpdateToolId,
   title: 'Update card',
   description:
-    'Update a card. Card collaborative content goes to top-level content as HTML. ' +
+    'Update a card. Use top-level title for the card title and top-level content for collaborative content as HTML. ' +
     'Master attributes go to attributes and tag mixin fields go to tags[].attributes. ' +
     `Use ${cardGetToolId} to obtain the card's masterTag.id when needed. ` +
+    'To clear an attribute, pass null only if its metadata has nullable: true. ' +
     cardAttributeValueInstructions,
   inputSchema: UpdateCardInputSchema,
   outputSchema: UpdateCardOutputSchema,

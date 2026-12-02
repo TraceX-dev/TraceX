@@ -127,7 +127,7 @@ export const cardCreateTool = createTool({
     'Master attributes go to attributes and tag mixin fields go to tags[].attributes. ' +
     `Read ${cardMasterTagDetailsTool.name} first. Use values from the request or reliably determined from the request and ` +
     'lookups. Omit card attributes to use their configured defaults. A nonempty default, including false or 0, ' +
-    'can satisfy requiredOnCreate. Leave unspecified optional fields empty or at their defaults. ' +
+    'can satisfy a field marked required. Leave unspecified optional fields empty or at their defaults. ' +
     'Ask one question for all unresolved required fields and any ambiguous values explicitly requested by the user. ' +
     'For an ambiguous Select, include up to three matching options. Never invent values or use placeholders. ' +
     'If missing_required_fields is returned, ask about all fields in error.details.missingFields together. ' +

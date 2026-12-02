@@ -12,6 +12,7 @@ import { type AnyAttribute } from '@hcengineering/core'
 import { translate } from '@hcengineering/platform'
 import { Type, type Static } from 'typebox'
 import { AttributeTypeSchema, buildAttributeType } from './attribute.type'
+import { isNullableCardAttribute } from '../card/attribute-values'
 import { isReadonlyAttribute, isSystemAttribute } from '../card/utils'
 
 export const AttributeDetailsSchema = Type.Object(
@@ -38,11 +39,11 @@ export const AttributeDetailsSchema = Type.Object(
       description: 'Whether this attribute is readonly.'
     }),
     required: Type.Boolean({
-      description: 'Whether this attribute is marked required in the model.'
-    }),
-    requiredOnCreate: Type.Boolean({
       description:
         'Whether card creation requires a filled value for this field. A nonempty card default can satisfy it.'
+    }),
+    nullable: Type.Boolean({
+      description: 'Whether card_update accepts null as the attribute value.'
     }),
     defaultValue: Type.Optional(
       Type.Unknown({
@@ -63,7 +64,7 @@ export type AttributeDetails = Static<typeof AttributeDetailsSchema>
 export async function buildAttributeDetails (
   toolCtx: PlatformContext,
   attr: AnyAttribute,
-  requiredOnCreate = false
+  required = false
 ): Promise<AttributeDetails> {
   const { hierarchy, model } = toolCtx
   return {
@@ -74,8 +75,8 @@ export async function buildAttributeDetails (
     description: await translate(attr.description ?? attr.label, {}),
     system: isSystemAttribute(attr),
     readonly: isReadonlyAttribute(attr),
-    required: attr.required ?? false,
-    requiredOnCreate,
+    required,
+    nullable: isNullableCardAttribute(attr),
     ...(attr.defaultValue != null ? { defaultValue: attr.defaultValue } : {}),
     hidden: attr.hidden ?? false
   }

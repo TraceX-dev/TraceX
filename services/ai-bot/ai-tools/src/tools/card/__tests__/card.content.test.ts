@@ -311,6 +311,28 @@ describe('card Select and Reference writes', () => {
   it('validates array items and keeps null as a clear operation for optional Reference fields', async () => {
     const doc = createCard()
     const { context, client } = createFieldContext(doc)
+    const attributes = context.hierarchy.getAllAttributes(masterTagId)
+    const statuses = attributes.get('statuses')
+    if (statuses === undefined) throw new Error('Missing statuses test attribute')
+    const requiredStatuses: AnyAttribute = { ...statuses, required: true }
+    attributes.set('statuses', requiredStatuses)
+
+    const details = await cardMasterTagDetailsTool.execute({ masterTagId }, context)
+    if (!details.ok) throw new Error(details.error.message)
+    const metadata = new Map(details.output.attributes.map((attr) => [attr.key, attr]))
+    expect(metadata.get('statuses')).toMatchObject({ required: false, nullable: false })
+    expect(metadata.get('reference')).toMatchObject({ required: false, nullable: true })
+    expect(metadata.get('statuses')).not.toHaveProperty('requiredOnCreate')
+
+    const clearRequired = await cardUpdateTool.execute(
+      { cardId: doc._id, attributes: [{ key: 'statuses', value: null }] },
+      context
+    )
+    expect(clearRequired).toMatchObject({
+      ok: false,
+      error: { details: { key: 'statuses', reason: 'expected_array' } }
+    })
+
     const invalid = await cardUpdateTool.execute(
       { cardId: doc._id, attributes: [{ key: 'statuses', value: ['Low', 'Unknown'] }] },
       context
@@ -486,15 +508,14 @@ describe('card creation required fields', () => {
     const details = await cardMasterTagDetailsTool.execute({ masterTagId }, context)
     if (!details.ok) throw new Error(details.error.message)
     const metadata = new Map(details.output.attributes.map((attr) => [attr.key, attr]))
-    expect(metadata.get('title')).toMatchObject({ requiredOnCreate: true })
+    expect(metadata.get('title')).toMatchObject({ required: true, nullable: false })
     expect(metadata.get('defaultEnabled')).toMatchObject({
       required: true,
-      requiredOnCreate: true,
       defaultValue: false
     })
-    expect(metadata.get('defaultEstimate')).toMatchObject({ required: true, requiredOnCreate: true, defaultValue: 0 })
-    expect(metadata.get('notInCreate')).toMatchObject({ required: true, requiredOnCreate: false })
-    expect(metadata.get('optional')).toMatchObject({ required: false, requiredOnCreate: false })
+    expect(metadata.get('defaultEstimate')).toMatchObject({ required: true, defaultValue: 0 })
+    expect(metadata.get('notInCreate')).toMatchObject({ required: false })
+    expect(metadata.get('optional')).toMatchObject({ required: false, nullable: true })
     expect(metadata.get('optional')).not.toHaveProperty('defaultValue')
 
     const result = await cardCreateTool.execute(
@@ -621,8 +642,8 @@ describe('card subtype tools', () => {
 
     expect(list.ok && list.output.types.map((type) => type.id)).toEqual([subtypeId])
     expect(details.ok && details.output.attributes).toMatchObject([
-      { key: 'inherited', requiredOnCreate: true },
-      { key: 'own', requiredOnCreate: false }
+      { key: 'inherited', required: true },
+      { key: 'own', required: false }
     ])
 
     const result = await cardCreateTool.execute(

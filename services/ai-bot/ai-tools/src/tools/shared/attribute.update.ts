@@ -32,7 +32,7 @@ export const AttributeUpdateSchema = Type.Object(
     value: Type.Any({
       description:
         'Attribute value. Use the exact metadata option for Select and the object ID for Reference. ' +
-        'Use an array for array fields and null to clear an optional Select or Reference.'
+        'Use an array for array fields. When updating a card, use null to clear an attribute with nullable: true.'
     })
   },
   {
