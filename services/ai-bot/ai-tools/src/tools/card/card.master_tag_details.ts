@@ -21,7 +21,7 @@ import { translate } from '@hcengineering/platform'
 import { Type } from 'typebox'
 import { cardCreateToolId, cardListMasterTagsToolId, cardMasterTagDetailsToolId, cardUpdateToolId } from './tool-ids'
 import { AttributeDetailsSchema, buildAttributeDetails } from '../shared'
-import { isCollaborativeAttribute } from './utils'
+import { getRequiredCardCreateAttributes, isCollaborativeAttribute } from './utils'
 
 export const MasterTagDetailsInputSchema = Type.Object(
   {
@@ -62,7 +62,7 @@ export const MasterTagDetailsOutputSchema = Type.Object(
     ),
     attributes: Type.Array(AttributeDetailsSchema, {
       description:
-        'Own and inherited attributes of the selected card type, including custom collaborative fields. Built-in card content is exposed as top-level HTML content.'
+        'Own and inherited attributes, including custom collaborative fields, creation requirements, and configured defaults. Use top-level title and content for the card title and built-in HTML content.'
     }),
     tags: Type.Array(
       Type.Object(
@@ -82,7 +82,8 @@ export const MasterTagDetailsOutputSchema = Type.Object(
             description: 'Whether the tag has been removed.'
           }),
           attributes: Type.Array(AttributeDetailsSchema, {
-            description: 'Fields declared by this tag, including custom collaborative fields.'
+            description:
+              'Fields declared by this tag, including custom collaborative fields. Configured tag defaults are metadata and are not applied by card creation.'
           })
         },
         {
@@ -103,7 +104,10 @@ export const cardMasterTagDetailsTool = createTool({
   name: cardMasterTagDetailsToolId,
   title: 'Get card type details',
   description:
-    'Returns card type and tag fields with their stable keys and owner IDs. Includes custom collaborative fields. Built-in card content is HTML in top-level content fields.',
+    'Read the selected card type before creating a card. Returns card type and tag fields with stable keys, owner IDs, ' +
+    'field types, allowed Select values, Reference targets, creation requirements, and configured defaults. ' +
+    'Custom collaborative fields are included. Card title is always required at creation. ' +
+    'Built-in card content is HTML in the top-level content field.',
   inputSchema: MasterTagDetailsInputSchema,
   outputSchema: MasterTagDetailsOutputSchema,
   annotations: {
@@ -123,6 +127,7 @@ export const cardMasterTagDetailsTool = createTool({
 
     const versionable = hierarchy.classHierarchyMixin(masterTag._id, core.mixin.VersionableClass)
     const attributes = hierarchy.getAllAttributes(masterTagId, core.class.Doc)
+    const requiredAttributes = getRequiredCardCreateAttributes(hierarchy, masterTagId)
     const tags = await getApplicableTags(client, hierarchy, masterTagId)
 
     const result = {
@@ -137,7 +142,11 @@ export const cardMasterTagDetailsTool = createTool({
         attributes
           .entries()
           .filter(([, attr]) => attr.isCustom === true || !isCollaborativeAttribute(attr))
-          .map(([, attr]) => buildAttributeDetails(toolCtx, attr))
+          .map(async ([key, attr]) => {
+            const isTitle = key === 'title'
+            const details = await buildAttributeDetails(toolCtx, attr, isTitle || requiredAttributes.has(key))
+            return isTitle ? { ...details, nullable: false } : details
+          })
           .toArray()
       ),
       tags: await Promise.all(

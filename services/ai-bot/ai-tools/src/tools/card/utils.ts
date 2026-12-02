@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -36,6 +37,28 @@ const systemFields = new Set([
   'readonlyFields',
   '%hash%'
 ])
+
+const SEPARATE_CREATE_FIELDS = new Set(['title', 'space', 'content', 'parent'])
+
+/** Returns the required attributes shown in the card creation form, excluding its separate inputs. */
+export function getRequiredCardCreateAttributes (
+  hierarchy: Hierarchy,
+  masterTagId: Ref<MasterTag>
+): Map<string, AnyAttribute> {
+  const docAttributes = hierarchy.getAllAttributes(core.class.AttachedDoc)
+  return new Map(
+    Array.from(hierarchy.getAllAttributes(masterTagId, card.class.Card)).filter(
+      ([key, attr]) =>
+        attr.required === true &&
+        attr.hidden !== true &&
+        attr.showInCreate === true &&
+        attr.readonly !== true &&
+        !SEPARATE_CREATE_FIELDS.has(key) &&
+        (!docAttributes.has(key) || attr.editor !== undefined) &&
+        !hierarchy.isDerived(attr.type._class, core.class.Collection)
+    )
+  )
+}
 
 export function isSystemAttribute (attr: AnyAttribute): boolean {
   return systemFields.has(attr.name)
