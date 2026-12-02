@@ -27,7 +27,7 @@ import {
 } from './definition-package-model'
 import { prepareDefinitionPackageUpdate, type PreparedDefinitionPackageUpdate } from './definition-package-update'
 import type { DefinitionPackageDependency } from './definition-package-types'
-import type { DefinitionPackageDestination, DefinitionPackageInstallation } from './types'
+import type { DefinitionPackageDestination, DefinitionPackageDraftUpdate, DefinitionPackageInstallation } from './types'
 
 export interface PreparedDefinitionPackageTreeUpdate extends PreparedDefinitionPackageUpdate {
   installations: PreparedDefinitionPackageRecord[]
@@ -43,7 +43,8 @@ export async function prepareDefinitionPackageTreeUpdate (
   model: ModelDb,
   hierarchy: Hierarchy,
   supplementary: readonly Doc[] = [],
-  nested = false
+  nested = false,
+  draft?: DefinitionPackageDraftUpdate
 ): Promise<PreparedDefinitionPackageTreeUpdate> {
   validateResolvedDefinitionPackage(incoming)
   const plan = await prepareDefinitionPackageUpdate(
@@ -55,7 +56,8 @@ export async function prepareDefinitionPackageTreeUpdate (
     hierarchy,
     supplementary,
     nested,
-    true
+    true,
+    draft
   )
   const records: PreparedDefinitionPackageRecord[] = [
     { id: installed._id, installation: plan.installation, current: installed }

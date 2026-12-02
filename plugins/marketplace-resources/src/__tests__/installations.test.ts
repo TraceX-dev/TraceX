@@ -15,11 +15,15 @@ import core, { type Doc, type Ref } from '@hcengineering/core'
 import marketplace, {
   createDefinitionPackageRelease,
   prepareDefinitionPackageUpdate,
+  serializeDefinitionPackageRelease,
   type DefinitionPackageDestination,
+  type DefinitionPackageDraft,
+  type DefinitionPackageRelease,
   type DefinitionPackageInstallation
 } from '@hcengineering/marketplace'
 import { getClient } from '@hcengineering/presentation'
 import process from '@hcengineering/process'
+import * as catalog from '../catalog'
 import {
   disconnectDefinitionPackage,
   installDefinitionPackage,
@@ -112,7 +116,135 @@ async function release (value = source, version = '1.0.0'): ReturnType<typeof cr
   })
 }
 
+function draftSnapshot (value: DefinitionPackageRelease, revision: number): DefinitionPackageDraft {
+  const { author } = value.package
+  if (author === undefined) throw new Error('Missing draft author')
+  return {
+    _id: 'review-draft' as Ref<DefinitionPackageDraft>,
+    _class: marketplace.class.DefinitionPackageDraft,
+    space: core.space.Workspace,
+    name: 'Review',
+    author,
+    review: '',
+    release: serializeDefinitionPackageRelease(value),
+    revision,
+    modifiedOn: revision,
+    modifiedBy: core.account.System
+  }
+}
+
+function loadInstallation (
+  ws: ReturnType<typeof workspace>,
+  id: Ref<DefinitionPackageInstallation>
+): DefinitionPackageInstallation {
+  for (const [clazz, space, data, docId] of ws.createDoc.mock.calls) {
+    const doc: Doc = { ...data, _id: docId, _class: clazz, space, modifiedOn: 2, modifiedBy: core.account.System }
+    ws.docs.push(doc)
+  }
+  const installation = ws.docs.find((doc) => doc._id === id) as DefinitionPackageInstallation | undefined
+  if (installation === undefined) throw new Error('Missing installation')
+  return installation
+}
+
 describe('package workspace writes', () => {
+  it('updates the same draft installation in place without changing its package version', async () => {
+    const ws = workspace()
+    const initial = await release()
+    const incoming = await release(source.replace('label: Review', 'label: Updated draft'))
+    let draft = draftSnapshot(initial, 1)
+    ws.findOne.mockImplementation(async (clazz, query) => {
+      if (
+        clazz === marketplace.class.DefinitionPackageDraft &&
+        query._id === draft._id &&
+        query.revision === draft.revision
+      ) {
+        return draft
+      }
+      return ws.docs.find((doc) => doc._class === clazz && doc._id === query._id)
+    })
+    const installation = loadInstallation(ws, await installDefinitionPackage(initial, destinations, draft))
+    expect(installation.draft).toEqual({ id: draft._id, revision: 1 })
+    await expect(reviewDefinitionPackageUpdate(installation, initial, destinations, {}, draft)).rejects.toThrow(
+      'already installed or older'
+    )
+
+    draft = draftSnapshot(incoming, 2)
+    const otherDraft: DefinitionPackageDraft = { ...draft, _id: 'other-draft' as Ref<DefinitionPackageDraft> }
+    ws.findOne.mockResolvedValueOnce(otherDraft)
+    await expect(reviewDefinitionPackageUpdate(installation, incoming, destinations, {}, otherDraft)).rejects.toThrow(
+      'same SemVer precedence'
+    )
+    const preview = await reviewDefinitionPackageUpdate(installation, incoming, destinations, {}, draft)
+    expect(preview.blocked).toBe(false)
+    ws.createDoc.mockClear()
+    const reviewed = draft
+    draft = draftSnapshot(incoming, 3)
+    await expect(
+      updateDefinitionPackage(installation, incoming, destinations, {}, preview.fingerprint, reviewed)
+    ).rejects.toThrow('package draft changed')
+    expect(ws.updateDoc).not.toHaveBeenCalled()
+
+    draft = reviewed
+    await updateDefinitionPackage(installation, incoming, destinations, {}, preview.fingerprint, draft)
+    expect(ws.createDoc).not.toHaveBeenCalled()
+    expect(ws.updateDoc).toHaveBeenCalledWith(
+      process.class.Process,
+      core.space.Model,
+      installation.identities.review,
+      expect.objectContaining({ name: 'Updated draft' })
+    )
+    expect(ws.updateDoc).toHaveBeenCalledWith(
+      installation._class,
+      installation.space,
+      installation._id,
+      expect.objectContaining({ package: initial.package, draft: { id: draft._id, revision: 2 } })
+    )
+  })
+
+  it('links an older installation to a draft only when its baseline is in the draft history and is unpublished', async () => {
+    const ws = workspace()
+    const initial = await release()
+    const incoming = await release(source.replace('label: Review', 'label: Updated draft'))
+    const draft = draftSnapshot(incoming, 12)
+    const installation = loadInstallation(ws, await installDefinitionPackage(initial, destinations))
+    ws.findOne.mockImplementation(async (clazz) => {
+      if (clazz === marketplace.class.DefinitionPackageDraft) return draft
+      if (clazz === marketplace.class.DefinitionPackageInstallation) return installation
+    })
+    await expect(reviewDefinitionPackageUpdate(installation, incoming, destinations, {}, draft)).rejects.toThrow(
+      'same SemVer precedence'
+    )
+    delete installation.draft
+    await expect(reviewDefinitionPackageUpdate(installation, incoming, destinations, {}, draft)).rejects.toThrow(
+      'same SemVer precedence'
+    )
+
+    ws.findAll.mockImplementation(async (clazz, query) => {
+      if (clazz === core.class.TxUpdateDoc && query['operations.release'] === installation.release) {
+        return [{ operations: { revision: 9 } }]
+      }
+      return []
+    })
+    const hasMarketplace = jest.spyOn(catalog, 'hasMarketplace').mockReturnValue(true)
+    const download = jest.spyOn(catalog, 'downloadCatalogRelease').mockResolvedValue(installation.release)
+    try {
+      await expect(reviewDefinitionPackageUpdate(installation, incoming, destinations, {}, draft)).rejects.toThrow(
+        'same SemVer precedence'
+      )
+    } finally {
+      hasMarketplace.mockRestore()
+      download.mockRestore()
+    }
+    const preview = await reviewDefinitionPackageUpdate(installation, incoming, destinations, {}, draft)
+    await updateDefinitionPackage(installation, incoming, destinations, {}, preview.fingerprint, draft)
+    expect(ws.updateDoc).toHaveBeenCalledWith(
+      installation._class,
+      installation.space,
+      installation._id,
+      expect.objectContaining({ draft: { id: draft._id, revision: 12 } })
+    )
+  })
+
   it('installs a default discussion on the new type and applies changes through package updates', async () => {
     const ws = workspace()
     await installDefinitionPackage(await release(discussionModule), {})

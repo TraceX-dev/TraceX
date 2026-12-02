@@ -18,6 +18,7 @@
     parseDefinitionPackageRelease,
     TAG_PACKAGE_PARENT,
     type DefinitionPackageDestination,
+    type DefinitionPackageDraft,
     type DefinitionPackageInstallation,
     type DefinitionPackageRelease,
     type PreparedDefinitionPackageUpdate
@@ -41,6 +42,7 @@
 
   export let installation: DefinitionPackageInstallation
   export let source: string
+  export let draft: DefinitionPackageDraft | undefined = undefined
 
   const dispatch = createEventDispatcher<{ close: boolean }>()
   let incoming: DefinitionPackageRelease | undefined
@@ -102,7 +104,7 @@
     busy = true
     error = ''
     try {
-      preview = await reviewDefinitionPackageUpdate(installation, incoming, destinations, resolutions)
+      preview = await reviewDefinitionPackageUpdate(installation, incoming, destinations, resolutions, draft)
     } catch (cause) {
       preview = undefined
       error = cause instanceof Error ? cause.message : String(cause)
@@ -121,7 +123,7 @@
     busy = true
     error = ''
     try {
-      await updateDefinitionPackage(installation, incoming, destinations, resolutions, preview.fingerprint)
+      await updateDefinitionPackage(installation, incoming, destinations, resolutions, preview.fingerprint, draft)
       dispatch('close', true)
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -155,7 +157,10 @@
       <div class="flex-row-center flex-wrap flex-gap-3">
         <h2>{installation.name}</h2>
         {#if incoming !== undefined}<span class="version text-sm"
-            >v{installation.package.version} → v{incoming.package.version}</span
+            >v{installation.package.version}{#if installation.draft != null}
+              · r{installation.draft.revision}{/if}
+            → v{incoming.package.version}{#if draft !== undefined}
+              · r{draft.revision}{/if}</span
           >{/if}
       </div>
       <p class="text-sm content-dark-color"><Label label={marketplace.string.PackageUpdateExplanation} /></p>
@@ -205,7 +210,11 @@
           {#if changes.some((change) => change.class === process.class.Process && packageUpdateStatus(change, resolutions[change.key], preview?.blockedChanges.includes(change.key)) === 'update')}
             <Notice label={marketplace.string.ProcessChangesAffectActiveExecutions} />
           {/if}
-          {#if changes.length === 0}<Notice label={marketplace.string.NoDefinitionChanges} />{/if}
+          {#if changes.length === 0}
+            <Notice
+              label={draft === undefined ? marketplace.string.NoDefinitionChanges : marketplace.string.AlreadyMatches}
+            />
+          {/if}
           {#each changes as change (change.key)}
             <PackageUpdateChange
               {change}

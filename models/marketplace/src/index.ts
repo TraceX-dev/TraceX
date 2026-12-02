@@ -64,6 +64,9 @@ export class TDefinitionPackageInstallation extends TDoc implements DefinitionPa
 
   @Prop(TypeRecord(), marketplace.string.InstalledPackages)
     dependencies?: DefinitionPackageInstallation['dependencies']
+
+  @Prop(TypeRecord(), marketplace.string.PackageDrafts)
+    draft?: DefinitionPackageInstallation['draft']
 }
 
 export function createModel (builder: Builder): void {
