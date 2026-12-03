@@ -12,9 +12,12 @@
 
 import card from '@hcengineering/card'
 import core, {
+  AccountRole,
   NoMetricsContext,
   SortingOrder,
   type AccountUuid,
+  type ApplyOperations,
+  type Hierarchy,
   type ModelDb,
   type Ref,
   type TxOperations,
@@ -23,6 +26,7 @@ import core, {
 import marketplace, {
   createDefinitionPackageRelease,
   serializeDefinitionPackageRelease,
+  withDefinitionPackageDependencies,
   type CatalogPackage,
   type DefinitionPackageInstallation,
   type DefinitionPackageOwner
@@ -69,13 +73,15 @@ interface ModelDocument {
 
 function fixture (
   url: string | undefined = 'https://catalog.test/api',
-  allowed = true
+  allowed = true,
+  role = AccountRole.Maintainer
 ): {
   call: (name: string, args?: Record<string, unknown>) => Promise<CallToolResult>
   getConnection: jest.Mock
   findAll: jest.Mock
   findOne: jest.Mock
   apply: jest.Mock
+  findAttribute: jest.Mock
   modelDocuments: ModelDocument[]
 } {
   const modelDocuments: ModelDocument[] = []
@@ -86,12 +92,20 @@ function fixture (
     )
   )
   const model: Partial<ModelDb> = { findObject, findAllSync }
+  const findAttribute = jest.fn()
+  const hierarchy: Partial<Hierarchy> = { findAttribute, isDerived: (actual, expected) => actual === expected }
   const findAll = jest.fn().mockResolvedValue([])
   const findOne = jest.fn().mockResolvedValue(undefined)
   const apply = jest.fn()
-  const client: Partial<TxOperations> = { getModel: () => model as ModelDb, findAll, findOne, apply }
+  const client: Partial<TxOperations> = {
+    getModel: () => model as ModelDb,
+    getHierarchy: () => hierarchy as Hierarchy,
+    findAll,
+    findOne,
+    apply
+  }
   const token: Token = { account: 'manager' as AccountUuid, workspace: 'workspace' as WorkspaceUuid }
-  const connection: Partial<WorkspaceConnection> = { token, client: client as TxOperations }
+  const connection: Partial<WorkspaceConnection> = { token, client: client as TxOperations, role }
   const getConnection = jest.fn().mockResolvedValue(connection)
   const manager: Partial<WorkspaceManager> = { getConnection }
   const auth: TraceXAuthInfo = {
@@ -121,6 +135,7 @@ function fixture (
     findAll,
     findOne,
     apply,
+    findAttribute,
     modelDocuments,
     call: async (name, args = {}): Promise<CallToolResult> => {
       const invokeTool = register.mock.calls.find((call) => call[0] === name)?.[2] as (
@@ -198,15 +213,15 @@ describe('Marketplace discovery over MCP', () => {
     expect(ws.apply).not.toHaveBeenCalled()
   })
 
-  it('keeps MCP attachment limits authoritative when catalog data claims installation support', async () => {
+  it('reports MCP attachment capabilities independently of the catalog response', async () => {
     const ws = fixture()
     fetchMock.mockResolvedValue(
       Response.json({
         items: [entry],
         capabilities: {
-          installPackages: true,
-          attachProcessesToCardTypes: true,
-          declareExternalPackageDependencies: true
+          installPackages: false,
+          attachProcessesToCardTypes: false,
+          declareExternalPackageDependencies: false
         }
       })
     )
@@ -214,11 +229,11 @@ describe('Marketplace discovery over MCP', () => {
     expect(result.structuredContent).toMatchObject({
       items: [entry],
       capabilities: {
-        installPackages: false,
-        attachProcessesToCardTypes: false,
+        installPackages: true,
+        attachProcessesToCardTypes: true,
         declareExternalPackageDependencies: true
       },
-      instructions: expect.stringContaining('Do not copy, rewrite or embed the returned graph as a substitute')
+      instructions: expect.stringContaining('package_attach_processes')
     })
     expect(ws.apply).not.toHaveBeenCalled()
   })
@@ -248,12 +263,13 @@ describe('Marketplace discovery over MCP', () => {
         package: { id: entry.id, author, version: selected },
         latestVersion: '1.0.0',
         source: expect.stringContaining('processes:'),
-        capabilities: { attachProcessesToCardTypes: false, declareExternalPackageDependencies: true },
-        instructions: expect.stringContaining('this does not attach the child to another card type'),
+        capabilities: { attachProcessesToCardTypes: true, declareExternalPackageDependencies: true },
+        instructions: expect.stringContaining('package_add_dependency'),
         processes: [
           expect.objectContaining({
             member: 'review',
             requiredSlots: { approval: expect.objectContaining({ slotKind: 'process' }) },
+            externalSlots: { approval: expect.objectContaining({ slotKind: 'process' }) },
             resultType: expect.objectContaining({ _class: core.class.TypeNumber })
           })
         ]
@@ -298,6 +314,219 @@ describe('Marketplace discovery over MCP', () => {
   })
 })
 
+describe('Marketplace process attachment over MCP', () => {
+  const typeId = 'purchase-type'
+  const processBundle = `version: 2
+kind: process
+processes:
+  review:
+    label: Review
+    slots:
+      amount: {type: number}
+    states:
+      done: {}
+  notify:
+    label: Notify
+    states:
+      notified: {}
+`
+
+  async function setup (
+    options: { role?: AccountRole, allowed?: boolean, removed?: boolean, nested?: boolean } = {}
+  ): Promise<
+    ReturnType<typeof fixture> & {
+      createDoc: jest.Mock
+      commit: jest.Mock
+      match: jest.Mock
+      notMatch: jest.Mock
+      args: {
+        id: string
+        version: string
+        author?: AccountUuid
+        description?: string
+        contentHash: string
+        typeId: string
+        bindings: Record<string, Record<string, string>>
+      }
+    }
+  > {
+    const ws = fixture('https://catalog.test/api', options.allowed, options.role)
+    const cardType = { _id: typeId, _class: card.class.MasterTag, removed: options.removed }
+    ws.modelDocuments.push(cardType)
+    ws.findOne.mockImplementation(async (clazz: string) => (clazz === core.class.Class ? cardType : undefined))
+    ws.findAttribute.mockImplementation((owner, key) =>
+      owner === typeId && key === 'stored_amount' ? { type: { _class: core.class.TypeNumber } } : undefined
+    )
+    const child = await createDefinitionPackageRelease({
+      package: { id: 'vendor/archive', author: 'vendor', version: '2.0.0' },
+      source: 'version: 2\nkind: process\nprocesses:\n  archive:\n    label: Archive\n    states:\n      done: {}\n'
+    })
+    const packageRelease = await createDefinitionPackageRelease({
+      package: { id: entry.id, author, version: entry.version },
+      source:
+        options.nested === true
+          ? withDefinitionPackageDependencies(processBundle, {
+              archive: {
+                id: child.package.id,
+                author: 'vendor' as AccountUuid,
+                version: child.package.version,
+                contentHash: child.contentHash,
+                destinations: { archive: { masterTag: typeId as Process['masterTag'], bindings: {} } }
+              }
+            })
+          : processBundle
+    })
+    fetchMock.mockImplementation(async (input, request) => {
+      const url = new URL(String(input))
+      const release = url.searchParams.get('id') === child.package.id ? child : packageRelease
+      expect(new Headers(request?.headers).get('Authorization')).toBe('Bearer private-account-token')
+      return url.pathname.endsWith('/release')
+        ? new Response(serializeDefinitionPackageRelease(release))
+        : Response.json(release.package)
+    })
+    const createDoc = jest.fn().mockResolvedValue(undefined)
+    const commit = jest.fn().mockResolvedValue({ result: true })
+    const match = jest.fn()
+    const notMatch = jest.fn()
+    const batch: Partial<ApplyOperations> = { createDoc, commit, match, notMatch }
+    ws.apply.mockReturnValue(batch)
+    return {
+      ...ws,
+      createDoc,
+      commit,
+      match,
+      notMatch,
+      args: {
+        ...packageRelease.package,
+        contentHash: packageRelease.contentHash,
+        typeId,
+        bindings: { review: { amount: 'stored_amount' } }
+      }
+    }
+  }
+
+  it('attaches every process and its locked dependency in one conditional workspace batch', async () => {
+    const ws = await setup({ nested: true })
+    const result = await ws.call('package_attach_processes', ws.args)
+    expect(result.isError).not.toBe(true)
+    expect(result.structuredContent).toMatchObject({
+      created: true,
+      typeId,
+      package: { id: entry.id, author, version: entry.version },
+      processes: [
+        { member: 'review', processId: expect.any(String) },
+        { member: 'notify', processId: expect.any(String) }
+      ],
+      dependencyInstallations: { archive: expect.any(String) }
+    })
+    expect(ws.getConnection).toHaveBeenCalledWith('private-account-token', 'workspace', 'workspace', true)
+    expect(ws.apply).toHaveBeenCalledTimes(1)
+    expect(ws.match).toHaveBeenCalledWith(card.class.MasterTag, {
+      _id: typeId,
+      space: core.space.Model,
+      removed: { $ne: true }
+    })
+    expect(ws.commit).toHaveBeenCalledTimes(1)
+    const processes = ws.createDoc.mock.calls.filter(([clazz]) => clazz === process.class.Process)
+    const records = ws.createDoc.mock.calls.filter(
+      ([clazz]) => clazz === marketplace.class.DefinitionPackageInstallation
+    )
+    expect(processes).toHaveLength(3)
+    expect(records).toHaveLength(2)
+    const rootId: string = records[0][3]
+    const archiveId: string = records[1][3]
+    expect(result.structuredContent).toMatchObject({
+      installationId: rootId,
+      dependencyInstallations: { archive: archiveId }
+    })
+    expect(processes[0][2]).toMatchObject({
+      masterTag: typeId,
+      bindings: { amount: 'stored_amount' },
+      definitionPackageInstallation: { id: rootId, member: 'review' }
+    })
+    expect(records[0][2]).toMatchObject({ dependencies: { archive: archiveId } })
+    expect(records[1][2]).toMatchObject({ package: { id: 'vendor/archive', author: 'vendor' } })
+  })
+
+  it.each([true, false])('checks member availability when reusing a UI installation (%s)', async (available) => {
+    const ws = await setup()
+    expect((await ws.call('package_attach_processes', ws.args)).isError).not.toBe(true)
+    const [, , record] =
+      ws.createDoc.mock.calls.find(([clazz]) => clazz === marketplace.class.DefinitionPackageInstallation) ?? []
+    const installationId = 'existing-installation'
+    const definitions = ws.createDoc.mock.calls
+      .filter(([clazz]) => clazz === process.class.Process)
+      .map(([, , data, _id]) => ({
+        _id,
+        definitionPackageInstallation: { ...data.definitionPackageInstallation, id: installationId }
+      }))
+    ws.findAll.mockImplementation(async (clazz: string) =>
+      clazz === marketplace.class.DefinitionPackageInstallation
+        ? [{ ...record, _id: installationId }]
+        : available
+          ? definitions
+          : definitions.slice(0, 1)
+    )
+    ws.apply.mockClear()
+    const result = await ws.call('package_attach_processes', ws.args)
+    if (available) {
+      expect(result.structuredContent).toMatchObject({ installationId, created: false })
+    } else {
+      expect(JSON.stringify(result)).toContain('package_attachment_conflict')
+    }
+    expect(ws.apply).not.toHaveBeenCalled()
+  })
+
+  it('recovers the winning installation when a concurrent request writes the same attachment', async () => {
+    const ws = await setup()
+    ws.commit.mockImplementation(async () => {
+      const [, , record, id] =
+        ws.createDoc.mock.calls.find(([clazz]) => clazz === marketplace.class.DefinitionPackageInstallation) ?? []
+      ws.findOne.mockResolvedValueOnce({
+        ...record,
+        _id: id,
+        identities: { review: 'winner-review', notify: 'winner-notify' }
+      })
+      return { result: false }
+    })
+    const result = await ws.call('package_attach_processes', ws.args)
+    const [, , , id] =
+      ws.createDoc.mock.calls.find(([clazz]) => clazz === marketplace.class.DefinitionPackageInstallation) ?? []
+    expect(result.structuredContent).toMatchObject({
+      installationId: id,
+      created: false,
+      processes: [
+        { member: 'review', processId: 'winner-review' },
+        { member: 'notify', processId: 'winner-notify' }
+      ]
+    })
+    expect(ws.notMatch).toHaveBeenCalledWith(marketplace.class.DefinitionPackageInstallation, { _id: id })
+  })
+
+  it.each([
+    [{ allowed: false }, 'package_authoring_forbidden'],
+    [{ role: AccountRole.User }, 'package_attachment_forbidden'],
+    [{ removed: true }, 'invalid_card_type_id']
+  ])('rejects unauthorized or inactive targets (%j)', async (options, code) => {
+    const ws = await setup(options)
+    expect(JSON.stringify(await ws.call('package_attach_processes', ws.args))).toContain(code)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(ws.apply).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ bindings: {} }, 'processes.review.slots.amount'],
+    [{ bindings: { review: { amount: 'unknown' } } }, 'processes.review.slots.amount'],
+    [{ bindings: { review: { unknown: 'stored_amount' } } }, 'Unknown external slot'],
+    [{ bindings: { unknown: {} } }, 'Unknown process member'],
+    [{ contentHash: `sha256:${'0'.repeat(64)}` }, 'package_content_conflict']
+  ])('rejects invalid attachment arguments (%j) before writes', async (input, message) => {
+    const ws = await setup()
+    expect(JSON.stringify(await ws.call('package_attach_processes', { ...ws.args, ...input }))).toContain(message)
+    expect(ws.apply).not.toHaveBeenCalled()
+  })
+})
+
 describe('installed package reuse', () => {
   it('keeps repeated installations separate and uses bounded cursor pagination', async () => {
     const ws = fixture()
@@ -310,8 +539,8 @@ describe('installed package reuse', () => {
     expect((await ws.call('package_installed', { id: entry.id, author, limit: 1 })).structuredContent).toMatchObject({
       items: [{ installationId: first._id, package: first.package }],
       nextCursor: first._id,
-      capabilities: { installPackages: false, attachProcessesToCardTypes: false },
-      instructions: expect.stringContaining('MCP saves drafts without installing')
+      capabilities: { installPackages: true, attachProcessesToCardTypes: true },
+      instructions: expect.stringContaining('package_attach_processes')
     })
     expect(ws.findAll).toHaveBeenCalledWith(
       marketplace.class.DefinitionPackageInstallation,

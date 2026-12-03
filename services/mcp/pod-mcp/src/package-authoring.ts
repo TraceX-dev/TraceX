@@ -53,6 +53,7 @@ import type { TraceXAuthInfo } from './auth'
 import { jsonStructuredText, jsonText } from './mcp'
 import { readPackageAuthoringGuide } from './package-authoring-guide'
 import type { PackageAuthorizer } from './package-authoring-access'
+import { registerPackageAttachmentTool } from './package-attachment'
 import type { WorkspaceConnection, WorkspaceManager } from './workspace'
 import {
   PackageDiscoveryError,
@@ -62,9 +63,11 @@ import {
 } from './package-discovery'
 import {
   packageAuthoringGuideToolId,
+  packageAttachProcessesToolId,
   packageContractsToolId,
   packageCreateVersionDraftToolId,
   packageGetDraftToolId,
+  packageInspectInstalledToolId,
   packageInspectToolId,
   packageListDraftsToolId,
   packageSaveDraftToolId,
@@ -105,8 +108,8 @@ interface AddDependencyInput {
 const PACKAGE_AUTHORING_CAPABILITIES: Readonly<Record<string, boolean>> = {
   savePrivateDrafts: true,
   prepareInstalledProcessSlotBindings: true,
-  installPackages: false,
-  attachProcessesToCardTypes: false,
+  installPackages: true,
+  attachProcessesToCardTypes: true,
   declareExternalPackageDependencies: true,
   publishPackages: false,
   executeProcesses: false
@@ -393,11 +396,13 @@ export function registerPackageAuthoringTools (
         )
       }
       try {
-        const connection = await ctx.with(
-          'connect',
-          {},
-          async () => await manager.getConnection(auth.extra.accountToken, workspace, auth.extra.workspaceId)
-        )
+        const connection = await ctx.with('connect', {}, async () => {
+          // The REST client holds a model snapshot. Attachment and inspection need current definitions.
+          const args = [auth.extra.accountToken, workspace, auth.extra.workspaceId] as const
+          return tool === packageAttachProcessesToolId || tool === packageInspectInstalledToolId
+            ? await manager.getConnection(...args, true)
+            : await manager.getConnection(...args)
+        })
         if (connection.token.account !== auth.extra.account) {
           throw new PackageAuthoringError('account_mismatch', 'The workspace belongs to another account')
         }
@@ -453,6 +458,7 @@ export function registerPackageAuthoringTools (
       }
     })
   registerPackageDiscoveryTools(server, execute, auth, marketplaceUrl)
+  registerPackageAttachmentTool(server, execute, auth, marketplaceUrl)
   const workspace = { type: 'string', minLength: 1, description: `Exact workspace ID from ${meWorkspacesToolId}.` }
   server.registerTool(
     packageAuthoringGuideToolId,

@@ -54,7 +54,13 @@ describe('MCP tool naming', () => {
         expect.objectContaining({ title: 'List accessible workspaces' }),
         expect.any(Function)
       )
-      for (const name of ['card_type_add_field', 'card_type_rename_field']) {
+      for (const name of [
+        'card_type_add_field',
+        'card_type_rename_field',
+        'card_type_set_field_visibility',
+        'card_type_create_relation',
+        'card_type_create_tag'
+      ]) {
         expect(register).toHaveBeenCalledWith(
           name,
           expect.objectContaining({ annotations: expect.objectContaining({ readOnlyHint: false }) }),
@@ -64,6 +70,7 @@ describe('MCP tool naming', () => {
       const packageTools = register.mock.calls.filter(([name]) => name.startsWith('package_'))
       expect(packageTools.map(([name]) => name).sort()).toEqual([
         'package_add_dependency',
+        'package_attach_processes',
         'package_authoring_guide',
         'package_contracts',
         'package_create_version_draft',
@@ -81,12 +88,16 @@ describe('MCP tool naming', () => {
         expect(name).toMatch(/^[a-z][a-z0-9_]+$/)
         expect(definition.title).toEqual(expect.any(String))
         expect(definition.title?.length).toBeGreaterThan(0)
-        const writes =
-          name === 'package_save_draft' || name === 'package_create_version_draft' || name === 'package_add_dependency'
+        const writes = [
+          'package_save_draft',
+          'package_create_version_draft',
+          'package_add_dependency',
+          'package_attach_processes'
+        ].includes(name)
         expect(definition.annotations).toEqual({
           readOnlyHint: !writes,
           destructiveHint: name === 'package_save_draft' || name === 'package_add_dependency',
-          idempotentHint: !writes
+          idempotentHint: !writes || name === 'package_attach_processes'
         })
         expect(JSON.stringify(definition)).not.toMatch(/(?:package|my|card)\.[a-z_]+/)
       }

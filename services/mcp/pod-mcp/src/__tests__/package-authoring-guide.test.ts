@@ -74,6 +74,8 @@ describe('shipped MCP authoring documentation without repository access', () => 
     expect(reuse.content).toEqual(expect.stringContaining('Do not copy, rewrite or embed its graph'))
     expect(reuse.content).toEqual(expect.stringContaining('Processes → From Marketplace'))
     expect(reuse.content).toEqual(expect.stringContaining('package_add_dependency'))
+    expect(reuse.content).toEqual(expect.stringContaining('package_attach_processes'))
+    expect(reuse.content).not.toEqual(expect.stringContaining('remain unavailable through MCP'))
     expect(reuse.content).toEqual(expect.stringContaining('$parent.<member>'))
     expect(reuse).not.toHaveProperty('sections')
     const preferences = await readPackageAuthoringGuide('Design preferences')
