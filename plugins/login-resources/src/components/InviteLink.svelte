@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
+  import core, { AccountRole, getCurrentAccount, hasAccountRole, type Ref, type UserGroup } from '@hcengineering/core'
   import { getResource } from '@hcengineering/platform'
   import { copyTextToClipboard, createQuery } from '@hcengineering/presentation'
   import setting, { RoleCapability, settingId } from '@hcengineering/setting'
@@ -31,6 +31,7 @@
   import {
     type AnySvelteComponent,
     Button,
+    DropdownLabels,
     getCurrentResolvedLocation,
     Label,
     locationToUrl,
@@ -47,6 +48,7 @@
   interface CreatedLink extends InviteLinkParams {
     url: string
     role: AccountRole
+    groups: Array<Ref<UserGroup>>
     createdOn: number
   }
 
@@ -71,6 +73,17 @@
 
   let canGenerateInviteLinks = false
   let userRoleSelect: AnySvelteComponent | undefined
+
+  // Members joining by the link are added to these groups; only maintainers may choose them
+  let groups: Array<Ref<UserGroup>> = []
+  let allGroups: UserGroup[] = []
+  const groupsQuery = createQuery()
+  $: if (isOwnerOrMaintainer) {
+    groupsQuery.query(core.class.UserGroup, {}, (result) => {
+      allGroups = [...result].sort((left, right) => left.name.localeCompare(right.name))
+    })
+  }
+  $: groupItems = allGroups.map((group) => ({ id: group._id, label: group.name }))
 
   query.query(setting.class.InviteSettings, {}, (set) => {
     const state = resolveInviteSettings(set?.[0])
@@ -103,8 +116,8 @@
     creating = true
     linkError = false
     try {
-      const url = await getInviteLink(expHours, emailMask, limit, selectedRole)
-      created = { url, expHours, limit, role: selectedRole, createdOn: Date.now() }
+      const url = await getInviteLink(expHours, emailMask, limit, selectedRole, undefined, groups)
+      created = { url, expHours, limit, role: selectedRole, groups, createdOn: Date.now() }
     } catch {
       linkError = true
     } finally {
@@ -185,6 +198,33 @@
           <InviteUsesSelect bind:value={limit} disabled={!isOwnerOrMaintainer} on:change={() => (touched = true)} />
         </div>
       </div>
+      {#if isOwnerOrMaintainer && groupItems.length > 0}
+        <div class="flex-between flex-gap-4">
+          <span class="font-medium caption-color"><Label label={core.string.UserGroups} /></span>
+          <div class="control">
+            <DropdownLabels
+              icon={setting.icon.UserGroups}
+              justify={'left'}
+              width={'100%'}
+              items={groupItems}
+              multiselect
+              selected={groups}
+              label={core.string.UserGroups}
+              kind={'regular'}
+              size={'medium'}
+              dataId={'invite-link-groups'}
+              on:selected={(event) => {
+                groups = event.detail ?? []
+              }}
+            >
+              <svelte:fragment slot="content" let:selected>
+                {@const count = Array.isArray(selected) ? selected.length : 0}
+                <Label label={count > 0 ? core.string.NumberUserGroups : core.string.UserGroups} params={{ count }} />
+              </svelte:fragment>
+            </DropdownLabels>
+          </div>
+        </div>
+      {/if}
       {#if unsafe}
         <Notice kind={'warning'} label={login.string.UnlimitedInviteWarning} />
       {/if}
