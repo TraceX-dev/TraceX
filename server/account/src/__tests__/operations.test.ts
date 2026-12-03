@@ -123,6 +123,7 @@ describe('account operations', () => {
       update: jest.fn()
     },
     consumeInviteUse: jest.fn(),
+    getWorkspaceMemberInvite: jest.fn(async () => null),
     getWorkspaceRole: jest.fn(),
     getWorkspaceMembers: jest.fn(),
     unassignWorkspace: jest.fn(),
@@ -259,6 +260,73 @@ describe('account operations', () => {
         })
       ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
     })
+
+    test('stores user groups and the creator of an invite with groups', async () => {
+      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
+      ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
+      ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.Maintainer)
+      ;(mockDb.invite.insertOne as jest.Mock).mockResolvedValue('group-invite')
+
+      await createInvite(mockCtx, mockDb, mockBranding, mockToken, {
+        exp: 60 * 60 * 1000,
+        email: 'guest@example.com',
+        limit: 1,
+        role: AccountRole.Guest,
+        groups: ['group-a', 'group-b', 'group-a']
+      })
+
+      expect(mockDb.invite.insertOne).toHaveBeenCalledWith(
+        expect.objectContaining({ userGroups: ['group-a', 'group-b'], createdBy: mockAccount.uuid })
+      )
+    })
+
+    test('allows invites with groups only for maintainers and above', async () => {
+      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
+      ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
+      ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.User)
+
+      await expect(
+        createInvite(mockCtx, mockDb, mockBranding, mockToken, {
+          exp: 60 * 60 * 1000,
+          emailMask: '',
+          limit: 1,
+          role: AccountRole.Guest,
+          groups: ['group-a']
+        })
+      ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+      expect(mockDb.invite.insertOne).not.toHaveBeenCalled()
+    })
+
+    test('rejects invalid groups', async () => {
+      await expect(
+        createInvite(mockCtx, mockDb, mockBranding, mockToken, {
+          exp: 60 * 60 * 1000,
+          emailMask: '',
+          limit: 1,
+          role: AccountRole.Guest,
+          groups: ['a,b']
+        })
+      ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {})))
+      expect(mockDb.invite.insertOne).not.toHaveBeenCalled()
+    })
+
+    test('does not store groups for an invite without them', async () => {
+      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
+      ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
+      ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.User)
+
+      await createInvite(mockCtx, mockDb, mockBranding, mockToken, {
+        exp: 60 * 60 * 1000,
+        email: 'user@example.com',
+        limit: 1,
+        role: AccountRole.User,
+        groups: []
+      })
+
+      expect(mockDb.invite.insertOne).toHaveBeenCalledWith(
+        expect.not.objectContaining({ userGroups: expect.anything() })
+      )
+    })
   })
 
   describe('manage invite links', () => {
@@ -294,6 +362,19 @@ describe('account operations', () => {
         isShareLink: true,
         revokedOn: null
       })
+    })
+
+    test('lists the user groups of a link', async () => {
+      ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.Maintainer)
+      ;(mockDb.invite.find as jest.Mock).mockResolvedValue([
+        { id: 'groups', expiresOn: -1, remainingUses: -1, role: AccountRole.Guest, userGroups: ['group-a'] },
+        { id: 'plain', expiresOn: -1, remainingUses: -1, role: AccountRole.Guest, userGroups: null }
+      ])
+
+      const links = await getActiveInviteLinks(mockCtx, mockDb, mockBranding, mockToken)
+
+      expect(links.find((link) => link.id === 'groups')?.groups).toEqual(['group-a'])
+      expect(links.find((link) => link.id === 'plain')).not.toHaveProperty('groups')
     })
 
     test('hides links granting a higher role than the caller has', async () => {
@@ -752,6 +833,7 @@ describe('account operations', () => {
       userProfile: {
         insertOne: jest.fn()
       },
+      getWorkspaceMemberInvite: jest.fn(async () => null),
       getWorkspaceRole: jest.fn(),
       assignWorkspace: jest.fn(),
       updateWorkspaceRole: jest.fn(),
@@ -3566,6 +3648,7 @@ describe('getSubscriptions', () => {
       subscription: {
         find: jest.fn()
       },
+      getWorkspaceMemberInvite: jest.fn(async () => null),
       getWorkspaceRole: jest.fn()
     }
   })
@@ -3725,6 +3808,7 @@ describe('merge specified persons', () => {
       socialId: {
         find: jest.fn().mockResolvedValue([])
       },
+      getWorkspaceMemberInvite: jest.fn(async () => null),
       getWorkspaceRole: jest.fn().mockResolvedValue(null)
     }
     ;(decodeTokenVerbose as jest.Mock).mockReturnValue({

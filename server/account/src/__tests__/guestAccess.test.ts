@@ -47,6 +47,7 @@ const personalGuest = 'personal-guest' as AccountUuid
 const methods = getMethods()
 
 const db = {
+  getWorkspaceMemberInvite: jest.fn(async () => null),
   getWorkspaceRole: jest.fn(),
   getWorkspaceRoles: jest.fn(),
   person: { findOne: jest.fn(), update: jest.fn() },

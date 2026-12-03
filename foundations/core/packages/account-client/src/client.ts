@@ -88,7 +88,8 @@ export interface AccountClient {
   restorePassword: (password: string) => Promise<LoginInfo>
   confirm: () => Promise<LoginInfo>
   requestPasswordReset: (email: string) => Promise<void>
-  sendInvite: (email: string, role: AccountRole) => Promise<void>
+  /** `groups`: user groups the invited member is added to. Requires Maintainer or Owner. */
+  sendInvite: (email: string, role: AccountRole, groups?: string[]) => Promise<void>
   resendInvite: (email: string, role: AccountRole) => Promise<void>
   createInviteLink: (
     email: string,
@@ -97,7 +98,8 @@ export interface AccountClient {
     firstName: string,
     lastName: string,
     navigateUrl?: string,
-    expHours?: number
+    expHours?: number,
+    groups?: string[]
   ) => Promise<string>
   leaveWorkspace: (account: AccountUuid) => Promise<LoginInfo | null>
   changeUsername: (first: string, last: string) => Promise<void>
@@ -113,7 +115,14 @@ export interface AccountClient {
     workspaceUrl: string
   ) => Promise<WorkspaceLoginInfo>
   join: (email: string, password: string, inviteId: string, workspaceUrl: string) => Promise<WorkspaceLoginInfo>
-  createInvite: (exp: number, emailMask: string, limit: number, role: AccountRole) => Promise<string>
+  /** `groups`: user groups members joining by the link are added to. Requires Maintainer or Owner. */
+  createInvite: (
+    exp: number,
+    emailMask: string,
+    limit: number,
+    role: AccountRole,
+    groups?: string[]
+  ) => Promise<string>
   getActiveInviteLinks: () => Promise<ManagedInviteLink[]>
   revokeInviteLink: (id: string) => Promise<void>
   /**
@@ -469,10 +478,10 @@ class AccountClientImpl implements AccountClient {
     await this.rpc(request)
   }
 
-  async sendInvite (email: string, role: AccountRole): Promise<void> {
+  async sendInvite (email: string, role: AccountRole, groups?: string[]): Promise<void> {
     const request = {
       method: 'sendInvite' as const,
-      params: { email, role }
+      params: { email, role, ...(groups !== undefined ? { groups } : {}) }
     }
 
     await this.rpc(request)
@@ -494,11 +503,12 @@ class AccountClientImpl implements AccountClient {
     firstName: string,
     lastName: string,
     navigateUrl?: string,
-    expHours?: number
+    expHours?: number,
+    groups?: string[]
   ): Promise<string> {
     const request = {
       method: 'createInviteLink' as const,
-      params: { email, role, autoJoin, firstName, lastName, navigateUrl, expHours }
+      params: { email, role, autoJoin, firstName, lastName, navigateUrl, expHours, groups }
     }
 
     return await this.rpc(request)
@@ -618,10 +628,16 @@ class AccountClientImpl implements AccountClient {
     return await this.rpc(request)
   }
 
-  async createInvite (exp: number, emailMask: string, limit: number, role: AccountRole): Promise<string> {
+  async createInvite (
+    exp: number,
+    emailMask: string,
+    limit: number,
+    role: AccountRole,
+    groups?: string[]
+  ): Promise<string> {
     const request = {
       method: 'createInvite' as const,
-      params: { exp, emailMask, limit, role, isShareLink: true }
+      params: { exp, emailMask, limit, role, isShareLink: true, ...(groups !== undefined ? { groups } : {}) }
     }
 
     return await this.rpc(request)

@@ -68,7 +68,8 @@ export function getMigrations (ns: string): [string, string][] {
     getV32Migration(ns),
     getV33Migration(ns),
     getV34Migration(ns),
-    getV35Migration(ns)
+    getV35Migration(ns),
+    getV36Migration(ns)
   ]
 }
 
@@ -884,6 +885,21 @@ function getV35Migration (ns: string): [string, string] {
     CREATE INDEX IF NOT EXISTS audit_events_workspace_time_idx ON ${ns}.audit_events (workspace_uuid, occurred_at DESC, event_id DESC);
     CREATE INDEX IF NOT EXISTS audit_events_actor_time_idx ON ${ns}.audit_events (actor_account_uuid, occurred_at DESC, event_id DESC);
     CREATE INDEX IF NOT EXISTS audit_events_event_time_idx ON ${ns}.audit_events (event, occurred_at DESC, event_id DESC);
+    `
+  ]
+}
+
+function getV36Migration (ns: string): [string, string] {
+  return [
+    'account_db_v36_invite_groups',
+    `
+    -- User groups a member joining by the invite is added to
+    ALTER TABLE ${ns}.invite
+    ADD COLUMN IF NOT EXISTS user_groups TEXT[];
+
+    -- Invite a member joined by: its groups are applied when the member's employee is activated
+    ALTER TABLE ${ns}.workspace_members
+    ADD COLUMN IF NOT EXISTS joined_by_invite ${types.int8};
     `
   ]
 }

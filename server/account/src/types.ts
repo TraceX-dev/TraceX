@@ -152,6 +152,8 @@ export interface WorkspaceInvite {
   role: AccountRole
   autoJoin?: boolean
   isShareLink?: boolean
+  /** User groups (`core.class.UserGroup` ids) a member joining by the invite is added to. */
+  userGroups?: string[] | null
   createdBy?: AccountUuid
   createdOn?: Timestamp
   revokedOn?: Timestamp | null
@@ -383,6 +385,14 @@ export interface AccountDB {
   ) => Promise<void>
   unassignWorkspace: (accountId: AccountUuid, workspaceId: WorkspaceUuid) => Promise<void>
   getWorkspaceRole: (accountId: AccountUuid, workspaceId: WorkspaceUuid) => Promise<AccountRole | null>
+  /** Remembers the invite a member joined by, whose user groups the workspace applies to the member. */
+  setWorkspaceMemberInvite: (
+    accountId: AccountUuid,
+    workspaceId: WorkspaceUuid,
+    inviteId: string | null
+  ) => Promise<void>
+  /** The invite a member joined by, if its user groups are to be applied. */
+  getWorkspaceMemberInvite: (accountId: AccountUuid, workspaceId: WorkspaceUuid) => Promise<string | null>
   getWorkspaceRoles: (accountId: AccountUuid) => Promise<Map<WorkspaceUuid, AccountRole>>
   getWorkspaceMembers: (workspaceId: WorkspaceUuid) => Promise<WorkspaceMemberInfo[]>
   getAccountWorkspaces: (accountId: AccountUuid) => Promise<WorkspaceInfoWithStatus[]>
@@ -549,6 +559,7 @@ export interface ManagedInviteLink {
   expiresOn: Timestamp
   remainingUses: number
   role: AccountRole
+  groups?: string[]
   createdBy?: AccountUuid
   createdOn?: Timestamp
 }
