@@ -177,7 +177,7 @@ function draft (release: string): DefinitionPackageDraft {
 
 describe('MCP package authoring', () => {
   it.each(['package_authoring_guide', 'package_contracts', 'package_validate'])(
-    'reports the supported draft workflow and unavailable attachment operations in %s',
+    'reports the draft and workspace attachment capabilities in %s',
     async (name) => {
       const ws = fixture()
       const result = await ws.call(name, { source })
@@ -186,8 +186,8 @@ describe('MCP package authoring', () => {
         capabilities: {
           savePrivateDrafts: true,
           prepareInstalledProcessSlotBindings: true,
-          installPackages: false,
-          attachProcessesToCardTypes: false,
+          installPackages: true,
+          attachProcessesToCardTypes: true,
           declareExternalPackageDependencies: true,
           publishPackages: false,
           executeProcesses: false

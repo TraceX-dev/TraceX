@@ -15,17 +15,17 @@
 
 import card from '@hcengineering/card'
 import core, {
-  AccountRole,
   DateRangeMode,
   generateId,
   IndexKind,
-  roleOrder,
   type AnyAttribute,
   type ApplyOperations,
   type ArrOf,
   type Class,
   type Data,
   type Doc,
+  type DocumentQuery,
+  type DocumentUpdate,
   type Enum,
   type EnumOf,
   type Ref,
@@ -41,6 +41,7 @@ import { jsonStructuredText, jsonText } from '../../mcp'
 import type { WorkspaceManager } from '../../workspace'
 import { meWorkspacesToolId } from '../me/tool-ids'
 import { packageAuthoringGuideToolId } from '../package/tool-ids'
+import { CardTypeError, findActiveModelClass, requireCardTypeEditor } from './type-access'
 
 const DATE_TYPE: TypeDate = {
   _class: core.class.TypeDate,
@@ -72,10 +73,10 @@ type FieldType =
 interface FieldInput {
   workspace: string
   typeId: string
-  label: string
 }
 
 interface AddFieldInput extends FieldInput {
+  label: string
   type: FieldType
   description?: string
   required?: boolean
@@ -83,24 +84,31 @@ interface AddFieldInput extends FieldInput {
   showInCreate?: boolean
 }
 
-interface RenameFieldInput extends FieldInput {
+interface ExistingFieldInput extends FieldInput {
   key: string
 }
 
-interface FieldResult {
-  id: Ref<AnyAttribute>
-  key: string
+interface RenameFieldInput extends ExistingFieldInput {
   label: string
 }
 
-class CardTypeError extends Error {
-  constructor (
-    readonly code: string,
-    message: string
-  ) {
-    super(message)
-    this.name = 'CardTypeError'
-  }
+interface SetFieldVisibilityInput extends ExistingFieldInput {
+  showInForm?: boolean
+  showInCreate?: boolean
+}
+
+interface FieldIdentity {
+  id: Ref<AnyAttribute>
+  key: string
+}
+
+interface FieldResult extends FieldIdentity {
+  label: string
+}
+
+interface FieldVisibilityResult extends FieldIdentity {
+  showInForm: boolean
+  showInCreate: boolean
 }
 
 async function resolveFieldType (client: TxOperations, type: FieldType): Promise<Type<unknown>> {
@@ -176,58 +184,90 @@ async function addField (client: TxOperations, owner: Class<Doc>, args: AddField
   return { id, key, label }
 }
 
-async function renameField (client: TxOperations, owner: Class<Doc>, args: RenameFieldInput): Promise<FieldResult> {
+async function loadField (client: TxOperations, owner: Class<Doc>, key: string): Promise<AnyAttribute> {
   const attribute = await client.findOne(core.class.Attribute, {
     space: core.space.Model,
     attributeOf: owner._id,
-    name: args.key
+    name: key
   })
   if (attribute === undefined) {
     throw new CardTypeError('card_type_field_not_found', 'Use the field key and ownerId from card_master_tag_details.')
   }
+  return attribute
+}
 
+async function updateField (
+  client: TxOperations,
+  owner: Class<Doc>,
+  attribute: AnyAttribute,
+  previous: DocumentQuery<AnyAttribute>,
+  update: DocumentUpdate<AnyAttribute>
+): Promise<void> {
+  const batch = editCardType(client, owner)
+  batch.match(core.class.Attribute, {
+    _id: attribute._id,
+    attributeOf: owner._id,
+    name: attribute.name,
+    ...previous
+  })
+  await batch.update(attribute, update)
+  if (!(await batch.commit()).result) {
+    throw new CardTypeError(
+      'card_type_field_changed',
+      'The field changed. Reload the card type details before retrying.'
+    )
+  }
+}
+
+async function renameField (client: TxOperations, owner: Class<Doc>, args: RenameFieldInput): Promise<FieldResult> {
+  const attribute = await loadField(client, owner, args.key)
   const label = args.label.trim()
   const newLabel = getEmbeddedLabel(label)
   if (attribute.label !== newLabel) {
-    const batch = editCardType(client, owner)
-    batch.match(core.class.Attribute, {
-      _id: attribute._id,
-      attributeOf: owner._id,
-      name: attribute.name,
-      label: attribute.label
-    })
-    await batch.update(attribute, { label: newLabel })
-    if (!(await batch.commit()).result) {
-      throw new CardTypeError(
-        'card_type_field_changed',
-        'The field changed. Reload the card type details before retrying.'
-      )
-    }
+    await updateField(client, owner, attribute, { label: attribute.label }, { label: newLabel })
   }
   return { id: attribute._id, key: attribute.name, label }
 }
 
+async function setFieldVisibility (
+  client: TxOperations,
+  owner: Class<Doc>,
+  args: SetFieldVisibilityInput
+): Promise<FieldVisibilityResult> {
+  if (args.showInForm === undefined && args.showInCreate === undefined) {
+    throw new CardTypeError('field_visibility_required', 'Supply showInForm, showInCreate, or both.')
+  }
+  const attribute = await loadField(client, owner, args.key)
+  const inForm = attribute.showInForm === true
+  const inCreate = attribute.showInCreate === true
+  const showInForm = args.showInForm ?? inForm
+  const showInCreate = args.showInCreate ?? inCreate
+  if (showInForm !== inForm || showInCreate !== inCreate) {
+    const previous: DocumentQuery<AnyAttribute> = {
+      showInForm: inForm ? true : { $ne: true },
+      showInCreate: inCreate ? true : { $ne: true }
+    }
+    const update: DocumentUpdate<AnyAttribute> = {
+      ...(showInForm === inForm ? {} : { showInForm }),
+      ...(showInCreate === inCreate ? {} : { showInCreate })
+    }
+    await updateField(client, owner, attribute, previous, update)
+  }
+  return { id: attribute._id, key: attribute.name, showInForm, showInCreate }
+}
+
 /** Registers workspace model edits for authenticated MCP users with a maintainer role or higher. */
 export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, manager: WorkspaceManager): void {
-  async function execute<T extends FieldInput> (
+  async function execute<T extends FieldInput, R extends FieldIdentity> (
     args: T,
-    operation: (client: TxOperations, owner: Class<Doc>, args: T) => Promise<FieldResult>
+    operation: (client: TxOperations, owner: Class<Doc>, args: T) => Promise<R>
   ): Promise<CallToolResult> {
     const { workspace, typeId } = args
     try {
       const { client, role } = await manager.getConnection(auth.extra.accountToken, workspace, auth.extra.workspaceId)
-      if (!(roleOrder[role] >= roleOrder[AccountRole.Maintainer])) {
-        throw new CardTypeError(
-          'card_type_edit_forbidden',
-          'Editing card types requires a workspace maintainer or owner.'
-        )
-      }
-      const owner = await client.findOne(core.class.Class, { _id: typeId as Ref<Class<Doc>>, space: core.space.Model })
-      if (
-        owner === undefined ||
-        (owner._class !== card.class.MasterTag && owner._class !== card.class.Tag) ||
-        ('removed' in owner && owner.removed === true)
-      ) {
+      requireCardTypeEditor(role)
+      const owner = await findActiveModelClass(client, typeId)
+      if (owner === undefined || (owner._class !== card.class.MasterTag && owner._class !== card.class.Tag)) {
         throw new CardTypeError(
           'invalid_card_type_id',
           'Use an active card type or tag ID from card_master_tag_details.'
@@ -251,19 +291,30 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
     }
   }
 
-  const properties = {
+  const typeProperties = {
     workspace: { type: 'string', minLength: 1, description: `Exact workspace ID from ${meWorkspacesToolId}.` },
-    typeId: { type: 'string', minLength: 1, description: 'Card type or tag ID from card_master_tag_details.' },
-    label: { type: 'string', pattern: '\\S', description: 'Display label for the field.' }
+    typeId: { type: 'string', minLength: 1, description: 'Card type or tag ID from card_master_tag_details.' }
   }
-  const required = ['workspace', 'typeId', 'label']
+  const existingFieldProperties = {
+    ...typeProperties,
+    typeId: { ...typeProperties.typeId, description: 'The field ownerId from card_master_tag_details.' },
+    key: { type: 'string', minLength: 1, description: 'Stable field key from card_master_tag_details.' }
+  }
+  const label = { type: 'string', pattern: '\\S', description: 'Display label for the field.' }
+  const visibilityProperties = {
+    showInForm: { type: 'boolean', description: 'Show in public form. Set false to switch it off.' },
+    showInCreate: { type: 'boolean', description: 'Show when creating a card. Set false to switch it off.' }
+  }
+  const resultProperties = {
+    workspace: { type: 'string' },
+    typeId: { type: 'string' },
+    id: { type: 'string' },
+    key: { type: 'string' }
+  }
   const outputSchema = fromJsonSchema({
     type: 'object',
     properties: {
-      workspace: { type: 'string' },
-      typeId: { type: 'string' },
-      id: { type: 'string' },
-      key: { type: 'string' },
+      ...resultProperties,
       label: { type: 'string' }
     },
     required: ['workspace', 'typeId', 'id', 'key', 'label']
@@ -277,7 +328,8 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
       inputSchema: fromJsonSchema<AddFieldInput>({
         type: 'object',
         properties: {
-          ...properties,
+          ...typeProperties,
+          label,
           type: {
             oneOf: [
               {
@@ -309,10 +361,9 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
           },
           description: { type: 'string' },
           required: { type: 'boolean', description: 'Require a value in the card editor.' },
-          showInForm: { type: 'boolean' },
-          showInCreate: { type: 'boolean' }
+          ...visibilityProperties
         },
-        required: [...required, 'type'],
+        required: ['workspace', 'typeId', 'label', 'type'],
         additionalProperties: false
       }),
       outputSchema
@@ -330,15 +381,39 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
       inputSchema: fromJsonSchema<RenameFieldInput>({
         type: 'object',
         properties: {
-          ...properties,
-          typeId: { ...properties.typeId, description: 'The field ownerId from card_master_tag_details.' },
-          key: { type: 'string', minLength: 1, description: 'Stable field key from card_master_tag_details.' }
+          ...existingFieldProperties,
+          label
         },
-        required: [...required, 'key'],
+        required: ['workspace', 'typeId', 'key', 'label'],
         additionalProperties: false
       }),
       outputSchema
     },
     async (args) => await execute(args, renameField)
+  )
+
+  server.registerTool(
+    'card_type_set_field_visibility',
+    {
+      title: 'Set card type field form visibility',
+      description:
+        'Sets Show in public form and Show when creating a card for an existing field on a card type or tag. ' +
+        'Use the field key and ownerId from card_master_tag_details. Supply either switch or both. ' +
+        'A switch omitted from the request keeps its current setting. Changes to a parent field apply where it is inherited.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      inputSchema: fromJsonSchema<SetFieldVisibilityInput>({
+        type: 'object',
+        properties: { ...existingFieldProperties, ...visibilityProperties },
+        required: ['workspace', 'typeId', 'key'],
+        anyOf: [{ required: ['showInForm'] }, { required: ['showInCreate'] }],
+        additionalProperties: false
+      }),
+      outputSchema: fromJsonSchema({
+        type: 'object',
+        properties: { ...resultProperties, ...visibilityProperties },
+        required: ['workspace', 'typeId', 'id', 'key', 'showInForm', 'showInCreate']
+      })
+    },
+    async (args) => await execute(args, setFieldVisibility)
   )
 }

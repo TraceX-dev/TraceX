@@ -39,9 +39,17 @@ import { type McpConfig } from './config'
 import { createMcpTokenVerifier, type TraceXAuthInfo } from './auth'
 import { jsonStructuredText, jsonText } from './mcp'
 import { registerCardTypeTools } from './tools/card/type-fields'
+import { registerCardTypeRelationTool } from './tools/card/type-relations'
+import { registerCardTypeTagTool } from './tools/card/type-tags'
+import { adaptCardTool } from './tools/card/card-adapters'
 import { registerMeWorkspacesTool } from './tools/me/workspaces'
 import { meWorkspacesToolId } from './tools/me/tool-ids'
-import { packageAuthoringGuideToolId, packageListDraftsToolId } from './tools/package/tool-ids'
+import {
+  packageAddDependencyToolId,
+  packageAttachProcessesToolId,
+  packageAuthoringGuideToolId,
+  packageListDraftsToolId
+} from './tools/package/tool-ids'
 import type { WorkspaceConnection, WorkspaceManager } from './workspace'
 import { registerPackageAuthoringTools } from './package-authoring'
 import { createPackageAuthorizer, type PackageAuthorizer } from './package-authoring-access'
@@ -51,7 +59,7 @@ const SERVER_VERSION = '0.1.0'
 const SERVER_INSTRUCTIONS = `Use only authorized TraceX workspaces. Never request or expose tokens. Discover IDs and fields through read-only tools and follow their schemas. Mutate only with user intent, reload existing objects, respect readonly/history errors and report the target workspace.
 
 Call ${meWorkspacesToolId} to discover workspaces authorized by this connection. A connection may be restricted to one workspace. Every other tool requires the exact workspace ID returned by ${meWorkspacesToolId}. There is no implicit current or last-used workspace. When the intended workspace is ambiguous, ask the user before proceeding. Do not guess from duplicate workspace or object names. State the target workspace when reporting changes.
-For packages, read ${packageAuthoringGuideToolId}, then only relevant sections and installed contracts. Find an existing private draft by name with ${packageListDraftsToolId} when its ID is unknown. Own technical choices; do not ask managers to select triggers, storage keys or process architecture. Record reasonable assumptions in the draft review. Ask concise business questions only for material contradictions, outcome-changing missing rules or unconfirmed required capabilities. Search reusable packages before new logic; never invent APIs or runtime behavior. To add a Marketplace process to a card package draft, follow Reusing a Marketplace process and use package_add_dependency with the verified release lock and parent bindings. Do not copy, rewrite or add a wrapper process. Validate and save the requested draft with its dependencies; UI installation applies the complete tree later. MCP never installs, executes or publishes. The guide distinguishes draft edits from new package versions.
+For packages, read ${packageAuthoringGuideToolId}, then only relevant sections and installed contracts. Find an existing private draft by name with ${packageListDraftsToolId} when its ID is unknown. Own technical choices; do not ask managers to select triggers, storage keys or process architecture. Record reasonable assumptions in the draft review. Ask concise business questions only for material contradictions, outcome-changing missing rules or unconfirmed required capabilities. Search reusable packages before new logic; never invent APIs or runtime behavior. Follow Reusing a Marketplace process. Use ${packageAttachProcessesToolId} for an existing card type and ${packageAddDependencyToolId} to save a verified release lock and parent bindings in a private draft. Validate and save the requested draft with its dependencies. MCP package tools do not start executions or publish releases. The guide distinguishes draft edits from new package versions.
 
 Prefer narrow queries, practical limits and structuredContent. Reuse retrieved guidance and contracts during the task instead of repeatedly loading whole documents or unchanged YAML. Correct invalid arguments from tool diagnostics.`
 
@@ -143,9 +151,12 @@ export function createMcpServer (
 
   registerMeWorkspacesTool(server, workspaceManager, auth, ctx)
   registerCardTypeTools(server, auth, workspaceManager)
+  registerCardTypeRelationTool(server, auth, workspaceManager)
+  registerCardTypeTagTool(server, auth, workspaceManager)
   registerPackageAuthoringTools(server, auth, workspaceManager, authorizePackages, ctx, marketplaceUrl)
 
-  for (const tool of tools) {
+  for (const sharedTool of tools) {
+    const tool = adaptCardTool(sharedTool)
     const inputSchema = {
       ...tool.inputSchema,
       properties: {

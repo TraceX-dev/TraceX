@@ -72,7 +72,8 @@ export class WorkspaceManager {
   async getConnection (
     accountToken: string,
     workspaceId: string,
-    allowedWorkspaceId: string | null = null
+    allowedWorkspaceId: string | null = null,
+    refreshModel = false
   ): Promise<WorkspaceConnection> {
     if (allowedWorkspaceId !== null && workspaceId !== allowedWorkspaceId) {
       throw new Error('Workspace is not authorized by this MCP connection.')
@@ -96,7 +97,7 @@ export class WorkspaceManager {
     ) {
       throw new Error('Workspace token exchange returned a different account or workspace')
     }
-    if (this.config.WorkspaceClientCacheMs <= 0) {
+    if (refreshModel || this.config.WorkspaceClientCacheMs <= 0) {
       return {
         ...(await this.createConnection(token, rawToken, login.endpoint, workspace, login.workspaceDataId)),
         role: login.role

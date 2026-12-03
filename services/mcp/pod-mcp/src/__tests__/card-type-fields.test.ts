@@ -14,21 +14,34 @@
 //
 
 import card, { type MasterTag } from '@hcengineering/card'
-import core, { AccountRole, Hierarchy, TxOperations, type Client, type Ref, type TxApplyIf } from '@hcengineering/core'
+import core, {
+  AccountRole,
+  ClassifierKind,
+  Hierarchy,
+  TxOperations,
+  type AnyAttribute,
+  type Client,
+  type Ref,
+  type TxApplyIf
+} from '@hcengineering/core'
 import { getEmbeddedLabel } from '@hcengineering/platform'
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
 import type { TraceXAuthInfo } from '../auth'
 import { registerCardTypeTools } from '../tools/card/type-fields'
+import { registerCardTypeTagTool } from '../tools/card/type-tags'
 import type { WorkspaceConnection, WorkspaceManager } from '../workspace'
 
 const TYPE_ID = 'custom-card-type' as Ref<MasterTag>
 const FIELD_KEY = 'existingField'
 const ADD_TOOL = 'card_type_add_field'
 const RENAME_TOOL = 'card_type_rename_field'
+const SET_VISIBILITY_TOOL = 'card_type_set_field_visibility'
+const CREATE_TAG_TOOL = 'card_type_create_tag'
 
 function fixture (
   role: AccountRole = AccountRole.Maintainer,
-  fieldOwnerId: string = TYPE_ID
+  fieldOwnerId: string = TYPE_ID,
+  visibility: Pick<AnyAttribute, 'showInForm' | 'showInCreate'> = {}
 ): {
   call: (name: string, input: Record<string, unknown>) => Promise<CallToolResult>
   getConnection: jest.Mock
@@ -47,7 +60,8 @@ function fixture (
         space: core.space.Model,
         attributeOf: fieldOwnerId,
         name: FIELD_KEY,
-        label: getEmbeddedLabel('Original label')
+        label: getEmbeddedLabel('Original label'),
+        ...visibility
       }
     }
     return undefined
@@ -71,6 +85,7 @@ function fixture (
   const registerTool = jest.fn()
   const server: Partial<McpServer> = { registerTool }
   registerCardTypeTools(server as McpServer, auth as TraceXAuthInfo, manager as WorkspaceManager)
+  registerCardTypeTagTool(server as McpServer, auth as TraceXAuthInfo, manager as WorkspaceManager)
   return {
     call: async (name, input) => {
       const invoke = registerTool.mock.calls.find(([id]) => id === name)?.[2] as (
@@ -147,6 +162,40 @@ describe('MCP card type field editing', () => {
     expect(ws.tx).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [
+      { showInForm: false, showInCreate: false },
+      { showInForm: false, showInCreate: false }
+    ],
+    [{ showInForm: false }, { showInForm: false, showInCreate: true }],
+    [{ showInCreate: false }, { showInForm: true, showInCreate: false }]
+  ])('switches off the requested form visibility flags (%j)', async (update, flags) => {
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, { showInForm: true, showInCreate: true })
+    const result = await ws.call(SET_VISIBILITY_TOOL, { key: FIELD_KEY, ...update })
+    expect(result.structuredContent).toMatchObject({ id: 'field-id', key: FIELD_KEY, ...flags })
+    const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+    expect(transaction.match).toContainEqual({
+      _class: core.class.Attribute,
+      query: { _id: 'field-id', attributeOf: TYPE_ID, name: FIELD_KEY, showInForm: true, showInCreate: true }
+    })
+    expect(transaction.txes).toEqual([expect.objectContaining({ objectId: 'field-id', operations: update })])
+  })
+
+  it('treats unset visibility flags on older fields as off', async () => {
+    const ws = fixture()
+    const result = await ws.call(SET_VISIBILITY_TOOL, { key: FIELD_KEY, showInForm: false, showInCreate: false })
+    expect(result.structuredContent).toMatchObject({ showInForm: false, showInCreate: false })
+    expect(ws.tx).not.toHaveBeenCalled()
+  })
+
+  it('reports a conflicting visibility edit instead of overwriting it', async () => {
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, { showInForm: true })
+    ws.tx.mockResolvedValueOnce({ success: false, serverTime: 0 })
+    const result = await ws.call(SET_VISIBILITY_TOOL, { key: FIELD_KEY, showInForm: false })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain('card_type_field_changed')
+  })
+
   it('rejects schema edits by a workspace member without a maintainer role', async () => {
     const ws = fixture(AccountRole.User)
     const result = await ws.call(ADD_TOOL, { label: 'New field', type: { kind: 'string' } })
@@ -155,6 +204,60 @@ describe('MCP card type field editing', () => {
       expect.objectContaining({ text: expect.stringContaining('card_type_edit_forbidden') })
     ])
     expect(ws.findOne).not.toHaveBeenCalled()
+    expect(ws.tx).not.toHaveBeenCalled()
+  })
+})
+
+describe('MCP card type tag creation', () => {
+  it('creates a tag mixin with the requested display name and no required description', async () => {
+    const ws = fixture()
+    const result = await ws.call(CREATE_TAG_TOOL, { parentId: TYPE_ID, name: ' Review: legal ' })
+    expect(result.isError).toBeUndefined()
+    const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+    expect(transaction.txes).toEqual([
+      expect.objectContaining({
+        objectClass: card.class.Tag,
+        objectSpace: core.space.Model,
+        attributes: expect.objectContaining({
+          extends: TYPE_ID,
+          kind: ClassifierKind.MIXIN,
+          label: getEmbeddedLabel('Review: legal'),
+          description: undefined
+        })
+      })
+    ])
+    expect(result.structuredContent).toMatchObject({
+      name: 'Review: legal',
+      parentId: TYPE_ID,
+      id: transaction.txes[0].objectId,
+      created: true
+    })
+  })
+
+  it('returns an existing active sibling tag without a write', async () => {
+    const ws = fixture()
+    const findOne = ws.findOne.getMockImplementation()
+    ws.findOne.mockImplementation(async (clazz, query) =>
+      clazz === card.class.Tag ? { _id: 'existing-tag' } : await findOne?.(clazz, query)
+    )
+    const result = await ws.call(CREATE_TAG_TOOL, { parentId: TYPE_ID, name: 'Review' })
+    expect(result.structuredContent).toMatchObject({ id: 'existing-tag', name: 'Review', created: false })
+    expect(ws.findOne).toHaveBeenCalledWith(
+      card.class.Tag,
+      expect.objectContaining({
+        extends: TYPE_ID,
+        label: { $in: [getEmbeddedLabel('Review'), 'Review'] },
+        removed: { $ne: true }
+      }),
+      undefined
+    )
+    expect(ws.tx).not.toHaveBeenCalled()
+  })
+
+  it('rejects tag creation by workspace members without a maintainer role', async () => {
+    const ws = fixture(AccountRole.User)
+    const result = await ws.call(CREATE_TAG_TOOL, { parentId: TYPE_ID, name: 'Review' })
+    expect(JSON.stringify(result)).toContain('card_type_edit_forbidden')
     expect(ws.tx).not.toHaveBeenCalled()
   })
 })
