@@ -22,7 +22,7 @@ import core, {
   TxFactory,
   WorkspaceEvent
 } from '@hcengineering/core'
-import { ClientSession } from '../client'
+import { ClientSession, getInviteGroups } from '../client'
 
 jest.mock('@hcengineering/server-core', () => ({
   ...jest.requireActual('@hcengineering/server-core'),
@@ -192,6 +192,34 @@ describe('ClientSession upload and clean access control', () => {
     expect(ops.clean).not.toHaveBeenCalled()
     expect(ctx.sendResponse).toHaveBeenCalledTimes(1)
     expect(ctx.sendResponse).toHaveBeenCalledWith('req-1', { error: 'Clean not allowed' })
+  })
+})
+
+describe('ClientSession invite groups', () => {
+  it('reads the user groups of the invite from the token', () => {
+    expect(getInviteGroups({ extra: { inviteGroups: 'g1,g2' } })).toEqual(['g1', 'g2'])
+    expect(getInviteGroups({ extra: { inviteGroups: '' } })).toBeUndefined()
+    expect(getInviteGroups({ extra: {} })).toBeUndefined()
+    expect(getInviteGroups({})).toBeUndefined()
+  })
+
+  it('passes the groups to the session context as a grant', () => {
+    const token: any = { account: 'user-1', workspace: 'ws-1', extra: { inviteGroups: 'g1' } }
+    const account: any = { uuid: 'user-1', role: 'GUEST', primarySocialId: 'social-1', socialIds: ['social-1'] }
+    const session = new ClientSession(token, { uuid: 'ws-1', url: 'ws' } as any, account, {} as any, true)
+    const { ctx } = makeCtx({})
+
+    session.includeSessionContext(ctx)
+
+    expect(ctx.ctx.contextData.grant).toEqual({ spaces: undefined, grantedBy: undefined, groups: ['g1'] })
+  })
+
+  it('leaves the grant empty without an access grant or invite groups', () => {
+    const { ctx } = makeCtx({})
+
+    makeSession().includeSessionContext(ctx)
+
+    expect(ctx.ctx.contextData.grant).toBeUndefined()
   })
 })
 

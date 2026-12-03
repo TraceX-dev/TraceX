@@ -45,6 +45,7 @@ import {
   type Tx,
   type TxCUD,
   type TxResult,
+  type UserGroup,
   type WorkspaceDataId,
   type WorkspaceIds
 } from '@hcengineering/core'
@@ -63,6 +64,17 @@ import {
 import { type Token } from '@hcengineering/server-token'
 
 const useReserveContext = (process.env.USE_RESERVE_CTX ?? 'true') === 'true'
+
+/**
+ * User groups of the invite the account joined the workspace by. The account service puts them into the workspace
+ * token (`extra.inviteGroups`, comma separated) and the workspace adds the account to them on employee activation.
+ */
+export function getInviteGroups (token: Pick<Token, 'extra'>): Array<Ref<UserGroup>> | undefined {
+  const value = token.extra?.inviteGroups
+  if (typeof value !== 'string' || value === '') return undefined
+  const groups = value.split(',').filter((group) => group !== '') as Array<Ref<UserGroup>>
+  return groups.length > 0 ? groups : undefined
+}
 
 /**
  * @public
@@ -150,13 +162,15 @@ export class ClientSession implements Session {
   }
 
   private getPermissionsGrant (): PermissionsGrant | undefined {
-    if (this.token.grant == null) {
+    const groups = getInviteGroups(this.token)
+    if (this.token.grant == null && groups === undefined) {
       return
     }
 
     return {
       spaces: this.token.grant?.spaces as Ref<Space>[] | undefined,
-      grantedBy: this.token.grant?.grantedBy
+      grantedBy: this.token.grant?.grantedBy,
+      groups
     }
   }
 
