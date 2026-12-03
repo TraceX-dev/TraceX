@@ -21,6 +21,7 @@ module.exports = {
     '^@hcengineering/contact$': '<rootDir>/../../../plugins/contact/src/index.ts',
     '^@hcengineering/marketplace$': '<rootDir>/../../../plugins/marketplace/src/index.ts',
     '^@hcengineering/process$': '<rootDir>/../../../plugins/process/src/index.ts',
-    '^@hcengineering/openauth-client$': '<rootDir>/../../../packages/openauth-client/src/index.ts'
+    '^@hcengineering/openauth-client$': '<rootDir>/../../../packages/openauth-client/src/index.ts',
+    '^typebox/schema$': '<rootDir>/../../ai-bot/ai-tools/jest.typebox-schema.js'
   }
 }

@@ -22,10 +22,10 @@
     Class,
     Collection,
     Doc,
-    Rank,
     Ref,
     RefTo,
-    Type
+    Type,
+    toRank
   } from '@hcengineering/core'
   import { IntlString, getResource } from '@hcengineering/platform'
   import presentation, { MessageBox, createQuery, getClient } from '@hcengineering/presentation'
@@ -52,6 +52,7 @@
   export let selected: AnyAttribute | undefined = undefined
   export let showAll: boolean = false
   export let customOnly: boolean = false
+  export let includeSystemAttributes: string[] = []
 
   export let attributeMapper:
     | {
@@ -74,13 +75,19 @@
   $: classQuery.query(core.class.Class, { _id: _class }, (res) => {
     clazz = res.shift()
   })
-  $: attributes = getCustomAttributes(_class)
+  $: attributes = getVisibleAttributes(_class, customOnly, includeSystemAttributes)
 
-  function getCustomAttributes (_class: Ref<Class<Doc>>): AnyAttribute[] {
+  function getVisibleAttributes (
+    _class: Ref<Class<Doc>>,
+    customOnly: boolean,
+    includeSystemAttributes: string[]
+  ): AnyAttribute[] {
     const cl = hierarchy.getClass(_class)
     const to = _class === ofClass && !notUseOfClass ? core.class.Doc : showAll ? ofClass : cl.extends
     const attributes = Array.from(hierarchy.getAllAttributes(_class, to).values())
-      .filter((attribute) => !customOnly || attribute.isCustom === true)
+      .filter(
+        (attribute) => !customOnly || attribute.isCustom === true || includeSystemAttributes.includes(attribute.name)
+      )
       .sort((a, b) => {
         const rankA = a.rank ?? toRank(a._id) ?? ''
         const rankB = b.rank ?? toRank(b._id) ?? ''
@@ -91,12 +98,10 @@
 
   const attrQuery = createQuery()
 
-  $: attrQuery.query(core.class.Attribute, { attributeOf: _class }, () => {
-    attributes = getCustomAttributes(_class)
-  })
+  $: attrQuery.query(core.class.Attribute, { attributeOf: _class }, update)
 
   function update (): void {
-    attributes = getCustomAttributes(_class)
+    attributes = getVisibleAttributes(_class, customOnly, includeSystemAttributes)
   }
 
   export async function editAttribute (attribute: AnyAttribute, exist: boolean): Promise<void> {
@@ -196,22 +201,23 @@
     }
   }
 
-  function toRank (str: string | undefined): Rank | undefined {
-    if (str === undefined) return
-    if (str.startsWith('0|')) {
-      return str
-    }
-    return '0|' + str.replaceAll(/[-:_]/g, '').toLowerCase()
-  }
-
-  async function moveHadler (e: CustomEvent<any>): Promise<void> {
+  async function moveHandler (
+    e: CustomEvent<{ item: AnyAttribute, prev?: AnyAttribute, next?: AnyAttribute }>
+  ): Promise<void> {
     const { item, prev, next } = e.detail
-    const rank = makeRank(prev?.rank ?? toRank(prev?._id), next?.rank ?? toRank(next?._id))
+    const prevRank = prev?.rank ?? toRank(prev?._id)
+    const nextRank = next?.rank ?? toRank(next?._id)
+    let rank = makeRank(prevRank, nextRank)
+    if (nextRank === undefined && prevRank !== undefined && rank.localeCompare(prevRank) <= 0) {
+      // Ranks derived from document IDs can exceed LexoRank's upper bound.
+      const upperBound = `${prevRank}${prevRank.includes(':') ? '' : ':'}z`
+      rank = makeRank(prevRank, upperBound)
+    }
     await client.update(item, { rank })
   }
 </script>
 
-<SortableList bind:items={attributes} on:move={moveHadler}>
+<SortableList bind:items={attributes} on:move={moveHandler}>
   <svelte:fragment slot="object" let:value={attr}>
     {@const attrType = getAttrType(attr.type)}
     <ClassAttributeRow

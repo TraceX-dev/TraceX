@@ -1,6 +1,6 @@
 ---
 name: marketplace-package-authoring
-description: Create and validate TraceX Marketplace packages for card types and process bundles. Use for private package drafts, draft edits, next-version drafts, and reuse of published Marketplace packages as dependencies.
+description: Author TraceX Marketplace package drafts, reuse published process packages, and configure card types, fields, relations and tags through TraceX MCP.
 ---
 
 <!--
@@ -22,17 +22,27 @@ limitations under the License.
 
 ## Resolve the workspace and contracts
 
-Use the connected TraceX MCP tools by their advertised IDs. Call `my_workspaces` and pass the exact returned `workspace` ID to each package tool. Clarify the workspace when several accessible workspaces match. Package tools require OAuth workspace consent and an administrator-approved author account. The connected MCP server supplies the authoring guidance and workspace contracts, so this skill can be used independently of a TraceX checkout. In a TraceX checkout, see `services/mcp/pod-mcp/README.md` for connection and access setup.
+Run these workflows through the external TraceX MCP connection and use the tool IDs advertised by that server. Call `my_workspaces` and pass the exact returned `workspace` ID to subsequent calls. Clarify the workspace when several accessible workspaces match. Resolve installed type, field, association and tag IDs with `card_list_master_tags` and `card_master_tag_details`. Use the user’s requested target to choose the workflow for an existing card type, a card record or a private draft.
 
-Start with `package_authoring_guide` to get the section index. Read `Design preferences`, `YAML contract`, `Validation boundaries`, and the sections relevant to the request. Request `schema` or `example:<filename>` when useful. Use `package_contracts` to confirm methods, triggers and functions in the selected workspace. For existing fields, use `card_list_master_tags` and `card_master_tag_details`. Resolve workspace-specific bindings from the target model or a supplied export.
+Package tools require OAuth workspace consent and an administrator-approved author account. Creating or editing live card type definitions requires a workspace maintainer or owner. `package_attach_processes` requires both. The MCP server supplies the tool schemas and package authoring guide. In a TraceX checkout, see `services/mcp/pod-mcp/README.md` for connection and access setup.
+
+For draft authoring, start with `package_authoring_guide` to get the section index. Read `Design preferences`, `YAML contract`, `Validation boundaries`, and the sections relevant to the request. Request `schema` or `example:<filename>` when useful. Use `package_contracts` to confirm methods, triggers and functions in the selected workspace. Resolve workspace-specific bindings from the target model or a supplied export.
 
 If MCP is unavailable and a TraceX checkout is available, use `plugins/process/docs/authoring.md` and its schema and examples for supported local YAML work. The guide documents an offline validator that uses existing compiled artifacts. Report which workspace contracts, bindings, or draft operations require MCP access. If a required capability or binding cannot be confirmed, identify it and the business behavior it blocks before generating that definition. Use the guide's `Checking support before stopping` section when support is unclear.
 
-## Design and validate
+## Work with existing card types and cards
+
+- **Attach a Marketplace process package.** Inspect the exact release with `package_inspect` and check current installations with `package_installed` / `package_inspect_installed`. When the user requests live attachment, call `package_attach_processes` with `typeId` and the inspected `id`, `author`, `version` and `contentHash`. Provide `bindings` by process member key for its `externalSlots`. Use stored field keys for attribute slots and compatible local IDs for model slots. The tool attaches all root process members to the selected type and installs locked dependencies with their recorded destinations. Check the returned `installationId` and local process IDs through `package_inspect_installed`. Identical attachments reuse the same installation. Read `Reusing a Marketplace process` for the full contract.
+- **Set field visibility.** Use `card_type_set_field_visibility` with the field’s `ownerId` as `typeId` and its stored `key`. `showInForm: false` switches off **Show in public form**. `showInCreate: false` switches off **Show when creating a card**. Pass only the switches the user wants to set. A change on the declaring type applies wherever the field is inherited.
+- **Create a relation definition.** Use `card_type_create_relation` with `classA`, `classB`, `nameA`, `nameB` and the required cardinality in `type` (`1:1`, `1:N` or `N:N`). For `1:N`, A is the one side and B is the many side. Each side displays the opposite side’s name. Use the returned association ID for process bindings. Check the definition in `card_master_tag_details.relations`.
+- **Create a tag definition.** Use `card_type_create_tag` with the parent card type or tag ID in `parentId` and the displayed `name`. `description` is optional. Read the tag name and ID from `card_master_tag_details.tags`.
+- **Assign a tag to a card.** Pass `tags: [{"name":"Review"}]` or `tags: [{"id":"<tag-id>"}]` to `card_create` or `card_update`. A tag can be assigned without attribute values. When the same name resolves to multiple applicable tags, use the returned candidate IDs and their parent types to identify the intended tag.
+
+## Design and validate a draft
 
 1. Search for reusable packages with `package_search` before designing new logic. Use `package_releases` when choosing among versions and `package_inspect` for the exact release and its contracts. When reuse involves an existing installation, use `package_installed` and `package_inspect_installed` to verify the current graph, local process IDs and bindings. Catalog member keys identify members in a release. Process slots for child execution use compatible local IDs.
 2. Present the card fields, state graph, transitions with ordered actions, context dependencies and required bindings before generating the definition. Resolve routine technical choices from the confirmed contracts and document assumptions in the review. Ask about business rules only when they materially change the outcome or contradict each other.
-3. Author plain YAML `version: 2` with `kind: card` or `kind: process`. Keep stable member and field keys when editing. Use `package_validate` with `workspace` and `source`, and resolve reported errors before saving. Use the returned portable `source` with explicit outputs for the draft write. Validation checks compiler and installed operation contracts. Destination review and manual execution are still required for acceptance.
+3. Author plain YAML `version: 2` with `kind: card` or `kind: process`. Define draft tags in `tags` using their displayed `label` and parent `extends`, and relation definitions in `relations`. Set `showInForm` and `showInCreate` on the field block when the draft needs those visibility settings. Keep stable member and field keys when editing. Use `package_validate` with `workspace` and `source`, and resolve reported errors before saving. Use the returned portable `source` with explicit outputs for the draft write. Validation checks compiler and installed operation contracts. Destination review and manual execution are still required for acceptance.
 
 ## Save the requested draft
 
@@ -43,4 +53,4 @@ If MCP is unavailable and a TraceX checkout is available, use `plugins/process/d
 
 On a revision conflict, reload the draft and reconcile the latest source before retrying. After an uncertain write, check the draft list or read back the affected draft before retrying.
 
-Write the review in the user's language with fields, graph, ordered actions, context and destination bindings, pinned dependency releases, assumptions and manual acceptance scenarios. Report the saved draft ID, revision and package version from the result. Direct the user to **Settings → Package drafts** for review and download of the `.package.yaml`. The MCP package workflow ends at the private draft. Installation, execution and publication are separate actions.
+Write the review in the user's language with fields, graph, ordered actions, context and destination bindings, pinned dependency releases, assumptions and manual acceptance scenarios. Report the saved draft ID, revision and package version from the result. Direct the user to **Settings → Package drafts** for review and download of the `.package.yaml`. Draft installation and publication are separate user-requested actions in the TraceX UI.
