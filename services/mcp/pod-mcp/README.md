@@ -90,6 +90,10 @@ card_update
 
 Use `card_list_spaces` to discover visible card spaces. Use `card_list_master_tags` and `card_master_tag_details` to discover available card types, master attributes, versioning settings, and tag mixins before creating or updating cards.
 
+In `card_master_tag_details`, an attribute's `required` flag means creation needs a filled value, which a configured `defaultValue` can supply. The `nullable` flag tells whether `card_update` accepts an explicit `null` for that attribute.
+
+For Select fields, send the exact stored option from `type.values`. For Reference fields, pass the object ID. To resolve a name, call `object_lookup` with `classId` from `type.referenceOf.id` and the requested `name`. Use the returned ID when `nameMatch` is `unique`, and ask the user to clarify when it is `none` or `ambiguous`. Both card write tools return `invalid_attribute_value` with the field key and reason in `error.details` when the value fails validation.
+
 `card_get`, `card_create`, and `card_update` support top-level collaborative card content as HTML. `card_update` also supports `TypeCollaborativeDoc` attribute updates through the collaborator service.
 
 Maintainers and owners can edit the schema of an installed card type or tag in the selected workspace. The tools apply changes directly to the workspace model.
@@ -130,6 +134,7 @@ The tools are:
 | `package_inspect_installed` | Inspect current local process IDs, graphs, result types and saved binding information |
 | `package_validate` | Compile plain YAML v2 against installed operations and return portable YAML with explicit outputs |
 | `package_save_draft` | Validate and save a private draft, without installing or publishing |
+| `package_list_drafts` | Find your private drafts by exact display name or browse them in the selected workspace |
 | `package_add_dependency` | Add or update an exact Marketplace dependency and its parent destination bindings in an owned private draft |
 | `package_get_draft` | Read the authenticated author's draft and revision before editing |
 | `package_create_version_draft` | Create a separate private next-patch-version draft from an owned draft or the verified latest owned catalog release |
@@ -144,7 +149,9 @@ To add an existing Marketplace process to a package draft, inspect its exact rel
 
 Every tool requires an explicit `workspace` from `my_workspaces`. The default `package_authoring_guide` response is a short Start here entry point with the section/example index. Technical decisions belong to the agent: use requirements, relevant guide sections, reusable packages and installed contracts, record ordinary assumptions in the draft review, and ask only material business questions or explain an unconfirmed required capability. The detailed policy is canonical in **Manager-facing authoring** and **Design preferences**. Named sections return their complete content without repeating the index and startup instructions; call without a section to obtain the index again. Read only the sections needed for the task and reuse already retrieved guidance instead of repeatedly loading the entire guide. Package creation proceeds through validation to a private draft without asking managers to choose technical mechanics.
 
-`package_save_draft` takes `name`, `description`, `review` and plain definition `source`. The review should explain the design and manual acceptance scenarios in the manager's language. The service assigns the package identity, author, initial version and content hash. For updates, first call `package_get_draft`, then pass both `draftId` and `expectedRevision`; concurrent edits are rejected. Editing a draft increments only its revision and keeps its release version. To prepare a new release of an existing package, use `package_create_version_draft` as described below. Neither operation changes existing published releases or installed processes.
+In a fresh session, use `package_list_drafts` with the `workspace` and the draft's exact display `name`. Omit `name` to browse your drafts. If the result includes `nextCursor`, pass it as `after` with the same filter. Ask the user to identify the intended draft by its modification time if several drafts have the same name. Call `package_get_draft` with the selected `draftId` to read the current YAML and revision. Draft discovery works without `MARKETPLACE_URL`.
+
+`package_save_draft` takes `name`, `description`, `review` and plain definition `source`. The review should explain the design and manual acceptance scenarios in the manager's language. The service assigns the package identity, author, initial version and content hash. For updates, pass both `draftId` and `expectedRevision` from the draft read; concurrent edits are rejected. Editing a draft increments only its revision and keeps its release version. To prepare a new release of an existing package, use `package_create_version_draft` as described below. Neither operation changes existing published releases or installed processes.
 
 For `package_create_version_draft`, supply the same `workspace`, edited plain YAML `source`, `name`, `description` and `review`, plus exactly one base:
 
@@ -181,7 +188,7 @@ Manual acceptance:
 2. Enable one manager by verified email, authorize one workspace, and verify that another workspace is rejected. Verify that an unverified or unknown address does not grant access.
 3. Ask the AI client to design a small supported process, validate it and save a draft. Verify that no definitions are installed.
 4. Open **Package drafts**, inspect the explanation and transitions, download the file, and install it through the ordinary reviewed installation flow as a maintainer.
-5. Edit the same draft through two clients; verify that the stale `expectedRevision` is rejected and the package identity stays the same.
+5. In a new MCP session, request an edit by draft name. Verify that it finds and edits the existing draft in the selected workspace, and that duplicate names require clarification. Edit through two clients and verify that the stale `expectedRevision` is rejected and the package identity stays the same.
 6. Verify that another account cannot read the private draft; remove the manager from the allowlist, recreate the MCP container, and verify that authoring is denied again.
 7. Configure `MARKETPLACE_URL`, search a known package, inspect a selected version, and verify that a private package without a reader grant cannot be read.
 8. Install a small process package twice through the UI. Verify separate installation IDs, inspect each local graph, then edit one process and confirm that `package_inspect_installed` shows its local changes. Plan reuse through explicit process slots; verify that discovery alone performs no installation or execution.

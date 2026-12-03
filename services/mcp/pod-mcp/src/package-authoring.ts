@@ -11,7 +11,15 @@
 // limitations under the License.
 
 import contact from '@hcengineering/contact'
-import { generateId, type AccountUuid, type Data, type MeasureContext, type Ref } from '@hcengineering/core'
+import {
+  generateId,
+  SortingOrder,
+  type AccountUuid,
+  type Data,
+  type DocumentQuery,
+  type MeasureContext,
+  type Ref
+} from '@hcengineering/core'
 import marketplace, {
   createDefinitionPackageMetadata,
   createDefinitionPackageRelease,
@@ -58,6 +66,7 @@ import {
   packageCreateVersionDraftToolId,
   packageGetDraftToolId,
   packageInspectToolId,
+  packageListDraftsToolId,
   packageSaveDraftToolId,
   packageValidateToolId,
   packageAddDependencyToolId
@@ -451,7 +460,7 @@ export function registerPackageAuthoringTools (
       title: 'Read package authoring guide',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       description:
-        'Read the canonical TraceX YAML v2 guide before designing a package. Returns available sections and worked examples. Restricted to administrator-approved authors. AI generation runs in your client.',
+        'Read the canonical TraceX YAML v2 guide before designing a package. Returns available sections and worked examples. For automatic card IDs with a prefix and an incrementing number, read Card identifier prefixes. Restricted to administrator-approved authors. AI generation runs in your client.',
       inputSchema: fromJsonSchema<{ workspace: string, section?: string }>({
         type: 'object',
         properties: {
@@ -478,7 +487,7 @@ export function registerPackageAuthoringTools (
     {
       title: 'List package operation contracts',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      description: `Get installed process methods, triggers and functions for package authoring. Use card_list_master_tags and card_master_tag_details for existing card fields. Contracts do not universally describe optional parameters or execution semantics; consult ${packageAuthoringGuideToolId} and stop on unsupported requirements.`,
+      description: `Get installed process methods, triggers and functions for package authoring. Use card_list_master_tags and card_master_tag_details for existing card fields. For automatic card IDs, read Card identifier prefixes in ${packageAuthoringGuideToolId}. Contracts do not universally describe optional parameters or execution semantics; consult the guide and stop on unsupported requirements.`,
       inputSchema: fromJsonSchema<{ workspace: string }>({
         type: 'object',
         properties: { workspace },
@@ -524,15 +533,69 @@ export function registerPackageAuthoringTools (
       })
   )
   server.registerTool(
+    packageListDraftsToolId,
+    {
+      title: 'Find your package drafts',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      description: `Find your private package drafts in this workspace by their exact display name, or omit name to browse. Use this when the user names a draft or its ID is unknown, including in a new session. If several drafts match, ask which one to edit using their names and modification times. Read the selected draft with ${packageGetDraftToolId} before editing.`,
+      inputSchema: fromJsonSchema<{ workspace: string, name?: string, after?: string, limit?: number }>({
+        type: 'object',
+        properties: {
+          workspace,
+          name: { type: 'string', minLength: 1, maxLength: 200, description: 'Exact draft display name.' },
+          after: {
+            type: 'string',
+            minLength: 1,
+            description: 'The nextCursor from the previous page with the same name filter.'
+          },
+          limit: { type: 'integer', minimum: 1, maximum: 100 }
+        },
+        required: ['workspace'],
+        additionalProperties: false
+      })
+    },
+    async (args) =>
+      await execute(packageListDraftsToolId, args.workspace, async (connection) => {
+        const count = args.limit ?? 30
+        // Storage adapters support string ID ranges; QuerySelector only types numeric ranges.
+        const boundary: Record<string, unknown> = args.after === undefined ? {} : { _id: { $gt: args.after } }
+        const query: DocumentQuery<DefinitionPackageDraft> = {
+          author: connection.token.account,
+          ...(args.name === undefined ? {} : { name: args.name.trim() }),
+          ...boundary
+        }
+        const records = await connection.client.findAll(marketplace.class.DefinitionPackageDraft, query, {
+          sort: { _id: SortingOrder.Ascending },
+          limit: count + 1,
+          projection: { _id: 1, name: 1, revision: 1, modifiedOn: 1 }
+        })
+        return {
+          items: records.slice(0, count).map(({ _id, name, revision, modifiedOn }) => ({
+            draftId: _id,
+            name,
+            revision,
+            modifiedOn
+          })),
+          ...(records.length > count ? { nextCursor: records[count - 1]._id } : {})
+        }
+      })
+  )
+  server.registerTool(
     packageGetDraftToolId,
     {
       title: 'Get package draft',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      description:
-        'Read your own private package draft and its revision before making changes. Does not install or publish.',
+      description: `Read your private package draft and its revision before making changes. If the user supplied a name or you lack the draft ID, find it with ${packageListDraftsToolId} first.`,
       inputSchema: fromJsonSchema<{ workspace: string, draftId: string }>({
         type: 'object',
-        properties: { workspace, draftId: { type: 'string', minLength: 1 } },
+        properties: {
+          workspace,
+          draftId: {
+            type: 'string',
+            minLength: 1,
+            description: `Draft ID from ${packageListDraftsToolId} or a save result.`
+          }
+        },
         required: ['workspace', 'draftId'],
         additionalProperties: false
       })

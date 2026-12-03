@@ -91,4 +91,31 @@ describe('shipped MCP authoring documentation without repository access', () => 
     expect(await readPackageAuthoringGuide('schema')).toMatchObject({ content: expect.stringContaining('"$schema"') })
     await expect(readPackageAuthoringGuide('example:../../outside.yaml')).rejects.toThrow('Unknown guide section')
   })
+
+  it('exposes the identifier prefix guide and a card module with a linked sequence', async () => {
+    const section = 'Card identifier prefixes'
+    const exampleName = 'example:change-request.card.yaml'
+    const start = await readPackageAuthoringGuide()
+    expect(start.content).toEqual(expect.stringContaining(section))
+    expect(start.sections).toContain(section)
+    expect(start.examples).toContain(exampleName)
+    expect(await readPackageAuthoringGuide(section)).toMatchObject({
+      content: expect.stringContaining(exampleName)
+    })
+
+    const example = await readPackageAuthoringGuide(exampleName)
+    if (typeof example.content !== 'string') throw new Error('Expected a complete YAML example')
+    const { kind, docs } = compileProcessYaml(example.content)
+    expect(kind).toBe('card')
+    expect(docs.find((doc) => doc._class === 'core:class:CustomSequence')).toMatchObject({
+      _id: 'change_request_sequence',
+      space: 'core:space:Workspace',
+      prefix: 'CCR',
+      sequence: 0
+    })
+    expect(docs.find((doc) => doc._class === 'core:class:Attribute')).toMatchObject({
+      attributeOf: 'change_request',
+      type: { _class: 'core:class:TypeIdentifier', of: 'change_request_sequence' }
+    })
+  })
 })

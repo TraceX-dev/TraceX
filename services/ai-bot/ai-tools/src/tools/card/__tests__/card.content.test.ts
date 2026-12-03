@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -8,15 +9,22 @@
 
 import { type PlatformContext } from '@hcengineering/ai-core'
 import card, { type Card, type CardSpace, type MasterTag } from '@hcengineering/card'
+import contact from '@hcengineering/contact'
 import core, {
   ClassifierKind,
   Hierarchy,
   TxFactory,
   type AnyAttribute,
+  type ArrOf,
+  type AttachedDoc,
   type Class,
+  type Collection,
   type Data,
   type Doc,
-  type Ref
+  type Enum,
+  type EnumOf,
+  type Ref,
+  type RefTo
 } from '@hcengineering/core'
 import { type IntlString } from '@hcengineering/platform'
 
@@ -25,6 +33,7 @@ import { cardGetTool } from '../card.get'
 import { cardListMasterTagsTool } from '../card.master_tag_list'
 import { cardMasterTagDetailsTool } from '../card.master_tag_details'
 import { cardUpdateTool } from '../card.update'
+import { objectLookupTool } from '../../object/object.lookup'
 import { decodeAgentDocument } from '../../shared/collaborative-document'
 import { attributesForOwner } from '../utils'
 
@@ -49,6 +58,10 @@ const subtypeId = 'subtype' as Ref<MasterTag>
 const removedSubtypeId = 'removed-subtype' as Ref<MasterTag>
 const otherRootTypeId = 'other-root-type' as Ref<MasterTag>
 const otherSubtypeId = 'other-subtype' as Ref<MasterTag>
+const statusEnumId = 'status-enum' as Ref<Enum>
+const targetClassId = contact.class.Person
+const targetMixinId = contact.mixin.Employee
+const targetId = 'target-id' as Ref<Doc>
 
 describe('card collaborative content tools', () => {
   afterEach(() => {
@@ -210,7 +223,417 @@ describe('card collaborative content tools', () => {
   })
 })
 
+describe('card Select and Reference writes', () => {
+  it.each(['create', 'update'] as const)('saves exact Select values and Reference IDs on %s', async (operation) => {
+    const doc = createCard()
+    const { context, client } = createFieldContext(doc)
+    const attributes = [
+      { key: 'status', value: '🟠 High' },
+      { key: 'reference', value: targetId }
+    ]
+    const tags = [{ id: tagId, attributes: [{ key: 'assignee', value: targetId }] }]
+
+    const result =
+      operation === 'create'
+        ? await cardCreateTool.execute({ spaceId, masterTagId, title: 'New card', attributes, tags }, context)
+        : await cardUpdateTool.execute({ cardId: doc._id, attributes, tags }, context)
+
+    expect(result.ok).toBe(true)
+    expect(client.findOne).toHaveBeenCalledWith(targetClassId, { _id: targetId })
+    expect(client.findOne).toHaveBeenCalledWith(targetMixinId, { _id: targetId })
+    const saved = { status: '🟠 High', reference: targetId }
+    if (operation === 'create') {
+      const id = result.ok && result.output.id
+      expect(client.createDoc).toHaveBeenCalledWith(masterTagId, spaceId, expect.objectContaining(saved), id)
+      expect(client.createMixin).toHaveBeenCalledWith(id, masterTagId, spaceId, tagId, { assignee: targetId })
+    } else {
+      expect(client.diffUpdate).toHaveBeenCalledWith(doc, saved)
+      expect(client.updateMixin).toHaveBeenCalledWith(doc._id, masterTagId, spaceId, tagId, { assignee: targetId })
+    }
+  })
+
+  it('resolves the typed Reference name and Select option from metadata before saving', async () => {
+    const { context, client } = createFieldContext(createCard())
+    const details = await cardMasterTagDetailsTool.execute({ masterTagId }, context)
+    if (!details.ok) throw new Error(details.error.message)
+    const status = details.output.attributes.find(({ key }) => key === 'status')
+    const assignee = details.output.tags[0]?.attributes.find(({ key }) => key === 'assignee')
+    if (typeof status?.type !== 'object' || typeof assignee?.type !== 'object') {
+      throw new Error('Expected Select and Reference metadata')
+    }
+    const selected = status.type.values?.find((value) => value.includes('High'))
+    const referenceOf = assignee.type.referenceOf
+    if (selected === undefined || referenceOf === undefined) throw new Error('Expected stored option and target class')
+
+    const lookup = await objectLookupTool.execute({ classId: referenceOf.id, name: 'Jo Morgan' }, context)
+    expect(lookup).toMatchObject({ ok: true, output: { nameMatch: 'unique', results: [{ id: targetId }] } })
+    if (!lookup.ok || lookup.output.nameMatch !== 'unique') throw new Error('Expected an unambiguous Reference')
+    const result = await cardCreateTool.execute(
+      {
+        spaceId,
+        masterTagId,
+        title: 'Task for Jo Morgan',
+        attributes: [{ key: status.key, value: selected }],
+        tags: [
+          { id: details.output.tags[0].id, attributes: [{ key: assignee.key, value: lookup.output.results[0].id }] }
+        ]
+      },
+      context
+    )
+    expect(result.ok).toBe(true)
+    expect(client.createMixin).toHaveBeenCalledWith(result.ok && result.output.id, masterTagId, spaceId, tagId, {
+      assignee: targetId
+    })
+  })
+
+  it('reports absent and ambiguous names and detects multiple matches even with limit 1', async () => {
+    const { context, client } = createFieldContext(createCard(), true)
+    const missing = await objectLookupTool.execute({ classId: targetMixinId, name: 'Someone Else' }, context)
+    const ambiguous = await objectLookupTool.execute({ classId: targetMixinId, name: 'Jo Morgan', limit: 1 }, context)
+
+    expect(missing).toEqual({ ok: true, output: { nameMatch: 'none', results: [] } })
+    expect(ambiguous).toMatchObject({ ok: true, output: { nameMatch: 'ambiguous', results: [{ id: targetId }] } })
+    expect(client.findAll).toHaveBeenCalledWith(
+      targetMixinId,
+      { name: { $in: expect.arrayContaining(['Morgan,Jo']) } },
+      expect.objectContaining({ limit: 2, total: true })
+    )
+
+    const findAll = client.findAll.getMockImplementation()
+    client.findAll.mockImplementation(async (classId, query, options) => {
+      const docs = await findAll?.(classId, query, options)
+      return query.name === undefined ? docs : Object.assign(docs.slice(0, 1), { total: 2 })
+    })
+    const partial = await objectLookupTool.execute({ classId: targetMixinId, name: 'Jo Morgan' }, context)
+    expect(partial).toMatchObject({ ok: true, output: { nameMatch: 'ambiguous', results: [{ id: targetId }] } })
+  })
+
+  it('validates array items and keeps null as a clear operation for optional Reference fields', async () => {
+    const doc = createCard()
+    const { context, client } = createFieldContext(doc)
+    const attributes = context.hierarchy.getAllAttributes(masterTagId)
+    const statuses = attributes.get('statuses')
+    if (statuses === undefined) throw new Error('Missing statuses test attribute')
+    const requiredStatuses: AnyAttribute = { ...statuses, required: true }
+    attributes.set('statuses', requiredStatuses)
+
+    const details = await cardMasterTagDetailsTool.execute({ masterTagId }, context)
+    if (!details.ok) throw new Error(details.error.message)
+    const metadata = new Map(details.output.attributes.map((attr) => [attr.key, attr]))
+    expect(metadata.get('statuses')).toMatchObject({ required: false, nullable: false })
+    expect(metadata.get('reference')).toMatchObject({ required: false, nullable: true })
+    expect(metadata.get('statuses')).not.toHaveProperty('requiredOnCreate')
+
+    const clearRequired = await cardUpdateTool.execute(
+      { cardId: doc._id, attributes: [{ key: 'statuses', value: null }] },
+      context
+    )
+    expect(clearRequired).toMatchObject({
+      ok: false,
+      error: { details: { key: 'statuses', reason: 'expected_array' } }
+    })
+
+    const invalid = await cardUpdateTool.execute(
+      { cardId: doc._id, attributes: [{ key: 'statuses', value: ['Low', 'Unknown'] }] },
+      context
+    )
+    expect(invalid).toMatchObject({
+      ok: false,
+      error: { details: { key: 'statuses', reason: 'invalid_select_option', index: 1 } }
+    })
+    expect(client.diffUpdate).not.toHaveBeenCalled()
+
+    const result = await cardUpdateTool.execute(
+      {
+        cardId: doc._id,
+        attributes: [
+          { key: 'statuses', value: ['Low'] },
+          { key: 'reference', value: null }
+        ]
+      },
+      context
+    )
+    expect(result.ok).toBe(true)
+    expect(client.diffUpdate).toHaveBeenCalledWith(doc, { statuses: ['Low'], reference: null })
+    expect(client.findOne).not.toHaveBeenCalledWith(targetClassId, expect.anything())
+  })
+
+  it.each([
+    ['status', 'High', 'invalid_select_option'],
+    ['reference', 'missing-id', 'reference_not_found'],
+    ['reference', 'wrong-class-id', 'reference_not_found'],
+    ['assignee', 'wrong-mixin-id', 'reference_not_found']
+  ])('rejects invalid %s value %s before any write', async (key, value, reason) => {
+    const doc = createCard({ content: 'existing' as Card['content'] })
+    const { context, client, collaborator } = createFieldContext(doc)
+    const attributes = key === 'assignee' ? [{ key: 'status', value: '🟠 High' }] : [{ key, value }]
+    const tags = key === 'assignee' ? [{ id: tagId, attributes: [{ key, value }] }] : []
+    const fields = { content: '<p>Unchanged</p>', attributes, tags }
+
+    const create = await cardCreateTool.execute({ spaceId, masterTagId, title: 'New card', ...fields }, context)
+    const update = await cardUpdateTool.execute({ cardId: doc._id, title: 'New title', ...fields }, context)
+
+    const error = { ok: false, error: { code: 'invalid_attribute_value', details: { key, reason } } }
+    expect(create).toMatchObject(error)
+    expect(update).toMatchObject(error)
+    expect(collaborator.createMarkup).not.toHaveBeenCalled()
+    expect(collaborator.updateMarkup).not.toHaveBeenCalled()
+    expect(client.createDoc).not.toHaveBeenCalled()
+    expect(client.diffUpdate).not.toHaveBeenCalled()
+    expect(client.createMixin).not.toHaveBeenCalled()
+    expect(client.updateMixin).not.toHaveBeenCalled()
+  })
+})
+
+describe('card creation required fields', () => {
+  it.each([undefined, '', '  \t  '])('reports a missing title for %p before any write', async (title) => {
+    const { context, client, collaborator } = createFieldContext(createCard())
+
+    const result = await cardCreateTool.execute(
+      {
+        spaceId,
+        masterTagId,
+        ...(title !== undefined ? { title } : {}),
+        content: '<p>Draft content</p>'
+      },
+      context
+    )
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'missing_required_fields', details: { missingFields: [{ key: 'title', label: 'Title' }] } }
+    })
+    expect(collaborator.createMarkup).not.toHaveBeenCalled()
+    expect(client.createDoc).not.toHaveBeenCalled()
+  })
+
+  it('reports all empty creation fields and creates with the supplied values on retry', async () => {
+    const { context, client, collaborator } = createFieldContext(createCard())
+    const attributes = context.hierarchy.getAllAttributes(masterTagId)
+    for (const key of ['plain', 'reference', 'statuses']) {
+      const attr = attributes.get(key)
+      if (attr === undefined) throw new Error(`Missing test attribute ${key}`)
+      attributes.set(key, { ...attr, required: true, showInCreate: true })
+    }
+    collaborator.createMarkup.mockResolvedValue('created-content-ref')
+
+    const args = {
+      spaceId,
+      masterTagId,
+      content: '<p>Keep the original content</p>',
+      tags: [{ id: tagId }]
+    }
+    const result = await cardCreateTool.execute(
+      {
+        ...args,
+        attributes: [
+          { key: 'plain', value: '   ' },
+          { key: 'reference', value: null },
+          { key: 'statuses', value: [] }
+        ]
+      },
+      context
+    )
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: 'missing_required_fields',
+        details: {
+          missingFields: [
+            { key: 'title', label: 'Title' },
+            { key: 'plain', label: 'Plain' },
+            { key: 'statuses', label: 'Statuses' },
+            { key: 'reference', label: 'Reference' }
+          ]
+        }
+      }
+    })
+    expect(collaborator.createMarkup).not.toHaveBeenCalled()
+    expect(client.createDoc).not.toHaveBeenCalled()
+    expect(client.createMixin).not.toHaveBeenCalled()
+
+    const created = await cardCreateTool.execute(
+      {
+        ...args,
+        title: 'New card',
+        attributes: [
+          { key: 'plain', value: 'Supplied value' },
+          { key: 'reference', value: targetId },
+          { key: 'statuses', value: ['Low'] }
+        ]
+      },
+      context
+    )
+
+    expect(created.ok).toBe(true)
+    expect(client.createDoc).toHaveBeenCalledWith(
+      masterTagId,
+      spaceId,
+      expect.objectContaining({ title: 'New card', plain: 'Supplied value', content: 'created-content-ref' }),
+      created.ok && created.output.id
+    )
+  })
+
+  it('accepts false and zero, preserves defaults, and skips fields excluded from the create form', async () => {
+    const { context, client } = createFieldContext(createCard())
+    const attributes = context.hierarchy.getAllAttributes(masterTagId)
+    const collection: Collection<AttachedDoc> = {
+      _class: core.class.Collection,
+      label: 'Collection' as IntlString,
+      of: core.class.AttachedDoc
+    }
+    const fields: Array<[string, AnyAttribute['type']['_class'], Partial<AnyAttribute>]> = [
+      ['enabled', core.class.TypeBoolean, { defaultValue: true }],
+      ['estimate', core.class.TypeNumber, { defaultValue: 1 }],
+      ['defaultEnabled', core.class.TypeBoolean, { defaultValue: false }],
+      ['defaultEstimate', core.class.TypeNumber, { defaultValue: 0 }],
+      ['hidden', core.class.TypeString, { hidden: true, defaultValue: 'internal' }],
+      ['readonly', core.class.TypeString, { readonly: true }],
+      ['notInCreate', core.class.TypeString, { showInCreate: false }],
+      ['collection', collection._class, { type: collection }],
+      ['optional', core.class.TypeString, { required: false }],
+      ['title', core.class.TypeString, { required: false }]
+    ]
+    for (const [key, type, options] of fields) {
+      const attr: AnyAttribute = {
+        ...createAttribute(key, key, type, masterTagId),
+        required: true,
+        showInCreate: true,
+        ...options
+      }
+      attributes.set(key, attr)
+    }
+
+    const details = await cardMasterTagDetailsTool.execute({ masterTagId }, context)
+    if (!details.ok) throw new Error(details.error.message)
+    const metadata = new Map(details.output.attributes.map((attr) => [attr.key, attr]))
+    expect(metadata.get('title')).toMatchObject({ required: true, nullable: false })
+    expect(metadata.get('defaultEnabled')).toMatchObject({
+      required: true,
+      defaultValue: false
+    })
+    expect(metadata.get('defaultEstimate')).toMatchObject({ required: true, defaultValue: 0 })
+    expect(metadata.get('notInCreate')).toMatchObject({ required: false })
+    expect(metadata.get('optional')).toMatchObject({ required: false, nullable: true })
+    expect(metadata.get('optional')).not.toHaveProperty('defaultValue')
+
+    const result = await cardCreateTool.execute(
+      {
+        spaceId,
+        masterTagId,
+        title: 'New card',
+        attributes: [
+          { key: 'enabled', value: false },
+          { key: 'estimate', value: 0 },
+          { key: 'title', value: ' ' }
+        ]
+      },
+      context
+    )
+
+    expect(result).toMatchObject({
+      ok: true,
+      output: {
+        appliedDefaults: [
+          { key: 'defaultEnabled', value: false },
+          { key: 'defaultEstimate', value: 0 }
+        ]
+      }
+    })
+    expect(client.createDoc).toHaveBeenCalledWith(
+      masterTagId,
+      spaceId,
+      expect.objectContaining({
+        title: 'New card',
+        enabled: false,
+        estimate: 0,
+        defaultEnabled: false,
+        defaultEstimate: 0
+      }),
+      result.ok && result.output.id
+    )
+  })
+})
+
+function createFieldContext (
+  doc: Card,
+  duplicate = false
+): { context: PlatformContext, client: TestContext['client'], collaborator: TestContext['collaborator'] } {
+  const fixture = createContext({ doc })
+  const status: EnumOf = { _class: core.class.EnumOf, label: 'Status' as IntlString, of: statusEnumId }
+  const statuses: ArrOf<string> = { _class: core.class.ArrOf, label: 'Statuses' as IntlString, of: status }
+  const reference: RefTo<Doc> = { _class: core.class.RefTo, label: 'Reference' as IntlString, to: targetClassId }
+  const assignee: RefTo<Doc> = { _class: core.class.RefTo, label: 'Assignee' as IntlString, to: targetMixinId }
+  const attributes = fixture.hierarchy.getAllAttributes(masterTagId)
+  const tagAttributes = fixture.hierarchy.getOwnAttributes(tagId)
+  attributes.set('status', { ...createAttribute('status', 'Status', status._class, masterTagId), type: status })
+  attributes.set('statuses', {
+    ...createAttribute('statuses', 'Statuses', statuses._class, masterTagId),
+    type: statuses
+  })
+  attributes.set('reference', {
+    ...createAttribute('reference', 'Reference', reference._class, masterTagId),
+    type: reference
+  })
+  tagAttributes.set('assignee', { ...createAttribute('assignee', 'Assignee', assignee._class, tagId), type: assignee })
+  const model = {
+    findObject: (id: Ref<Enum>) => (id === statusEnumId ? { enumValues: ['🟠 High', 'Low'] } : undefined)
+  }
+  fixture.model = model as PlatformContext['model']
+  const employee = { _id: targetId, _class: targetClassId, name: 'Morgan,Jo', space: spaceId, [targetMixinId]: {} }
+  const employees = duplicate ? [employee, { ...employee, _id: 'duplicate-id' as Ref<Doc> }] : [employee]
+  const findAll = fixture.client.findAll.getMockImplementation()
+  fixture.client.findAll.mockImplementation(async (clazz, query, options) => {
+    if (clazz === targetMixinId) {
+      return employees.filter((employee) => query.name?.$in.includes(employee.name)).slice(0, options.limit)
+    }
+    return await findAll?.(clazz, query, options)
+  })
+  const findOne = fixture.client.findOne.getMockImplementation()
+  fixture.client.findOne.mockImplementation(async (clazz, query) => {
+    if (clazz === targetMixinId || clazz === targetClassId) {
+      if (query._id === targetId) return employee
+      // Deliberately return nonmatching documents to exercise type checks at the write boundary.
+      if (query._id === 'wrong-class-id') return { _id: query._id, _class: masterTagId }
+      if (query._id === 'wrong-mixin-id') return { _id: query._id, _class: targetClassId }
+      return undefined
+    }
+    return await findOne?.(clazz, query)
+  })
+  jest.spyOn(fixture.hierarchy, 'isMixin').mockImplementation((id) => id === tagId || id === targetMixinId)
+  jest
+    .spyOn(fixture.hierarchy, 'getBaseClass')
+    .mockImplementation((id) => (id === targetMixinId ? targetClassId : masterTagId))
+  jest
+    .spyOn(fixture.hierarchy, 'hasMixin')
+    .mockImplementation(
+      (target, mixin) =>
+        (mixin === tagId && target._id === doc._id) || (mixin === targetMixinId && target._id === targetId)
+    )
+  return {
+    context: fixture as PlatformContext & TestContext,
+    client: fixture.client,
+    collaborator: fixture.collaborator
+  }
+}
+
 describe('card subtype tools', () => {
+  it('requires an inherited create field on a subtype', async () => {
+    const { context, createDoc } = createSubtypeContext()
+
+    const result = await cardCreateTool.execute({ spaceId, masterTagId: subtypeId, title: 'Subtype card' }, context)
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: 'missing_required_fields',
+        details: { missingFields: [{ key: 'inherited', label: 'inherited' }] }
+      }
+    })
+    expect(createDoc).not.toHaveBeenCalled()
+  })
+
   it('discovers and creates a subtype with its own and inherited fields when only its root is enabled', async () => {
     const { context, createDoc } = createSubtypeContext()
 
@@ -218,7 +641,10 @@ describe('card subtype tools', () => {
     const details = await cardMasterTagDetailsTool.execute({ masterTagId: subtypeId }, context)
 
     expect(list.ok && list.output.types.map((type) => type.id)).toEqual([subtypeId])
-    expect(details.ok && details.output.attributes.map((attr) => attr.key)).toEqual(['inherited', 'own'])
+    expect(details.ok && details.output.attributes).toMatchObject([
+      { key: 'inherited', required: true },
+      { key: 'own', required: false }
+    ])
 
     const result = await cardCreateTool.execute(
       {
@@ -273,6 +699,7 @@ function createSubtypeContext (types = [rootTypeId]): { context: PlatformContext
   const classSubclass: Data<Class<Doc>> = { ...classData, extends: core.class.Class }
   hierarchy.tx(txFactory.createTxCreateDoc(core.class.Class, core.space.Model, classData, core.class.Doc))
   hierarchy.tx(txFactory.createTxCreateDoc(core.class.Class, core.space.Model, docSubclass, core.class.Class))
+  hierarchy.tx(txFactory.createTxCreateDoc(core.class.Class, core.space.Model, docSubclass, core.class.AttachedDoc))
   hierarchy.tx(txFactory.createTxCreateDoc(core.class.Class, core.space.Model, docSubclass, card.class.Card))
   hierarchy.tx(txFactory.createTxCreateDoc(core.class.Class, core.space.Model, classSubclass, card.class.MasterTag))
 
@@ -296,7 +723,9 @@ function createSubtypeContext (types = [rootTypeId]): { context: PlatformContext
       name,
       label: name as IntlString,
       attributeOf: owner,
-      type: { _class: core.class.TypeString }
+      type: { _class: core.class.TypeString },
+      required: name === 'inherited',
+      showInCreate: true
     }
     hierarchy.tx(txFactory.createTxCreateDoc(core.class.Attribute, core.space.Model, data))
   }
@@ -357,7 +786,8 @@ function createContext ({ doc = createCard() }: { doc?: Card } = {}): TestContex
   const hierarchy = {
     as: jest.fn(() => ({ tagPlain: 'tag-value', tagCollab: 'tag-collab-ref' })),
     classHierarchyMixin: jest.fn(() => undefined),
-    getAllAttributes: jest.fn(() => attributes),
+    findClass: jest.fn((id: string) => ({ _id: id })),
+    getAllAttributes: jest.fn((id) => (id === core.class.AttachedDoc ? new Map() : attributes)),
     getAncestors: jest.fn(() => [masterTagId, card.class.Card]),
     getBaseClass: jest.fn(() => masterTagId),
     getClass: jest.fn((id: string) => ({ _id: id, label: id === tagId ? 'Tag' : 'Master tag' })),

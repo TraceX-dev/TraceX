@@ -44,6 +44,20 @@ export interface DefinitionPackageInstallation extends Doc {
   identities: Record<string, string>
   destinations: Record<string, DefinitionPackageDestination>
   dependencies?: Record<string, Ref<DefinitionPackageInstallation>>
+  // Undefined indicates an installation saved before its source was recorded.
+  draft?: DefinitionPackageDraftRevision | null
+}
+
+/** Identifies the private draft revision used as the workspace installation baseline. */
+export interface DefinitionPackageDraftRevision {
+  id: Ref<DefinitionPackageDraft>
+  revision: number
+}
+
+/** A draft revision and, for older installations, the confirmed revision of the saved baseline. */
+export interface DefinitionPackageDraftUpdate {
+  incoming: DefinitionPackageDraftRevision
+  legacyRevision?: number
 }
 
 /** Private authoring artifact; saving a draft never installs its definitions. */

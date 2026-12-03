@@ -19,6 +19,8 @@ export type {
   DefinitionPackageOwner,
   DefinitionPackageInstallation,
   DefinitionPackageDraft,
+  DefinitionPackageDraftRevision,
+  DefinitionPackageDraftUpdate,
   DefinitionPackageDestination
 } from './types'
 export { getDefinitionPackageInfo, stripDefinitionPackageInfo } from './types'
