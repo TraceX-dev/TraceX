@@ -200,7 +200,7 @@
       </div>
       {#if isOwnerOrMaintainer && groupItems.length > 0}
         <div class="flex-between flex-gap-4">
-          <span class="font-medium caption-color"><Label label={core.string.UserGroups} /></span>
+          <span class="font-medium caption-color"><Label label={login.string.AddToGroups} /></span>
           <div class="control">
             <DropdownLabels
               icon={setting.icon.UserGroups}

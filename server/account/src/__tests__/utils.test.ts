@@ -2873,15 +2873,14 @@ describe('invite user groups', () => {
     } as unknown as AccountDB
   }
 
-  const invite = (userGroups?: string[] | null): WorkspaceInvite =>
-    ({
-      id: 'invite-1',
-      workspaceUuid: workspace,
-      expiresOn: -1,
-      role: AccountRole.Guest,
-      createdBy: creator,
-      userGroups
-    })
+  const invite = (userGroups?: string[] | null): WorkspaceInvite => ({
+    id: 'invite-1',
+    workspaceUuid: workspace,
+    expiresOn: -1,
+    role: AccountRole.Guest,
+    createdBy: creator,
+    userGroups
+  })
 
   describe('normalizeInviteGroups', () => {
     test('treats missing and empty groups as no groups', () => {
