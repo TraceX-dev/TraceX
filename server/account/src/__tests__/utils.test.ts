@@ -2881,7 +2881,7 @@ describe('invite user groups', () => {
       role: AccountRole.Guest,
       createdBy: creator,
       userGroups
-    }) as unknown as WorkspaceInvite
+    })
 
   describe('normalizeInviteGroups', () => {
     test('treats missing and empty groups as no groups', () => {
@@ -2967,4 +2967,3 @@ describe('invite user groups', () => {
     })
   })
 })
-

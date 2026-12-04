@@ -13,13 +13,7 @@
 // limitations under the License.
 //
 
-import core, {
-  type AccountUuid,
-  type Ref,
-  type TxUpdateDoc,
-  TxFactory,
-  type UserGroup
-} from '@hcengineering/core'
+import core, { type AccountUuid, type Ref, type TxUpdateDoc, TxFactory, type UserGroup } from '@hcengineering/core'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { getGrantGroupTxes } from '../inviteGroups'
 

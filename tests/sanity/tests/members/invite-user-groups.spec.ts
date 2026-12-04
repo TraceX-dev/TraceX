@@ -207,13 +207,9 @@ test.describe('Invite with user groups', () => {
     await withRequest(playwright, async (request) => {
       const api = new ApiEndpoint(request)
       await api.createAccount(guest.email, guest.password, guest.firstName, guest.lastName)
-      const inviteId = await api.createWorkspaceInvite(
-        PlatformUser,
-        OWNER_PASSWORD,
-        PlatformWs,
-        AccountRole.Guest,
-        [fixture.group]
-      )
+      const inviteId = await api.createWorkspaceInvite(PlatformUser, OWNER_PASSWORD, PlatformWs, AccountRole.Guest, [
+        fixture.group
+      ])
       await api.joinWorkspace(guest.email, guest.password, inviteId, PlatformWs)
     })
 
@@ -237,10 +233,7 @@ test.describe('Invite with user groups', () => {
     await expectGroupAccess(playwright, guest, true)
   })
 
-  test('A member without the maintainer role can not create an invite with groups', async ({
-    browser,
-    playwright
-  }) => {
+  test('A member without the maintainer role can not create an invite with groups', async ({ browser, playwright }) => {
     test.setTimeout(300_000)
     const member = generateUser()
     await createWorkspaceMember(playwright, browser, member, AccountRole.User)

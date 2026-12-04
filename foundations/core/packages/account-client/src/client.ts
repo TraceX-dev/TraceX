@@ -116,13 +116,7 @@ export interface AccountClient {
   ) => Promise<WorkspaceLoginInfo>
   join: (email: string, password: string, inviteId: string, workspaceUrl: string) => Promise<WorkspaceLoginInfo>
   /** `groups`: user groups members joining by the link are added to. Requires Maintainer or Owner. */
-  createInvite: (
-    exp: number,
-    emailMask: string,
-    limit: number,
-    role: AccountRole,
-    groups?: string[]
-  ) => Promise<string>
+  createInvite: (exp: number, emailMask: string, limit: number, role: AccountRole, groups?: string[]) => Promise<string>
   getActiveInviteLinks: () => Promise<ManagedInviteLink[]>
   revokeInviteLink: (id: string) => Promise<void>
   /**
