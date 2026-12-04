@@ -19,6 +19,7 @@ import { allure } from 'allure-playwright'
 import { grantWorkspacePermission, WorkspaceRestClient } from '../API/workspace-rest-client'
 import { DocumentContentPage } from '../model/documents/document-content-page'
 import { DocumentTreePage } from '../model/documents/document-tree-page'
+import { DocumentsPage } from '../model/documents/documents-page'
 import { ExportToWorkspacePopup } from '../model/documents/export-to-workspace-popup'
 import { NewDocument } from '../model/types'
 import {
@@ -86,8 +87,17 @@ test.use({
 })
 
 test.describe('QMS. Export documents to another workspace', () => {
-  test.beforeAll(async ({ request }) => {
+  test.beforeAll(async ({ browser, request }) => {
     await grantWorkspacePermission(request, PlatformUser, ExportTargetWorkspace, 'ImportDocument')
+    const context = await browser.newContext({ storageState: PlatformSetting })
+    try {
+      const page = await context.newPage()
+      // The first workbench visit initializes the importing user's workspace-local employee.
+      await page.goto(`${PlatformURI}/workbench/${ExportTargetWorkspace}/documents`)
+      await expect(new DocumentsPage(page).buttonCreateDocument).toBeVisible()
+    } finally {
+      await context.close()
+    }
   })
 
   test.beforeEach(async ({ page }) => {
