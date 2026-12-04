@@ -114,6 +114,7 @@
     "InviteLinkExpires": "Platí do {date}",
     "InvitePeople": "Pozvat lidi",
     "JoinAs": "Připojit se jako",
+    "AddToGroups": "Přidat do skupin",
     "LinkExpires": "Platnost",
     "LimitUses": "Limit použití",
     "UsesLimit": "{count, plural, other {Až # použití}}",

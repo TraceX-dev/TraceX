@@ -112,6 +112,7 @@
         "InviteLinkExpires": "{date}에 만료",
         "InvitePeople": "사람 초대",
         "JoinAs": "참여 역할",
+        "AddToGroups": "그룹에 추가",
         "LinkExpires": "만료",
         "LimitUses": "사용 횟수 제한",
         "UsesLimit": "{count, plural, other {최대 #회}}",
