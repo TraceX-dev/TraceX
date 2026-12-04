@@ -15,6 +15,8 @@ export const PlatformSettingThird = process.env.SETTING_THIRD as string
 export const PlatformSettingQaraManager = process.env.SETTING_QARA_MANAGER as string
 export const PlatformPassword = process.env.PLATFORM_PASSWORD as string
 export const DefaultWorkspace = 'sanity-ws-qms'
+/** Workspace created by prepare.sh as the destination of export-to-workspace tests. */
+export const ExportTargetWorkspace = 'export-target-ws-qms'
 export const DocumentURI = `workbench/${DefaultWorkspace}/documents`
 export const HomepageURI = `workbench/${DefaultWorkspace}`
 
