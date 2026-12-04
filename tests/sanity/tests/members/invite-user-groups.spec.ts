@@ -92,7 +92,7 @@ test.describe('Invite with user groups', () => {
 
     const bind = owner.factory.createTxUpdateDoc(CHANNEL, core.space.Space, createChannel.objectId, {
       groups: [createGroup.objectId]
-    } as any)
+    })
     expect(await owner.tx(bind), `bind ${groupName} to ${channelName}`).toMatchObject({ ok: true })
 
     const message = `Invite groups probe ${generateId(8)}`
