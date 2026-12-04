@@ -115,10 +115,10 @@ import { ensureMissingSocialIdentities } from './contact'
 import { getToolToken, getWorkspace, getWorkspaceTransactorEndpoint } from './utils'
 import { backfillWorkspaceAvatars } from './workspaceAvatar'
 
-import { createRestClient } from '@hcengineering/api-client'
+import { createRestClient, createRestTxOperations } from '@hcengineering/api-client'
 import { connect, sendTransactorEvent } from '@hcengineering/server-tool'
 import { existsSync } from 'fs'
-import { mkdir, writeFile } from 'fs/promises'
+import { mkdir, readFile, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 import { restoreMarkupRefs } from './markup'
 import { disableMeetingRoomDefaults, updateMeetingRoomDefaults, type MeetingRoomDefaults } from './meeting-rooms'
@@ -126,6 +126,8 @@ import { parseIncludedWorkspaces } from './meeting-room-command'
 import { withAccountDatabaseCommand } from './account-database-command'
 import { recomputeSpaceMembers } from './space-members'
 import { cleanupSpaceCollaborators } from './space-collaborators'
+import { parseDocumentCleanupSelection } from './document-cleanup'
+import { applyDocumentCleanupPlan, createDocumentCleanupPlan, parseDocumentCleanupPlan } from './document-cleanup-plan'
 
 const colorConstants = {
   colorRed: '\u001b[31m',
@@ -1318,6 +1320,66 @@ export function devTool (
         }
       })
     })
+
+  program
+    .command('cleanup-documents <workspace>')
+    .description('Plan document cleanup and numbering changes; dry-run unless --apply is explicitly provided')
+    .option('--codes <codes>', 'Exact document codes, comma-separated')
+    .option('--ids <ids>', 'Exact document version IDs, comma-separated')
+    .option('--dry-run', 'Only inspect documents and prepare a cleanup plan', false)
+    .option('--output <file>', 'Write the complete JSON report to a file')
+    .option('--apply <file>', 'Apply an unchanged plan saved by dry-run')
+    .option('--reset-sequences', 'Also apply the counter and template-hint resets listed in the plan', false)
+    .option('--maintenance-confirmed', 'Confirm all document creation/imports in this workspace are paused', false)
+    .action(
+      async (
+        workspace: string,
+        cmd: {
+          codes?: string
+          ids?: string
+          output?: string
+          apply?: string
+          dryRun: boolean
+          resetSequences: boolean
+          maintenanceConfirmed: boolean
+        }
+      ) => {
+        if (
+          cmd.apply !== undefined &&
+          (cmd.dryRun || cmd.codes !== undefined || cmd.ids !== undefined || cmd.output !== undefined)
+        ) {
+          throw new Error('--apply cannot be combined with --dry-run, --codes, --ids or --output')
+        }
+        if (cmd.apply === undefined && (cmd.resetSequences || cmd.maintenanceConfirmed)) {
+          throw new Error('--reset-sequences and --maintenance-confirmed require --apply')
+        }
+        const selection = cmd.apply === undefined ? parseDocumentCleanupSelection(cmd.codes, cmd.ids) : undefined
+        const reference =
+          cmd.apply === undefined ? undefined : parseDocumentCleanupPlan(JSON.parse(await readFile(cmd.apply, 'utf8')))
+        await withAccountDatabase(async (db) => {
+          const info = await getWorkspace(db, workspace)
+          if (info === null) throw new Error(`Workspace ${workspace} not found`)
+          const token = generateToken(systemAccountUuid, info.uuid, {
+            admin: 'true',
+            service: 'tool',
+            ...(reference === undefined ? { readonly: 'true' } : {})
+          })
+          const endpoint = await getTransactorEndpoint(token, 'external')
+          const client = await createRestTxOperations(endpoint, info.uuid, token, true)
+          if (reference !== undefined) {
+            const result = await applyDocumentCleanupPlan(client, info.uuid, reference, cmd)
+            console.log(JSON.stringify(result, null, 2))
+            return
+          }
+          if (selection === undefined) throw new Error('An explicit document selection is required')
+          const plan = await createDocumentCleanupPlan(client, info.uuid, selection)
+          const json = JSON.stringify(plan, null, 2)
+          if (cmd.output !== undefined) await writeFile(cmd.output, `${json}\n`)
+          console.log(json)
+          if (plan.report.issues.length > 0) process.exitCode = 2
+        })
+      }
+    )
 
   program
     .command('disable-meeting-room-defaults <workspace>')
