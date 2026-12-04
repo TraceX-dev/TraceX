@@ -346,15 +346,17 @@ export async function applyDocumentCleanupPlan (
   options: ApplyDocumentCleanupOptions
 ): Promise<{ alreadyApplied: boolean, removed: number }> {
   if (reference.workspaceUuid !== workspaceUuid) throw new Error('Cleanup plan belongs to a different workspace')
-  if (!options.maintenanceConfirmed)
-    {throw new Error('Pause workspace writes and pass --maintenance-confirmed before applying')}
+  if (!options.maintenanceConfirmed) {
+    throw new Error('Pause workspace writes and pass --maintenance-confirmed before applying')
+  }
   let present = 0
   for (const entry of reference.removals) {
     present += (await client.findAll(entry._class, { _id: entry.id })).length
   }
   if (present === 0) return { alreadyApplied: true, removed: 0 }
-  if (present !== reference.removals.length)
-    {throw new Error('Cleanup is partially applied or stale; generate a new dry-run plan')}
+  if (present !== reference.removals.length) {
+    throw new Error('Cleanup is partially applied or stale; generate a new dry-run plan')
+  }
   const plan = await createDocumentCleanupPlan(client, workspaceUuid, reference.selection)
   if (plan.digest !== reference.digest) throw new Error('Workspace data changed since dry-run; generate a new plan')
   if (plan.report.issues.length > 0) throw new Error(`Cleanup is blocked: ${plan.report.issues.join('; ')}`)
@@ -408,8 +410,9 @@ export async function applyDocumentCleanupPlan (
     }
     for (const reset of plan.templateResets) {
       const current = (await client.findAll(documents.mixin.DocumentTemplate, { _id: reset.document._id }))[0]
-      if (current?.sequence !== reset.value)
-        {throw new Error(`Template hint reset verification failed: ${reset.document._id}`)}
+      if (current?.sequence !== reset.value) {
+        throw new Error(`Template hint reset verification failed: ${reset.document._id}`)
+      }
     }
   }
   return { alreadyApplied: false, removed: plan.removals.length }

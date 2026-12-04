@@ -189,8 +189,9 @@ class WorkspaceClient {
           }
           return actual === expected
         })
-      )
-        {found.push(structuredClone(view))}
+      ) {
+        found.push(structuredClone(view))
+      }
     }
     return toFindResult(found as T[])
   }
