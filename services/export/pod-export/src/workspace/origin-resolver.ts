@@ -26,7 +26,7 @@ import core, {
 import { type ExportState } from './types'
 
 // Keep in sync with @hcengineering/export (exportPlugin.class.ExportOrigin).
-export const EXPORT_ORIGIN_CLASS = 'export:class:ExportOrigin' as Ref<Class<Doc>>
+export const EXPORT_ORIGIN_CLASS = 'export:class:ExportOrigin' as Ref<Class<OriginDocument>>
 
 // Keep in sync with the controlled documents plugin.
 export const DOCUMENTS = {
@@ -42,10 +42,30 @@ const STATE_DRAFT = 'draft'
 const REMOVED_STATES = new Set(['deleted', 'obsolete'])
 
 export interface OriginRecord {
+  _id: Ref<OriginDocument>
   sourceId: Ref<Doc>
   targetId: Ref<Doc>
   targetClass: Ref<Class<Doc>>
+  completed?: boolean
+  newVersion?: boolean
+  targetProjectDocument?: Ref<Doc>
+  versionOf?: Ref<Doc>
+  versionMajor?: number
+  versionMinor?: number
 }
+
+export interface PendingExport {
+  targetId: Ref<Doc>
+  target?: Doc
+  plan?: NewVersionPlan
+}
+
+interface OriginData extends Omit<OriginRecord, '_id'> {
+  sourceWorkspace: string
+  sourceClass: Ref<Class<Doc>>
+}
+
+interface OriginDocument extends Doc, OriginData {}
 
 /** A controlled document version, as much of it as the exporter needs. */
 export interface VersionDoc extends Doc {
@@ -133,7 +153,7 @@ export class OriginResolver {
     if (current !== undefined) return current
 
     const record = await this.findRecord(doc._id)
-    if (record === undefined) return undefined
+    if (record === undefined || record.completed === false) return undefined
 
     const target = await this.findTarget(record)
     if (target === undefined) return undefined
@@ -180,7 +200,7 @@ export class OriginResolver {
     sourceHierarchy: Hierarchy,
     sourceLowLevel: LowLevelStorage
   ): Promise<VersionDecision> {
-    const versions = await this.loadVersions(targetMeta)
+    const versions = (await this.loadVersions(targetMeta)).filter((version) => !REMOVED_STATES.has(version.state ?? ''))
     if (versions.length === 0) return { kind: 'fresh' }
 
     const latest = versions.reduce((max, v) => (compareVersions(v, max) > 0 ? v : max))
@@ -211,22 +231,67 @@ export class OriginResolver {
     }
   }
 
-  /** Persist the link between a source document and the target document it produced. */
-  async record (source: Doc, targetId: Ref<Doc>, targetClass: Ref<Class<Doc>>): Promise<void> {
-    const record: OriginRecord = { sourceId: source._id, targetId, targetClass }
-    this.records.set(source._id, record)
-    if (this.disabled) return
-    try {
-      await this.targetClient.createDoc(EXPORT_ORIGIN_CLASS, core.space.Workspace, {
-        sourceWorkspace: this.sourceWorkspace,
-        sourceId: source._id,
-        sourceClass: source._class,
-        targetId,
-        targetClass
-      })
-    } catch (err: any) {
-      this.disable('record', err)
+  /** Recover an interrupted import without creating another target document. */
+  async resolvePending (source: Doc): Promise<PendingExport | undefined> {
+    const record = await this.findRecord(source._id)
+    if (record?.completed !== false) return undefined
+    const target = await this.findTarget(record)
+    if (target !== undefined && REMOVED_STATES.has((target as VersionDoc).state ?? '')) return undefined
+    if (record.newVersion !== true) return { targetId: record.targetId, target }
+
+    const latest =
+      target ??
+      (record.versionOf === undefined
+        ? undefined
+        : (await this.targetClient.findAll(DOCUMENTS.Document, { _id: record.versionOf }))[0])
+    if (latest === undefined || !this.isDocument(latest)) {
+      throw new Error(`Cannot resume version import ${source._id}: previous target version is missing`)
     }
+
+    const projectDocuments =
+      record.targetProjectDocument === undefined
+        ? []
+        : await this.targetClient.findAll(DOCUMENTS.ProjectDocument, { _id: record.targetProjectDocument })
+    return {
+      targetId: record.targetId,
+      target,
+      plan: {
+        targetMeta: latest.attachedTo,
+        latest,
+        major: record.versionMajor ?? latest.major ?? 0,
+        minor: record.versionMinor ?? latest.minor ?? 0,
+        latestProjectDocument: projectDocuments[0] as ProjectDocumentRef | undefined
+      }
+    }
+  }
+
+  /** Persist recovery information before creating the target document. */
+  async begin (source: Doc, targetId: Ref<Doc>, plan?: NewVersionPlan): Promise<void> {
+    if (this.disabled) throw new Error('Export origin tracking is unavailable')
+    const data: OriginData = {
+      sourceWorkspace: this.sourceWorkspace,
+      sourceId: source._id,
+      sourceClass: source._class,
+      targetId,
+      targetClass: source._class,
+      completed: false,
+      newVersion: plan !== undefined,
+      targetProjectDocument: plan?.latestProjectDocument?._id,
+      versionOf: plan?.latest._id,
+      versionMajor: plan?.major,
+      versionMinor: plan?.minor
+    }
+    const _id = await this.targetClient.createDoc(EXPORT_ORIGIN_CLASS, core.space.Workspace, data)
+    const record: OriginRecord = { _id, ...data }
+    this.records.set(source._id, record)
+  }
+
+  /** Only a fully transferred document may be skipped by subsequent exports. */
+  async complete (sourceId: Ref<Doc>): Promise<void> {
+    const record = await this.findRecord(sourceId)
+    if (record === undefined) throw new Error(`Export origin not found for ${sourceId}`)
+    await this.targetClient.updateDoc(EXPORT_ORIGIN_CLASS, core.space.Workspace, record._id, { completed: true })
+    record.completed = true
   }
 
   isEnabled (): boolean {
@@ -262,9 +327,20 @@ export class OriginResolver {
         { sourceWorkspace: this.sourceWorkspace, sourceId },
         { sort: { modifiedOn: SortingOrder.Descending } }
       )
-      const match = (found as any[]).find((r) => r.sourceWorkspace === this.sourceWorkspace && r.sourceId === sourceId)
+      const match = found.find((r) => r.sourceWorkspace === this.sourceWorkspace && r.sourceId === sourceId)
       if (match !== undefined) {
-        result = { sourceId, targetId: match.targetId, targetClass: match.targetClass }
+        result = {
+          _id: match._id,
+          sourceId,
+          targetId: match.targetId,
+          targetClass: match.targetClass,
+          completed: match.completed,
+          newVersion: match.newVersion,
+          targetProjectDocument: match.targetProjectDocument,
+          versionOf: match.versionOf,
+          versionMajor: match.versionMajor,
+          versionMinor: match.versionMinor
+        }
       }
     } catch (err: any) {
       this.disable('lookup', err)
@@ -289,6 +365,7 @@ export class OriginResolver {
 
     // A version is reusable while its document is: same, still used, DocumentMeta.
     if (this.isDocument(doc)) {
+      if (REMOVED_STATES.has(existing.state ?? '')) return false
       const meta = await this.resolveMeta(source.attachedTo)
       return meta !== undefined && meta === existing.attachedTo
     }

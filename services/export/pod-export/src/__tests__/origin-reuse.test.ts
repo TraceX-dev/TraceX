@@ -26,8 +26,9 @@ import core, {
   type WorkspaceIds
 } from '@hcengineering/core'
 import { type Pipeline, type StorageAdapter } from '@hcengineering/server-core'
-import { CrossWorkspaceExporter, type ExportOptions, type RelationDefinition } from '../workspace'
-import { DOCUMENTS, EXPORT_ORIGIN_CLASS } from '../workspace/origin-resolver'
+import { CrossWorkspaceExporter, type ExportOptions, type ExportState, type RelationDefinition } from '../workspace'
+import { DOCUMENTS, EXPORT_ORIGIN_CLASS, OriginResolver, type VersionDoc } from '../workspace/origin-resolver'
+import { AttachmentExporter } from '../workspace/attachment-exporter'
 
 const ControlledDocument = 'documents:class:ControlledDocument' as Ref<Class<Doc>>
 const SpaceClass = 'test:class:DocSpace' as Ref<Class<Doc>>
@@ -71,18 +72,33 @@ function matches (doc: any, query: Record<string, any>): boolean {
 /** Target workspace kept in memory, shared between export runs. */
 class MemoryTarget {
   readonly docs: any[] = []
+  private modifiedOn = 0
 
   getHierarchy (): Hierarchy {
     return hierarchy
   }
 
-  async findAll (_class: string, query: Record<string, any>): Promise<any[]> {
-    return this.docs.filter((d) => isDerived(d._class, _class) && matches(d, query))
+  async findAll (
+    _class: string,
+    query: Record<string, any>,
+    options?: { sort?: Record<string, number> }
+  ): Promise<any[]> {
+    const result = this.docs.filter((d) => isDerived(d._class, _class) && matches(d, query))
+    if (options?.sort?.modifiedOn !== undefined) {
+      result.sort((a, b) => (a.modifiedOn - b.modifiedOn) * (options.sort?.modifiedOn ?? 1))
+    }
+    return result
+  }
+
+  async updateDoc (_class: string, space: string, id: string, data: Record<string, unknown>): Promise<void> {
+    const document = this.docs.find((d) => d._id === id && d._class === _class && d.space === space)
+    if (document === undefined) throw new Error(`Document ${id} not found`)
+    Object.assign(document, data, { modifiedOn: ++this.modifiedOn })
   }
 
   async createDoc (_class: string, space: string, data: any, id?: string): Promise<string> {
     const _id = id ?? generateId()
-    this.docs.push({ ...data, _id, _class, space, modifiedOn: Date.now() })
+    this.docs.push({ ...data, _id, _class, space, modifiedOn: ++this.modifiedOn })
     return _id
   }
 
@@ -260,6 +276,164 @@ function versionsOf (target: MemoryTarget, title: string): any[] {
 }
 
 describe('Repeated export reuses what earlier exports imported', () => {
+  it.each(['deleted', 'obsolete'])(
+    'does not reuse a %s target version while another version is alive',
+    async (state) => {
+      const fixture = createFixture()
+      const doc = addDocument(fixture.source, { title: 'DOC 1', code: 'T2-1' })
+      expect((await runExport(fixture, [doc.version])).success).toBe(true)
+      const imported = versionsOf(fixture.target, 'DOC 1')[0]
+      const active: Record<string, unknown> = {
+        ...imported,
+        _id: generateId(),
+        major: 0,
+        state: 'effective'
+      }
+      fixture.target.docs.push(active)
+      imported.state = state
+
+      const result = await runExport(fixture, [doc.version])
+
+      expect(result.success).toBe(true)
+      expect(result.skippedDocuments.some((entry) => entry.reason === 'alreadyImported')).toBe(true)
+      const sourceOrigin = fixture.target.of(EXPORT_ORIGIN_CLASS).find((origin) => origin.sourceId === doc.version)
+      const exportState: ExportState = {
+        idMapping: new Map(),
+        spaceMapping: new Map(),
+        processingDocs: new Set(),
+        uniqueFieldValues: new Map()
+      }
+      const resolver = new OriginResolver(
+        context,
+        fixture.target as unknown as TxOperations,
+        exportState,
+        sourceWs.uuid
+      )
+      const sourceDocument: Doc = fixture.source.docs.find((entry) => entry._id === doc.version)
+      const existing = await resolver.resolveExisting(sourceDocument, hierarchy, fixture.source.lowLevel())
+      expect(existing).toBeUndefined()
+      expect(sourceOrigin.targetId).toBe(imported._id)
+      const decision = await resolver.planVersion(
+        sourceDocument as VersionDoc,
+        imported.attachedTo,
+        true,
+        false,
+        hierarchy,
+        fixture.source.lowLevel()
+      )
+      expect(decision).toMatchObject({ kind: 'skip', mapTo: active._id })
+    }
+  )
+
+  it('resumes content transfer using the same target document after an interruption', async () => {
+    const fixture = createFixture()
+    const doc = addDocument(fixture.source, { title: 'Interrupted document', code: 'T2-1' })
+    const transfer = jest.spyOn(AttachmentExporter.prototype, 'exportCollaborativeContent')
+    const original = transfer.getMockImplementation()
+    if (original === undefined) throw new Error('Content transfer implementation is missing')
+    let fail = true
+    transfer.mockImplementation(async function (this: AttachmentExporter, source, sourceHierarchy) {
+      if (source._id === doc.version && fail) {
+        fail = false
+        throw new Error('Temporary content storage failure')
+      }
+      await original.call(this, source, sourceHierarchy)
+    })
+    try {
+      const failed = await runExport(fixture, [doc.version])
+      expect(failed.success).toBe(false)
+      const imported = versionsOf(fixture.target, 'Interrupted document')[0]
+      const origin = fixture.target.of(EXPORT_ORIGIN_CLASS).find((entry) => entry.sourceId === doc.version)
+      expect(origin).toMatchObject({ targetId: imported._id, completed: false })
+
+      const retried = await runExport(fixture, [doc.version])
+      expect(retried.success).toBe(true)
+      expect(retried.exportedCount).toBe(1)
+      expect(versionsOf(fixture.target, 'Interrupted document').map((entry) => entry._id)).toEqual([imported._id])
+      expect(origin.completed).toBe(true)
+      expect((await runExport(fixture, [doc.version])).skippedDocuments).toHaveLength(1)
+    } finally {
+      transfer.mockRestore()
+    }
+  })
+
+  it('keeps the reserved target ID when document creation fails', async () => {
+    const fixture = createFixture()
+    const doc = addDocument(fixture.source, { title: 'Retry creation', code: 'T2-1' })
+    const addCollection = fixture.target.addCollection.bind(fixture.target)
+    let fail = true
+    const create = jest.spyOn(fixture.target, 'addCollection').mockImplementation(async (...args) => {
+      if (args[0] === ControlledDocument && fail) {
+        fail = false
+        throw new Error('Temporary document creation failure')
+      }
+      return await addCollection(...args)
+    })
+    try {
+      expect((await runExport(fixture, [doc.version])).success).toBe(false)
+      const origin = fixture.target.of(EXPORT_ORIGIN_CLASS).find((entry) => entry.sourceId === doc.version)
+      const reservedId: string = origin.targetId
+      expect(fixture.target.byId(reservedId)).toBeUndefined()
+
+      expect((await runExport(fixture, [doc.version])).success).toBe(true)
+      expect(versionsOf(fixture.target, 'Retry creation').map((entry) => entry._id)).toEqual([reservedId])
+      expect(origin.completed).toBe(true)
+      expect(fixture.target.of(DOCUMENTS.ProjectDocument).map((entry) => entry.document)).toContain(reservedId)
+    } finally {
+      create.mockRestore()
+    }
+  })
+
+  it.each(['create', 'link'])('resumes a new version after a failure to %s it', async (stage) => {
+    const fixture = createFixture()
+    const doc = addDocument(fixture.source, { title: 'Versioned document', code: 'T2-1' })
+    expect((await runExport(fixture, [doc.version])).success).toBe(true)
+    const imported = versionsOf(fixture.target, 'Versioned document')[0]
+    const version = generateId()
+    addVersion(fixture.source, doc.meta, projectMetaOf(fixture.source, doc.meta), version, {
+      title: 'New version',
+      code: 'T2-1',
+      major: 2,
+      minor: 0
+    })
+    const options: Partial<ExportOptions> = {
+      existingDocuments: 'newVersion',
+      fieldMappers: { [ControlledDocument]: { state: 'draft' } }
+    }
+    const addCollection = fixture.target.addCollection.bind(fixture.target)
+    let fail = true
+    const create = jest.spyOn(fixture.target, 'addCollection').mockImplementation(async (...args) => {
+      if (fail && args[0] === (stage === 'create' ? ControlledDocument : DOCUMENTS.ProjectDocument)) {
+        fail = false
+        throw new Error(`Temporary ${stage} failure`)
+      }
+      return await addCollection(...args)
+    })
+    try {
+      expect((await runExport(fixture, [version], options)).success).toBe(false)
+      const origin = fixture.target.of(EXPORT_ORIGIN_CLASS).find((entry) => entry.sourceId === version)
+      expect(origin.completed).toBe(false)
+      const result = await runExport(fixture, [version], options)
+      expect(result.success).toBe(true)
+      expect(result.newVersionCount).toBe(1)
+      expect(versionsOf(fixture.target, 'New version')).toHaveLength(1)
+      expect(versionsOf(fixture.target, 'New version')[0]).toMatchObject({
+        _id: origin.targetId,
+        attachedTo: imported.attachedTo,
+        major: 1,
+        minor: 1
+      })
+      expect(origin.completed).toBe(true)
+      const entries = fixture.target.of(DOCUMENTS.ProjectDocument)
+      expect(entries.find((entry) => entry.document === origin.targetId)?.attachedTo).toBe(
+        entries.find((entry) => entry.document === imported._id)?.attachedTo
+      )
+      expect(fixture.target.of(DOCUMENTS.ProjectMeta)).toHaveLength(1)
+    } finally {
+      create.mockRestore()
+    }
+  })
+
   it('imports a shared template only once across exports (BUG 1)', async () => {
     const fixture = createFixture()
     const template = addDocument(fixture.source, { title: 'tmp 2', code: 'TMPL-3' })

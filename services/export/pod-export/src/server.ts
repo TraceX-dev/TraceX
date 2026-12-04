@@ -103,6 +103,7 @@ import {
 import { markupToJSON, type MarkupNode } from '@hcengineering/text'
 import { assertFitsEditorSchema } from './document-import'
 import { CrossWorkspaceExporter, type ExistingDocumentsMode, type ExportOptions, type ExportResult } from './workspace'
+import { withWorkspaceExportLock } from './workspace/export-lock'
 import { createProductVersionHandler } from './handlers/product-version-handler'
 
 const extractCookieToken = (cookie?: string): string | null => {
@@ -889,7 +890,11 @@ export function createServer (
             existingDocuments: existingDocuments ?? 'skip'
           }
 
-          const exportResult: ExportResult = await exporter.export(options)
+          const exportResult: ExportResult = await withWorkspaceExportLock(
+            dbUrl,
+            targetWorkspace,
+            async () => await exporter.export(options)
+          )
           audit.set({
             exportedCount: exportResult.exportedCount,
             skippedCount: exportResult.skippedCount,

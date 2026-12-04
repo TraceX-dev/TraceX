@@ -83,6 +83,12 @@ export class TExportOrigin extends TDoc implements ExportOrigin {
   sourceClass!: Ref<Class<Doc>>
   targetId!: Ref<Doc>
   targetClass!: Ref<Class<Doc>>
+  completed?: boolean
+  newVersion?: boolean
+  targetProjectDocument?: Ref<Doc>
+  versionOf?: Ref<Doc>
+  versionMajor?: number
+  versionMinor?: number
 }
 
 export function createModel (builder: Builder): void {

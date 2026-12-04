@@ -1,6 +1,7 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
 // Copyright © 2026 TraceX SAS.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -237,6 +238,16 @@ function createMockTxOperations (
       }
     ),
     getHierarchy: jest.fn(() => hierarchy ?? createMockHierarchy({})),
+    updateDoc: jest.fn(
+      async (_class: Ref<Class<Doc>>, space: Ref<Space>, id: Ref<Doc>, data: Record<string, unknown>) => {
+        const document = createdDocs.find(
+          (entry) => entry._id === id && entry._class === _class && entry.space === space
+        )
+        if (document === undefined) throw new Error(`Document ${id} not found`)
+        Object.assign(document, data)
+        return {}
+      }
+    ),
     getCreatedDocs: () => createdDocs
   } as unknown as TxOperations & { getCreatedDocs: () => Doc[] }
 }
@@ -617,7 +628,6 @@ describe('CrossWorkspaceExporter', () => {
       expect(result.success).toBe(true)
       // The parent doc must be created via createDoc, but the attached collection
       // item must NOT go through addCollection because includeChildren is false.
-      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect((targetClient.addCollection as jest.Mock).mock.calls.length).toBe(0)
     })
 
@@ -688,7 +698,6 @@ describe('CrossWorkspaceExporter', () => {
 
       expect(result.success).toBe(true)
       // With the flag on, the attached collection item must be created via addCollection.
-      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect((targetClient.addCollection as jest.Mock).mock.calls.length).toBeGreaterThan(0)
     })
   })

@@ -38,6 +38,7 @@ import {
   DOCUMENTS,
   type NewVersionPlan,
   type OriginResolver,
+  type PendingExport,
   type SkipReason,
   type VersionDoc
 } from './origin-resolver'
@@ -133,6 +134,7 @@ export class DocumentExporter {
     }
 
     let versionPlan: NewVersionPlan | undefined
+    let pending: PendingExport | undefined
     if (this.originResolver !== undefined) {
       const reuse = await this.resolveReuse(doc, root, sourceHierarchy, sourceLowLevel)
       if (reuse.kind === 'skip') {
@@ -144,9 +146,10 @@ export class DocumentExporter {
         return false
       }
       versionPlan = reuse.plan
+      pending = reuse.pending
     }
 
-    if (conflictStrategy === 'skip') {
+    if (pending === undefined && conflictStrategy === 'skip') {
       const existingDoc = existingDocsMap.get(doc._id)
       if (existingDoc !== undefined) {
         this.state.idMapping.set(doc._id, existingDoc._id)
@@ -168,11 +171,14 @@ export class DocumentExporter {
 
       // Generate target ID upfront and add to idMapping BEFORE inverse relations
       // This ensures inverse relations can reference this document
-      const targetId = generateId()
+      const targetId = pending?.targetId ?? generateId()
       this.state.idMapping.set(doc._id, targetId)
 
       if (versionPlan !== undefined) {
         await this.mapSourceProjectMetas(doc as VersionDoc, versionPlan, sourceHierarchy, sourceLowLevel)
+      }
+      if (pending === undefined) {
+        await this.originResolver?.begin(doc, targetId, versionPlan)
       }
 
       // First: Export forward relations (dependencies must exist before this doc)
@@ -190,18 +196,16 @@ export class DocumentExporter {
       )
 
       // Create the document
-      const targetSpace =
-        versionPlan !== undefined
-          ? versionPlan.latest.space
-          : await this.spaceExporter.getOrCreateTargetSpace(doc.space, sourceHierarchy, sourceLowLevel)
-      const data = await this.dataMapper.prepareDocumentData(doc, targetSpace, isAttached)
-      if (versionPlan !== undefined) {
-        applyVersionPlan(data, versionPlan)
-      }
-      await this.createDocument(doc, data, targetId, targetSpace, isAttached, versionPlan !== undefined)
-      await this.originResolver?.record(doc, targetId, doc._class)
-      if (versionPlan !== undefined && root) {
-        this.newVersions.add(doc._id)
+      if (pending?.target === undefined) {
+        const targetSpace =
+          versionPlan !== undefined
+            ? versionPlan.latest.space
+            : await this.spaceExporter.getOrCreateTargetSpace(doc.space, sourceHierarchy, sourceLowLevel)
+        const data = await this.dataMapper.prepareDocumentData(doc, targetSpace, isAttached)
+        if (versionPlan !== undefined) {
+          applyVersionPlan(data, versionPlan)
+        }
+        await this.createDocument(doc, data, targetId, targetSpace, isAttached, versionPlan !== undefined)
       }
 
       // Now: Export inverse relations (they can now reference this document)
@@ -249,6 +253,10 @@ export class DocumentExporter {
         await this.exportCollections(doc, targetId, sourceHierarchy, sourceLowLevel, relations, includeChildren)
       }
 
+      await this.originResolver?.complete(doc._id)
+      if (versionPlan !== undefined && root) {
+        this.newVersions.add(doc._id)
+      }
       return true
     } catch (err: any) {
       // Remove from idMapping on failure
@@ -468,9 +476,15 @@ export class DocumentExporter {
     root: boolean,
     sourceHierarchy: Hierarchy,
     sourceLowLevel: LowLevelStorage
-  ): Promise<{ kind: 'skip', reason: SkipReason, mapTo: Ref<Doc> } | { kind: 'create', plan?: NewVersionPlan }> {
+  ): Promise<
+    | { kind: 'skip', reason: SkipReason, mapTo: Ref<Doc> }
+    | { kind: 'create', plan?: NewVersionPlan, pending?: PendingExport }
+  > {
     const resolver = this.originResolver
     if (resolver === undefined) return { kind: 'create' }
+
+    const pending = await resolver.resolvePending(doc)
+    if (pending !== undefined) return { kind: 'create', plan: pending.plan, pending }
 
     const existing = await resolver.resolveExisting(doc, sourceHierarchy, sourceLowLevel)
     if (existing !== undefined) {
@@ -622,6 +636,7 @@ export class DocumentExporter {
             error: err instanceof Error ? err.message : String(err),
             docId: collectionDoc._id
           })
+          throw err
         }
       }
     }
