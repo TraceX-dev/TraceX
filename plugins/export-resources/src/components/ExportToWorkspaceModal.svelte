@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -194,6 +195,7 @@
       {/if}
     </span>
     <DropdownLabels
+      dataId="export-target-workspace"
       placeholder={plugin.string.TargetWorkspace}
       items={workspaceItems}
       bind:selected={targetWorkspace}

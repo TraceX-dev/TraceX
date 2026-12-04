@@ -183,6 +183,7 @@ services:
       - BRANDING_URL=http://tracex.local:8083/branding-test.json
       - PRINT_URL=http://tracex.local:4003
       - SIGN_URL=http://tracex.local:4008
+      - EXPORT_URL=http://tracex.local:4009
   transactor:
     image: tracexapp/transactor
     extra_hosts:
@@ -271,6 +272,25 @@ services:
       resources:
         limits:
           memory: 300M
+  export:
+    image: tracexapp/export
+    extra_hosts:
+      - 'tracex.local:host-gateway'
+    links:
+      - postgres
+      - account
+      - transactor
+    ports:
+      - 4009:4009
+    environment:
+      - PORT=4009
+      - SECRET=secret
+      - SERVICE_ID=export-service
+      - DB_URL=${DB_URL}
+      - STORAGE_CONFIG=${STORAGE_CONFIG}
+      - ACCOUNTS_URL=http://account:3003
+      - QUEUE_CONFIG=${QUEUE_CONFIG}
+    restart: unless-stopped
   fulltext:
     image: tracexapp/fulltext
     restart: unless-stopped
