@@ -38,19 +38,40 @@ import core, {
 } from '@hcengineering/core'
 import documents, { type Document } from '@hcengineering/controlled-documents'
 import attachment from '@hcengineering/attachment'
+import activity from '@hcengineering/activity'
 import { getEmbeddedLabel } from '@hcengineering/platform'
 import { parseDocumentCleanupSelection } from './document-cleanup'
 import {
   applyDocumentCleanupPlan,
   createDocumentCleanupPlan,
   parseDocumentCleanupPlan,
-  type ApplyDocumentCleanupOptions
+  type ApplyDocumentCleanupOptions,
+  type DocumentCleanupPlan
 } from './document-cleanup-plan'
 import { counterFixture, documentFixture, templateFixture, TEMPLATE } from './document-cleanup.test-utils'
 
 const WORKSPACE = 'workspace-one' as WorkspaceUuid
 const ORIGIN = 'export:class:ExportOrigin' as Ref<Class<Doc>>
 const COMMENT = 'test:class:Comment' as Ref<Class<Doc>>
+const CONTEXT = 'notification:class:DocNotifyContext' as Ref<Class<Doc>>
+const INBOX = 'notification:class:InboxNotification' as Ref<Class<Doc>>
+const ACTIVITY_INBOX = 'notification:class:ActivityInboxNotification' as Ref<Class<Doc>>
+const MENTION_INBOX = 'notification:class:MentionInboxNotification' as Ref<Class<Doc>>
+const REACTION_INBOX = 'notification:class:ReactionInboxNotification' as Ref<Class<Doc>>
+
+const PARENTS = new Map<string, Ref<Class<Doc>>>([
+  [activity.class.DocUpdateMessage, activity.class.ActivityMessage],
+  [activity.class.ActivityReference, activity.class.ActivityMessage],
+  [ACTIVITY_INBOX, INBOX],
+  [MENTION_INBOX, INBOX],
+  [REACTION_INBOX, INBOX]
+])
+
+function derived (_class: Ref<Class<Doc>>, base: Ref<Class<Doc>>): boolean {
+  if (_class === base || base === core.class.Doc) return true
+  const parent = PARENTS.get(_class)
+  return parent !== undefined && derived(parent, base)
+}
 
 function plain (id: string, _class: Ref<Class<Doc>>, extra: Record<string, unknown> = {}): Doc {
   const document: Doc = {
@@ -93,7 +114,25 @@ class WorkspaceClient {
       ])
     ],
     [attachment.class.Attachment, new Map([['file', reference(core.class.Blob)]])],
-    [attachment.class.Drawing, new Map([['parent', reference(core.class.Blob)]])]
+    [attachment.class.Drawing, new Map([['parent', reference(core.class.Blob)]])],
+    [
+      activity.class.ActivityMessage,
+      new Map([
+        ['attachedTo', reference(core.class.Doc)],
+        ['reactions', collection(activity.class.Reaction)],
+        ['replies', collection(activity.class.ActivityMessage)]
+      ])
+    ],
+    [activity.class.DocUpdateMessage, new Map([['objectId', reference(core.class.Doc)]])],
+    [activity.class.ActivityReference, new Map([['srcDocId', reference(core.class.Doc)]])],
+    [CONTEXT, new Map([['objectId', reference(core.class.Doc)]])],
+    [
+      INBOX,
+      new Map([
+        ['docNotifyContext', reference(CONTEXT)],
+        ['objectId', reference(core.class.Doc)]
+      ])
+    ]
   ])
 
   constructor () {
@@ -150,7 +189,18 @@ class WorkspaceClient {
       ORIGIN,
       core.class.CustomSequence,
       attachment.class.Attachment,
-      attachment.class.Drawing
+      attachment.class.Drawing,
+      activity.class.ActivityMessage,
+      activity.class.DocUpdateMessage,
+      activity.class.ActivityReference,
+      activity.class.UserMentionInfo,
+      activity.class.Reaction,
+      core.class.Collaborator,
+      CONTEXT,
+      INBOX,
+      ACTIVITY_INBOX,
+      MENTION_INBOX,
+      REACTION_INBOX
     ])
     const hierarchy: Partial<Hierarchy> = {
       getClass: jest.fn().mockImplementation((_id: Ref<Class<Doc>>) => {
@@ -160,12 +210,15 @@ class WorkspaceClient {
       findClass: jest
         .fn()
         .mockImplementation((_id: Ref<Class<Doc>>) => (known.has(_id) ? hierarchy.getClass?.(_id) : undefined)),
-      getAllAttributes: jest.fn().mockImplementation((_class: string) => this.attributes.get(_class) ?? new Map()),
+      getAllAttributes: jest
+        .fn()
+        .mockImplementation(
+          (_class: string) =>
+            new Map([...(this.attributes.get(PARENTS.get(_class) ?? '') ?? []), ...(this.attributes.get(_class) ?? [])])
+        ),
       hasMixin: jest.fn().mockImplementation((document: Doc, mixin: string) => Reflect.has(document, mixin)),
       isMixin: jest.fn().mockImplementation((_class: string) => _class === documents.mixin.DocumentTemplate),
-      isDerived: jest
-        .fn()
-        .mockImplementation((_class: string, base: string) => _class === base || base === core.class.Doc),
+      isDerived: jest.fn().mockImplementation(derived),
       findDomain: jest.fn().mockReturnValue('documents'),
       getDescendants: jest.fn().mockReturnValue([...known])
     }
@@ -176,7 +229,8 @@ class WorkspaceClient {
     const found: Doc[] = []
     for (const document of this.stored.values()) {
       const mixin: unknown = Reflect.get(document, documents.mixin.DocumentTemplate)
-      if (_class === documents.mixin.DocumentTemplate ? mixin === undefined : document._class !== _class) continue
+      if (_class === documents.mixin.DocumentTemplate ? mixin === undefined : !derived(document._class, _class))
+        {continue}
       const view: Doc = { ...document }
       if (_class === documents.mixin.DocumentTemplate) Object.assign(view, mixin)
       if (
@@ -200,11 +254,11 @@ class WorkspaceClient {
     const document = this.stored.get(id)
     if (document === undefined) return
     this.stored.delete(id)
-    for (const attribute of this.attributes.get(document._class)?.values() ?? []) {
+    for (const attribute of this.getHierarchy().getAllAttributes(document._class).values()) {
       if (attribute.type._class !== core.class.Collection) continue
       const of = (attribute.type as Collection<AttachedDoc>).of
       for (const child of [...this.stored.values()]) {
-        if (child._class === of && Reflect.get(child, 'attachedTo') === id) this.remove(child._id)
+        if (derived(child._class, of) && Reflect.get(child, 'attachedTo') === id) this.remove(child._id)
       }
     }
   }
@@ -235,6 +289,90 @@ class WorkspaceClient {
 }
 
 describe('Saved document cleanup plans', () => {
+  it('includes activity, outgoing references, collaborators and notification chains and preserves unrelated data', async () => {
+    const client = new WorkspaceClient()
+    const selected = documentFixture(2)
+    const add = (id: string, _class: Ref<Class<Doc>>, fields: Record<string, unknown>): void => {
+      client.add(plain(id, _class, fields))
+    }
+    add('update', activity.class.DocUpdateMessage, { attachedTo: selected._id, objectId: selected._id })
+    add('reply', activity.class.ActivityMessage, { attachedTo: 'update' })
+    add('reaction', activity.class.Reaction, { attachedTo: 'update' })
+    add('outgoing', activity.class.ActivityReference, { srcDocId: selected._id, attachedTo: 'document-1' })
+    add('context', CONTEXT, { objectId: selected._id })
+    add('inbox', INBOX, { docNotifyContext: 'context', objectId: selected._id })
+    add('activity-inbox', ACTIVITY_INBOX, { docNotifyContext: 'other-context', attachedTo: 'update' })
+    add('mention-inbox', MENTION_INBOX, { mentionedIn: selected._id })
+    add('reaction-inbox', REACTION_INBOX, { attachedTo: 'update', ref: 'reaction' })
+    add('collaborator', core.class.Collaborator, { attachedTo: selected._id })
+    add('mention', activity.class.UserMentionInfo, { attachedTo: selected._id })
+    add('other-context', CONTEXT, { objectId: 'document-1' })
+    add('other-inbox', INBOX, { docNotifyContext: 'other-context', objectId: 'document-1' })
+    add('other-update', activity.class.DocUpdateMessage, { attachedTo: 'document-1', objectId: 'document-1' })
+    const ops = client.operations()
+    const plan = await createDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupSelection('SOP-2'))
+    expect(plan.report.issues).toEqual([])
+    const ids = plan.removals.map((entry) => entry.document._id)
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'update',
+        'reply',
+        'reaction',
+        'outgoing',
+        'context',
+        'inbox',
+        'activity-inbox',
+        'mention-inbox',
+        'reaction-inbox',
+        'collaborator',
+        'mention'
+      ])
+    )
+    expect(ids).not.toContain('other-context')
+    expect(ids).not.toContain('other-inbox')
+    expect(ids).not.toContain('other-update')
+    expect(client.transactions).toHaveLength(0)
+    await applyDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupPlan(plan), {
+      resetSequences: false,
+      maintenanceConfirmed: true
+    })
+    for (const id of ids) expect(client.stored.has(id)).toBe(false)
+    expect(client.stored.has('other-inbox')).toBe(true)
+  })
+
+  it('does not submit deletions when the pre-delete backup fails', async () => {
+    const client = new WorkspaceClient()
+    const ops = client.operations()
+    const plan = await createDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupSelection('SOP-2'))
+    await expect(
+      applyDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupPlan(plan), {
+        resetSequences: true,
+        maintenanceConfirmed: true,
+        beforeApply: async () => {
+          throw new Error('Backup failed')
+        }
+      })
+    ).rejects.toThrow('Backup failed')
+    expect(client.transactions).toHaveLength(0)
+    expect(client.stored.has('document-2')).toBe(true)
+  })
+
+  it('backs up the revalidated plan before submitting a transaction', async () => {
+    const client = new WorkspaceClient()
+    const ops = client.operations()
+    const plan = await createDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupSelection('SOP-2'))
+    const beforeApply = jest.fn(async (current: DocumentCleanupPlan) => {
+      expect(current.digest).toBe(plan.digest)
+      expect(client.transactions).toHaveLength(0)
+      expect(client.stored.has('document-2')).toBe(true)
+    })
+    await applyDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupPlan(plan), {
+      resetSequences: true,
+      maintenanceConfirmed: true,
+      beforeApply
+    })
+    expect(beforeApply).toHaveBeenCalledTimes(1)
+  })
   it('enumerates collection cascades, orphan metadata and export origins without writing', async () => {
     const client = new WorkspaceClient()
     const plan = await createDocumentCleanupPlan(client.operations(), WORKSPACE, parseDocumentCleanupSelection('SOP-2'))
