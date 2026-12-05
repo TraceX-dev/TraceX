@@ -229,8 +229,9 @@ class WorkspaceClient {
     const found: Doc[] = []
     for (const document of this.stored.values()) {
       const mixin: unknown = Reflect.get(document, documents.mixin.DocumentTemplate)
-      if (_class === documents.mixin.DocumentTemplate ? mixin === undefined : !derived(document._class, _class))
-        {continue}
+      if (_class === documents.mixin.DocumentTemplate ? mixin === undefined : !derived(document._class, _class)) {
+        continue
+      }
       const view: Doc = { ...document }
       if (_class === documents.mixin.DocumentTemplate) Object.assign(view, mixin)
       if (
