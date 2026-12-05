@@ -18,6 +18,7 @@ import cardPlugin, { Card } from '@hcengineering/card'
 import core, {
   ArrOf,
   Doc,
+  DocumentQuery,
   DocumentUpdate,
   generateId,
   Mixin,
@@ -570,17 +571,25 @@ async function getVersionStatusExecutionTxes (
   control: TriggerControl
 ): Promise<Tx[]> {
   const res: Tx[] = []
-  const cards = await control.findAll(control.ctx, cardPlugin.class.Card, { baseId: card.baseId ?? card._id })
-  const executions = await control.findAll(control.ctx, process.class.Execution, {
-    card: { $in: cards.map((version) => version._id) },
+  const executionQuery: DocumentQuery<Execution> = {
+    card: card._id,
     status: ExecutionStatus.Active
-  })
-  const alreadyStarted = new Set(executions.map((execution) => execution.process))
-  const ancestors = control.hierarchy
+  }
+  const masterTags = control.hierarchy
     .getAncestors(card._class)
     .filter((ancestor) => control.hierarchy.isDerived(ancestor, cardPlugin.class.Card))
+
+  if (trigger === process.trigger.OnVersionIneffective) {
+    masterTags.push(...control.hierarchy.findAllMixins(card))
+  } else {
+    const versions = await control.findAll(control.ctx, cardPlugin.class.Card, { baseId: card.baseId ?? card._id })
+    executionQuery.card = { $in: versions.map((version) => version._id) }
+  }
+
+  const executions = await control.findAll(control.ctx, process.class.Execution, executionQuery)
+  const alreadyStarted = new Set(executions.map((execution) => execution.process))
   const processes = control.modelDb.findAllSync(process.class.Process, {
-    masterTag: { $in: ancestors },
+    masterTag: { $in: masterTags },
     autoStart: true
   })
 
