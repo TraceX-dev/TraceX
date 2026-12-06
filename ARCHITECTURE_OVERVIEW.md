@@ -468,6 +468,12 @@ sequenceDiagram
 - `BUCKET_NAME`: `backups`
 - `BACKUP_STORAGE`: `${BACKUP_STORAGE_CONFIG}`
 - `INTERVAL`: `60` - Backup interval in second
+
+The scheduled `pod-backup` includes all blobs by default. Both optional filters also apply during backup compaction.
+
+- `SKIP_BLOB_CONTENT_TYPES` accepts comma-separated, case-sensitive substrings such as `video/,audio/` to match against the blob's content type. An empty list disables this filter.
+- `BLOB_DOWNLOAD_LIMIT_MIB` accepts a non-negative integer limit in MiB. For example, `20` excludes blobs larger than 20 MiB. An empty value or `0` disables this filter.
+
 ### Stream Service
 - `STREAM_ENDPOINT_URL`: `datalake://tracex.local:4030`
 - `STREAM_INSECURE`: `true`
