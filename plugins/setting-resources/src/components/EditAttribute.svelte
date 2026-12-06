@@ -48,6 +48,7 @@
   import { createEventDispatcher } from 'svelte'
   import setting from '../plugin'
   import { clearSettingsStore } from '../store'
+  import GeneratedFieldEditor from './GeneratedFieldEditor.svelte'
 
   export let attribute: AnyAttribute
   export let exist: boolean
@@ -72,16 +73,34 @@
   let index: IndexKind | undefined = attribute.index
   let defaultValue: any | undefined = attribute.defaultValue
   let icon: Asset | undefined = attribute.icon
-  let automationOnly = attribute.automationOnly ?? false
+  let automationOnly =
+    attribute.formula == null && attribute.identifierFormat == null && (attribute.automationOnly ?? false)
   let required = attribute.required ?? false
   let showInForm = attribute.showInForm ?? false
   let showInCreate = attribute.showInCreate ?? false
   let extra: Record<string, any> = {}
   let is: AnyComponent | undefined
+  let formulaEnabled = attribute.formula != null
+  let compound = attribute.identifierFormat != null
+  let formula = attribute.formula ?? ''
+  let template = attribute.identifierFormat?.template ?? 'ID-{counter}'
+  let groupBy = attribute.identifierFormat?.groupBy ?? []
+  let generatedValid = true
+  let showInPresenter = attribute.showInPresenter ?? true
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
   $: cardAttribute = isCard || hierarchy.isDerived(attribute.attributeOf, card.class.Card)
+  $: identifier = selectedType === core.class.TypeIdentifier
+  $: compoundEnabled = cardAttribute && attribute.isCustom === true && identifier && compound
+  $: canCalculate =
+    cardAttribute &&
+    attribute.isCustom === true &&
+    (selectedType === core.class.TypeString ||
+      selectedType === core.class.TypeNumber ||
+      selectedType === core.class.TypeBoolean)
+  $: calculated = canCalculate && formulaEnabled
+  $: generated = calculated || compoundEnabled
 
   translateCB(attribute.label, {}, $themeStore.language, (p) => {
     name = p
@@ -91,7 +110,7 @@
   })
 
   async function save (): Promise<void> {
-    if (disabled || !typeValid) {
+    if (disabled || (generated && !generatedValid) || (!compoundEnabled && !typeValid)) {
       return
     }
 
@@ -104,13 +123,26 @@
     if (newDescription !== attribute.description) {
       update.description = newDescription
     }
-    if (defaultValue !== attribute.defaultValue) {
-      update.defaultValue = defaultValue
+    const savedDefault = generated ? null : defaultValue
+    if (savedDefault !== attribute.defaultValue && (attribute.defaultValue != null || !generated)) {
+      update.defaultValue = savedDefault
     }
     if (icon !== attribute.icon) {
       update.icon = icon
     }
-    if (!exist) {
+    if (compoundEnabled) {
+      if (attribute.type._class !== core.class.TypeIdentifier) {
+        update.type = { _class: core.class.TypeIdentifier, label: core.string.Id, icon: core.icon.TypeRef }
+      }
+      if (attribute.index !== IndexKind.FullText) update.index = IndexKind.FullText
+      if (showInPresenter !== attribute.showInPresenter) update.showInPresenter = showInPresenter
+      if (
+        template !== attribute.identifierFormat?.template ||
+        JSON.stringify(groupBy) !== JSON.stringify(attribute.identifierFormat.groupBy)
+      ) {
+        update.identifierFormat = { template, groupBy }
+      }
+    } else if (!exist) {
       if (index !== attribute.index) {
         update.index = index
       }
@@ -122,21 +154,24 @@
       const updatedType = updateReferenceFilters(attribute.type, type)
       if (updatedType !== attribute.type) update.type = updatedType
     }
-    if (automationOnly !== attribute.automationOnly) {
-      update.readonly = automationOnly
-      update.automationOnly = automationOnly
+    const savedFormula = calculated ? formula : null
+    if (savedFormula !== (attribute.formula ?? null)) update.formula = savedFormula
+    const savedReadonly = generated || automationOnly
+    if (savedReadonly !== (attribute.automationOnly ?? false)) {
+      update.readonly = savedReadonly
+      update.automationOnly = savedReadonly
     }
-    if (required !== attribute.required) {
-      update.required = required
+    if ((!generated && required) !== (attribute.required ?? false)) {
+      update.required = !generated && required
     }
-    if (showInForm !== (attribute.showInForm ?? false)) {
-      update.showInForm = showInForm
+    if ((!generated && showInForm) !== (attribute.showInForm ?? false)) {
+      update.showInForm = !generated && showInForm
     }
-    if (showInCreate !== (attribute.showInCreate ?? false)) {
-      update.showInCreate = showInCreate
+    if ((!generated && showInCreate) !== (attribute.showInCreate ?? false)) {
+      update.showInCreate = !generated && showInCreate
     }
     for (const [k, v] of Object.entries(extra)) {
-      if (attribute[k] === v) continue
+      if (attribute[k] === v || (compoundEnabled && k === 'showInPresenter')) continue
       update[k] = v
     }
     await client.updateDoc(attribute._class, attribute.space, attribute._id, update)
@@ -283,7 +318,11 @@
   type={isPopup ? 'type-popup' : 'type-aside'}
   okLabel={presentation.string.Save}
   okAction={save}
-  canSave={typeValid && !(name === undefined || name.trim().length === 0) && !disabled}
+  canSave={(compoundEnabled || typeValid) &&
+    (!generated || generatedValid) &&
+    name !== undefined &&
+    name.trim().length > 0 &&
+    !disabled}
   onCancel={close}
   {noTopIndent}
 >
@@ -320,7 +359,7 @@
     <span class="label">
       <Label label={setting.string.Type} />
     </span>
-    {#if exist}
+    {#if exist || attribute.identifierFormat != null}
       <Label label={attribute.type.label} />
     {:else}
       <DropdownLabelsIntl
@@ -333,7 +372,7 @@
         {disabled}
       />
     {/if}
-    {#if is}
+    {#if is && !compoundEnabled}
       <Component
         {is}
         props={{
@@ -351,15 +390,40 @@
         on:change={handleChange}
       />
     {/if}
-    <span class="label">
-      <Label label={view.string.AutomationOnly} />
-    </span>
-    <Toggle bind:on={automationOnly} disabled={attribute.isCustom !== true} />
-    <span class="label">
-      <Label label={setting.string.Required} />
-    </span>
-    <Toggle bind:on={required} {disabled} />
-    {#if cardAttribute}
+    {#if cardAttribute && attribute.isCustom && identifier}
+      <GeneratedFieldEditor
+        owner={attribute.attributeOf}
+        {attribute}
+        identifier
+        {disabled}
+        fixed={attribute.identifierFormat != null}
+        bind:enabled={compound}
+        bind:template
+        bind:groupBy
+        bind:valid={generatedValid}
+      />
+      {#if compoundEnabled}
+        <span class="label"><Label label={setting.string.ShowInTitle} /></span>
+        <Toggle bind:on={showInPresenter} {disabled} />
+      {/if}
+    {:else if canCalculate}
+      <GeneratedFieldEditor
+        owner={attribute.attributeOf}
+        {attribute}
+        fieldType={type}
+        {disabled}
+        bind:enabled={formulaEnabled}
+        bind:formula
+        bind:valid={generatedValid}
+      />
+    {/if}
+    {#if !generated}
+      <span class="label"><Label label={view.string.AutomationOnly} /></span>
+      <Toggle bind:on={automationOnly} disabled={disabled || attribute.isCustom !== true} />
+      <span class="label"><Label label={setting.string.Required} /></span>
+      <Toggle bind:on={required} {disabled} />
+    {/if}
+    {#if cardAttribute && !generated}
       <span class="label"><Label label={setting.string.ShowInForm} /></span>
       <Toggle bind:on={showInForm} {disabled} />
       <span class="label"><Label label={setting.string.ShowInCreate} /></span>

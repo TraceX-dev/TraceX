@@ -14,7 +14,8 @@
 //
 
 import core from './component'
-import { type CustomSequence } from './classes'
+import { type CustomSequence, type IdentifierFormat } from './classes'
+import { type FormulaValue } from './field-expression'
 import { type TxOperations } from './operations'
 import { generateId } from './utils'
 
@@ -40,6 +41,84 @@ export interface IdentifierAllocationRequest extends AllocationRequest {
 export interface ParsedIdentifier {
   prefix: string
   sequence: number
+}
+
+export interface CompoundIdentifier {
+  group: Array<[string, FormulaValue]>
+  render: (counter: number) => string
+}
+
+interface IdentifierTemplatePart {
+  text?: string
+  field?: string
+  width?: number
+}
+
+/** Compiles literal text, field placeholders and a single formatted counter. */
+export function compileIdentifierFormat (
+  format: IdentifierFormat,
+  hasField: (name: string) => boolean
+): (read: (name: string) => FormulaValue | undefined) => CompoundIdentifier | undefined {
+  const { template, groupBy } = format
+  if (template.length > 512 || groupBy.length > 16 || new Set(groupBy).size !== groupBy.length) {
+    throw new Error('Invalid identifier format or group')
+  }
+  const orderedGroup = [...groupBy].sort()
+  for (const name of orderedGroup) {
+    if (!hasField(name)) throw new Error(`Unknown or unsupported identifier field: ${name}`)
+  }
+  const parts: IdentifierTemplatePart[] = []
+  let counters = 0
+  for (const part of template.split(/(\{[^{}]*\})/)) {
+    if (part === '') continue
+    if (!part.startsWith('{') || !part.endsWith('}')) {
+      if (/[{}]/.test(part)) throw new Error('Invalid identifier placeholder')
+      parts.push({ text: part })
+      continue
+    }
+    const key = part.slice(1, -1)
+    const counter = /^counter(?::([1-9]|1[0-6]))?$/.exec(key)
+    if (counter !== null) {
+      counters++
+      parts.push({ width: Number(counter[1] ?? 1) })
+    } else {
+      if (!/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(key) || key === '_class' || !hasField(key)) {
+        throw new Error(`Unknown or unsupported identifier field: ${key}`)
+      }
+      parts.push({ field: key })
+    }
+  }
+  if (counters !== 1) throw new Error('The identifier template requires exactly one counter')
+
+  return (read) => {
+    const group: CompoundIdentifier['group'] = []
+    for (const key of orderedGroup) {
+      const value = identifierPartValue(read(key))
+      if (value === undefined) return
+      group.push([key, value])
+    }
+    const segments: Array<string | number> = []
+    for (const part of parts) {
+      if (part.width !== undefined) {
+        segments.push(part.width)
+      } else if (part.field !== undefined) {
+        const value = identifierPartValue(read(part.field))
+        if (value === undefined) return
+        segments.push(String(value))
+      } else {
+        segments.push(part.text ?? '')
+      }
+    }
+    return {
+      group,
+      render: (counter) =>
+        segments.map((part) => (typeof part === 'number' ? String(counter).padStart(part, '0') : part)).join('')
+    }
+  }
+}
+
+function identifierPartValue (value: FormulaValue | undefined): FormulaValue | undefined {
+  return typeof value === 'string' ? value.trim() || undefined : value
 }
 
 /**

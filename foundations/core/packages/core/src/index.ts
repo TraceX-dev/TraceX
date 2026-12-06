@@ -20,6 +20,7 @@ export * from './classes'
 export * from './autoJoinRoles'
 export * from './client'
 export * from './collaboration'
+export * from './field-expression'
 export {
   coreId,
   systemAccountUuid,

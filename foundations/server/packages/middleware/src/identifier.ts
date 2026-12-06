@@ -73,6 +73,7 @@ export class IdentifierMiddleware extends BaseMiddleware implements Middleware {
         : this.context.hierarchy.getOwnAttributes((tx as TxMixin<Doc, Doc>).mixin)
     for (const attr of attributes) {
       if (attr[1].type._class === core.class.TypeIdentifier) {
+        if (attr[1].identifierFormat != null) continue
         const value = (tx.attributes as any)[attr[1].name]
         if ((value == null && tx._class === core.class.TxCreateDoc) || Object.keys(tx.attributes).length === 0) {
           const idValue = await this.generateIdentifier(ctx, tx, attr[1].type as TypeIdentifier)
@@ -94,8 +95,8 @@ export class IdentifierMiddleware extends BaseMiddleware implements Middleware {
     const newAttributes = this.context.hierarchy.getAllAttributes(newClass)
     const oldAttributes = this.context.hierarchy.getAllAttributes(oldClass)
 
-    for (const [name, { type }] of newAttributes) {
-      if (type._class !== core.class.TypeIdentifier || operations[name] != null) continue
+    for (const [name, { type, identifierFormat }] of newAttributes) {
+      if (type._class !== core.class.TypeIdentifier || identifierFormat != null || operations[name] != null) continue
 
       const identifier = type as TypeIdentifier
       const oldType = oldAttributes.get(name)?.type
@@ -111,6 +112,7 @@ export class IdentifierMiddleware extends BaseMiddleware implements Middleware {
     tx: Tx,
     type: TypeIdentifier
   ): Promise<string | undefined> {
+    if (type.of === undefined) return
     const sequence = (await this.findAll(ctx, core.class.CustomSequence, { _id: type.of }))[0]
     if (sequence === undefined) {
       return undefined
