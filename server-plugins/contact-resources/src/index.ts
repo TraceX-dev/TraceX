@@ -60,6 +60,7 @@ import { makeRank } from '@hcengineering/rank'
 import { getAccountBySocialId, getCurrentPerson } from '@hcengineering/server-contact'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import { workbenchId } from '@hcengineering/workbench'
+import { getGrantGroupTxes } from './inviteGroups'
 import { OnSpaceMembershipChange } from './spaceMembers'
 
 import {
@@ -186,6 +187,12 @@ export async function OnEmployeeCreate (_txes: Tx[], control: TriggerControl): P
     // Anonymous (read-only) guest access is granted through space membership of this account only;
     // it must never be auto-joined anywhere, otherwise spaces would silently become public.
     if (account === readOnlyGuestAccountUuid) continue
+
+    // Invite groups belong to the session's own account: activating somebody else must not add them to the groups
+    // of the activating user's invite. Groups give access to their spaces (OnSpaceMembershipChange recomputes them).
+    if (control.ctx.contextData.account.uuid === account) {
+      systemTxes.push(...(await getGrantGroupTxes(control, account, systemTxFactory, control.ctx.contextData.grant)))
+    }
 
     const emp = control.hierarchy.as(person, contact.mixin.Employee)
     if (emp.role === 'GUEST') {

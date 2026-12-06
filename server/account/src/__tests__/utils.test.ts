@@ -73,13 +73,17 @@ import {
   doReleaseSocialId,
   getLastPasswordChangeEvent,
   isPasswordChangedSince,
-  setWorkspaceMemberUnread
+  setWorkspaceMemberUnread,
+  normalizeInviteGroups,
+  rememberInviteGroups,
+  getInviteGroupsClaim,
+  maxInviteGroups
 } from '../utils'
 import platform, { getMetadata, PlatformError, Severity, Status } from '@hcengineering/platform'
 import { decodeTokenVerbose, generateToken, TokenError } from '@hcengineering/server-token'
 import { randomBytes } from 'crypto'
 
-import { type AccountDB, type AccountEvent, AccountEventType, type Workspace } from '../types'
+import { type AccountDB, type AccountEvent, AccountEventType, type Workspace, type WorkspaceInvite } from '../types'
 import { accountPlugin } from '../plugin'
 
 // Mock platform with minimum required functionality
@@ -1408,9 +1412,13 @@ describe('account utils', () => {
       workspaceStatus: {
         findOne: jest.fn() as jest.MockedFunction<AccountDB['workspaceStatus']['findOne']>
       },
+      getWorkspaceMemberInvite: jest.fn(async () => null),
       getWorkspaceRole: jest.fn() as jest.MockedFunction<AccountDB['getWorkspaceRole']>,
       person: {
         findOne: jest.fn() as jest.MockedFunction<AccountDB['person']['findOne']>
+      },
+      invite: {
+        findOne: jest.fn() as jest.MockedFunction<AccountDB['invite']['findOne']>
       }
     } as unknown as AccountDB
 
@@ -1563,6 +1571,54 @@ describe('account utils', () => {
           workspaceDataId: mockWorkspace.dataId,
           role: AccountRole.User
         })
+      })
+
+      test('adds the user groups of the invite the member joined by to the token', async () => {
+        ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
+        ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.Guest)
+        ;(mockDb.workspaceStatus.findOne as jest.Mock).mockResolvedValue({ isDisabled: false })
+        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue(mockPerson)
+        ;(mockDb.getWorkspaceMemberInvite as jest.Mock).mockResolvedValueOnce('invite-1')
+        ;(mockDb.invite.findOne as jest.Mock).mockResolvedValueOnce({
+          id: 'invite-1',
+          workspaceUuid: mockWorkspace.uuid,
+          userGroups: ['group-1', 'group-2']
+        })
+
+        await selectWorkspace(mockCtx, mockDb, mockBranding, userToken, { workspaceUrl, kind: 'external' })
+
+        expect(mockDb.getWorkspaceMemberInvite).toHaveBeenCalledWith(mockAccount.uuid, mockWorkspace.uuid)
+        expect(generateToken).toHaveBeenCalledWith(
+          mockAccount.uuid,
+          mockWorkspace.uuid,
+          { inviteGroups: 'group-1,group-2' },
+          undefined,
+          expect.anything()
+        )
+      })
+
+      test('drops an invite groups claim carried over from the incoming token', async () => {
+        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+          account: mockAccount.uuid,
+          workspace: 'other-workspace',
+          extra: { inviteGroups: 'other-group', mode: 'test' }
+        })
+        ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
+        ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.User)
+        ;(mockDb.workspaceStatus.findOne as jest.Mock).mockResolvedValue({ isDisabled: false })
+        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue(mockPerson)
+
+        await selectWorkspace(mockCtx, mockDb, mockBranding, userToken, { workspaceUrl, kind: 'external' })
+
+        expect(generateToken).toHaveBeenCalledWith(
+          mockAccount.uuid,
+          mockWorkspace.uuid,
+          { mode: 'test' },
+          undefined,
+          expect.anything()
+        )
       })
 
       test('should throw error if account not found', async () => {
@@ -2780,6 +2836,7 @@ describe('doJoinByInvite with the anonymous account', () => {
   const ctx = { warn: jest.fn(), info: jest.fn(), error: jest.fn() } as unknown as MeasureContext
   const workspace = { uuid: 'ws-uuid' as WorkspaceUuid, url: 'ws', allowReadOnlyGuest: true, allowGuestSignUp: true }
   const db = {
+    getWorkspaceMemberInvite: jest.fn(async () => null),
     getWorkspaceRole: jest.fn(async () => AccountRole.ReadOnlyGuest),
     assignWorkspace: jest.fn(),
     updateWorkspaceRole: jest.fn(),
@@ -2798,5 +2855,114 @@ describe('doJoinByInvite with the anonymous account', () => {
     ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
     expect(db.assignWorkspace).not.toHaveBeenCalled()
     expect(db.updateWorkspaceRole).not.toHaveBeenCalled()
+  })
+})
+
+describe('invite user groups', () => {
+  const workspace = 'workspace-uuid' as WorkspaceUuid
+  const member = 'member-uuid' as AccountUuid
+  const creator = 'creator-uuid' as AccountUuid
+  const ctx = { warn: jest.fn(), info: jest.fn(), error: jest.fn() } as unknown as MeasureContext
+
+  function makeDb (creatorRole: AccountRole | null): AccountDB {
+    return {
+      getWorkspaceRole: jest.fn(async () => creatorRole),
+      setWorkspaceMemberInvite: jest.fn(async () => {}),
+      getWorkspaceMemberInvite: jest.fn(async () => null),
+      invite: { findOne: jest.fn() }
+    } as unknown as AccountDB
+  }
+
+  const invite = (userGroups?: string[] | null): WorkspaceInvite => ({
+    id: 'invite-1',
+    workspaceUuid: workspace,
+    expiresOn: -1,
+    role: AccountRole.Guest,
+    createdBy: creator,
+    userGroups
+  })
+
+  describe('normalizeInviteGroups', () => {
+    test('treats missing and empty groups as no groups', () => {
+      expect(normalizeInviteGroups(undefined)).toBeUndefined()
+      expect(normalizeInviteGroups(null)).toBeUndefined()
+      expect(normalizeInviteGroups([])).toBeUndefined()
+    })
+
+    test('removes duplicates', () => {
+      expect(normalizeInviteGroups(['a1', 'b2', 'a1'])).toEqual(['a1', 'b2'])
+    })
+
+    test.each([['not-an-array'], [[1]], [['with,comma']], [['']], [['with space']]])(
+      'rejects invalid groups %j',
+      (groups) => {
+        expect(() => normalizeInviteGroups(groups)).toThrow(PlatformError)
+      }
+    )
+
+    test('limits the number of groups', () => {
+      const groups = Array.from({ length: maxInviteGroups + 1 }, (_, i) => `group-${i}`)
+      expect(() => normalizeInviteGroups(groups)).toThrow(PlatformError)
+    })
+  })
+
+  describe('rememberInviteGroups', () => {
+    test('remembers the invite while its creator may manage groups', async () => {
+      const db = makeDb(AccountRole.Maintainer)
+
+      await expect(rememberInviteGroups(ctx, db, member, workspace, invite(['g1', 'g2']))).resolves.toBe(2)
+
+      expect(db.getWorkspaceRole).toHaveBeenCalledWith(creator, workspace)
+      expect(db.setWorkspaceMemberInvite).toHaveBeenCalledWith(member, workspace, 'invite-1')
+    })
+
+    test.each([[AccountRole.User], [AccountRole.Guest], [null]])(
+      'does not apply groups when the creator role is %s',
+      async (role) => {
+        const db = makeDb(role)
+
+        await expect(rememberInviteGroups(ctx, db, member, workspace, invite(['g1']))).resolves.toBe(0)
+
+        expect(db.setWorkspaceMemberInvite).not.toHaveBeenCalled()
+      }
+    )
+
+    test('does nothing for an invite without groups', async () => {
+      const db = makeDb(AccountRole.Owner)
+
+      await expect(rememberInviteGroups(ctx, db, member, workspace, invite(null))).resolves.toBe(0)
+
+      expect(db.getWorkspaceRole).not.toHaveBeenCalled()
+      expect(db.setWorkspaceMemberInvite).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('getInviteGroupsClaim', () => {
+    test('returns the groups of the invite the member joined by', async () => {
+      const db = makeDb(null)
+      ;(db.getWorkspaceMemberInvite as jest.Mock).mockResolvedValueOnce('invite-1')
+      ;(db.invite.findOne as jest.Mock).mockResolvedValueOnce(invite(['g1', 'g2']))
+
+      await expect(getInviteGroupsClaim(db, member, workspace)).resolves.toBe('g1,g2')
+      expect(db.invite.findOne).toHaveBeenCalledWith({ id: 'invite-1' })
+    })
+
+    test('returns nothing for a member who joined without groups', async () => {
+      const db = makeDb(null)
+
+      await expect(getInviteGroupsClaim(db, member, workspace)).resolves.toBeUndefined()
+      expect(db.invite.findOne).not.toHaveBeenCalled()
+    })
+
+    test('ignores an invite of another workspace', async () => {
+      const db = makeDb(null)
+      ;(db.getWorkspaceMemberInvite as jest.Mock).mockResolvedValueOnce('invite-1')
+      ;(db.invite.findOne as jest.Mock).mockResolvedValueOnce({
+        ...invite(['g1']),
+        workspaceUuid: 'other-workspace'
+      })
+
+      await expect(getInviteGroupsClaim(db, member, workspace)).resolves.toBeUndefined()
+    })
   })
 })

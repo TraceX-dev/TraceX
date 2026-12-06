@@ -15,8 +15,10 @@
 <script lang="ts">
   import type { ManagedInviteLink } from '@hcengineering/account-client'
   import { employeeByAccountStore, PersonPresenter } from '@hcengineering/contact-resources'
+  import core, { type UserGroup } from '@hcengineering/core'
   import login from '@hcengineering/login'
-  import { copyTextToClipboard, MessageBox } from '@hcengineering/presentation'
+  import { getEmbeddedLabel } from '@hcengineering/platform'
+  import { copyTextToClipboard, createQuery, MessageBox } from '@hcengineering/presentation'
   import view from '@hcengineering/view'
   import { Button, ButtonIcon, IconCopy, IconDelete, Label, Loading, showPopup, TimeSince } from '@hcengineering/ui'
   import { onMount } from 'svelte'
@@ -33,6 +35,13 @@
   let actionError = false
   let copiedId: string | undefined
 
+  // Names of the groups members joining by a link are added to
+  let groupNames = new Map<string, string>()
+  const groupsQuery = createQuery()
+  groupsQuery.query(core.class.UserGroup, {}, (result: UserGroup[]) => {
+    groupNames = new Map(result.map((group) => [group._id, group.name]))
+  })
+
   async function load (): Promise<void> {
     loading = true
     listError = false
@@ -45,15 +54,25 @@
     }
   }
 
-  function summarize (invite: ManagedInviteLink): InviteLinkSummaryItem[] {
+  function summarize (invite: ManagedInviteLink, names: Map<string, string>): InviteLinkSummaryItem[] {
     return [
       invite.expiresOn > 0
         ? { label: login.string.InviteLinkExpires, params: { date: formatInviteDate(invite.expiresOn) } }
         : { label: login.string.NoExpiration },
       invite.remainingUses < 0
         ? { label: login.string.UnlimitedUses }
-        : { label: login.string.RemainingUses, params: { count: invite.remainingUses } }
+        : { label: login.string.RemainingUses, params: { count: invite.remainingUses } },
+      ...summarizeGroups(invite.groups ?? [], names)
     ]
+  }
+
+  /** Names of the link's groups; removed groups are not applied and not shown. */
+  function summarizeGroups (groups: string[], names: Map<string, string>): InviteLinkSummaryItem[] {
+    if (groups.length === 0) return []
+    const known = groups.map((group) => names.get(group)).filter((name): name is string => name !== undefined)
+    return known.length > 0
+      ? [{ label: getEmbeddedLabel(known.join(', ')) }]
+      : [{ label: core.string.NumberUserGroups, params: { count: 0 } }]
   }
 
   async function copy (invite: ManagedInviteLink): Promise<void> {
@@ -111,7 +130,7 @@
       <div class="link-row flex-between flex-gap-4">
         <div class="flex-col flex-gap-0-5 clear-mins">
           <span class="font-medium caption-color"><Label label={getInviteRoleLabel(invite.role)} /></span>
-          <InviteLinkSummary muted items={summarize(invite)}>
+          <InviteLinkSummary muted items={summarize(invite, groupNames)}>
             {#if creator !== undefined}
               <span class="invite-summary-part">
                 <PersonPresenter value={creator} shouldShowAvatar={false} colorInherit noUnderline />

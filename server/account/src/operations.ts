@@ -153,7 +153,8 @@ import {
   checkPasswordAging,
   generateTotpSecret,
   verifyTotpCode,
-  getTotpUrl
+  getTotpUrl,
+  normalizeInviteGroups
 } from './utils'
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000' as AccountUuid
@@ -756,6 +757,7 @@ export async function createInvite (
     role: AccountRole
     autoJoin?: boolean
     isShareLink?: boolean
+    groups?: string[]
   }
 ): Promise<string> {
   const { exp, emailMask, email, limit, role, autoJoin, isShareLink } = params
@@ -763,6 +765,7 @@ export async function createInvite (
   if (role == null || !assignableRoles.includes(role)) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
+  const groups = normalizeInviteGroups(params.groups)
 
   const { account, workspace: workspaceUuid, extra } = decodeTokenVerbose(ctx, token)
 
@@ -787,7 +790,20 @@ export async function createInvite (
     verifyAllowedServices(['schedule'], extra)
   }
 
-  ctx.info('Creating invite', { workspace, workspaceName: workspace.name, email, emailMask, limit, autoJoin })
+  if (groups !== undefined) {
+    // Adding members to user groups is a management decision, like managing the groups themselves
+    verifyAllowedRole(callerRole, AccountRole.Maintainer, extra)
+  }
+
+  ctx.info('Creating invite', {
+    workspace,
+    workspaceName: workspace.name,
+    email,
+    emailMask,
+    limit,
+    autoJoin,
+    groupCount: groups?.length ?? 0
+  })
   const shareLink = isShareLink === true || (email == null && autoJoin !== true)
 
   const inviteId = await db.invite.insertOne({
@@ -798,6 +814,8 @@ export async function createInvite (
     remainingUses: limit,
     role,
     autoJoin,
+    // The creator is checked again when a member joins: groups apply only while the creator may manage them
+    ...(groups !== undefined ? { userGroups: groups, createdBy: account } : {}),
     ...(shareLink ? { isShareLink: true, createdBy: account, createdOn: Date.now() } : {})
   })
   await auditAccountEvent(
@@ -807,7 +825,8 @@ export async function createInvite (
       workspaceUuid,
       role,
       autoJoin,
-      isShareLink: shareLink
+      isShareLink: shareLink,
+      groupCount: groups?.length ?? 0
     },
     token
   )
@@ -832,11 +851,12 @@ export async function getActiveInviteLinks (
       .filter((invite) => invite.remainingUses !== 0 && (invite.expiresOn <= 0 || invite.expiresOn > now))
       // Never reveal links granting a higher role than the caller has: anyone with the link can join with it
       .filter((invite) => verifyAllowedRole(callerRole, invite.role, extra, false))
-      .map(({ id, expiresOn, remainingUses, role, createdBy, createdOn }) => ({
+      .map(({ id, expiresOn, remainingUses, role, userGroups, createdBy, createdOn }) => ({
         id,
         expiresOn,
         remainingUses: remainingUses ?? -1,
         role,
+        ...(userGroups != null && userGroups.length > 0 ? { groups: userGroups } : {}),
         createdBy,
         createdOn
       }))
@@ -909,6 +929,7 @@ export async function sendInvite (
     email: string
     role: AccountRole
     expHours?: number
+    groups?: string[]
   }
 ): Promise<void> {
   const { email, role, expHours } = params
@@ -1065,9 +1086,10 @@ export async function createInviteLink (
     lastName?: string
     navigateUrl?: string
     expHours?: number
+    groups?: string[]
   }
 ): Promise<string> {
-  const { email, role, autoJoin, firstName, lastName, navigateUrl, expHours } = params
+  const { email, role, autoJoin, firstName, lastName, navigateUrl, expHours, groups } = params
 
   if (email == null || email === '' || role == null || !assignableRoles.includes(role)) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
@@ -1105,7 +1127,8 @@ export async function createInviteLink (
     email: normalizedEmail,
     limit: 1,
     role,
-    autoJoin
+    autoJoin,
+    groups
   })
   let path = `/login/join?inviteId=${inviteId}`
   if (autoJoin === true) {

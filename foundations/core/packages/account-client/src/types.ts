@@ -111,6 +111,8 @@ export interface ManagedInviteLink {
   expiresOn: Timestamp
   remainingUses: number
   role: AccountRole
+  /** User groups members joining by the link are added to. */
+  groups?: string[]
   createdBy?: AccountUuid
   createdOn?: Timestamp
 }
