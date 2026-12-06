@@ -15,6 +15,7 @@
 
 import { createHash } from 'crypto'
 import attachment from '@hcengineering/attachment'
+import activity from '@hcengineering/activity'
 import core, {
   ClassifierKind,
   DOMAIN_MODEL,
@@ -49,6 +50,13 @@ import {
 } from './document-cleanup'
 
 const ORIGIN_CLASS = 'export:class:ExportOrigin' as Ref<Class<Doc>>
+
+// The tool does not depend on the notification plugin.
+const DOC_NOTIFY_CONTEXT = 'notification:class:DocNotifyContext' as Ref<Class<Doc>>
+const INBOX_NOTIFICATION = 'notification:class:InboxNotification' as Ref<Class<Doc>>
+const ACTIVITY_INBOX_NOTIFICATION = 'notification:class:ActivityInboxNotification' as Ref<Class<Doc>>
+const REACTION_INBOX_NOTIFICATION = 'notification:class:ReactionInboxNotification' as Ref<Class<Doc>>
+const MENTION_INBOX_NOTIFICATION = 'notification:class:MentionInboxNotification' as Ref<Class<Doc>>
 
 export interface CleanupRemoval {
   document: Doc
@@ -110,6 +118,40 @@ function stringField (document: Doc, key: string): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+/** Include persisted activity/notification ownership, even when normal cleanup uses asynchronous triggers. */
+async function addOwnedDependencies (
+  client: Pick<TxOperations, 'findAll' | 'getHierarchy'>,
+  pending: Doc[],
+  add: (document: Doc, reason: string) => void
+): Promise<void> {
+  const hierarchy = client.getHierarchy()
+  const ids = pending.map((document) => document._id)
+  const owned = async (_class: Ref<Class<Doc>>, field: string, targets: Ref<Doc>[]): Promise<void> => {
+    if (targets.length === 0 || hierarchy.findClass(_class) === undefined) return
+    for (let offset = 0; offset < targets.length; offset += 200) {
+      const dependencies = await client.findAll(_class, { [field]: { $in: targets.slice(offset, offset + 200) } })
+      for (const document of dependencies) add(document, `owned dependency through ${_class}.${field}`)
+    }
+  }
+  await owned(core.class.Collaborator, 'attachedTo', ids)
+  await owned(activity.class.ActivityMessage, 'attachedTo', ids)
+  await owned(activity.class.ActivityReference, 'srcDocId', ids)
+  await owned(activity.class.ActivityReference, 'attachedDocId', ids)
+  await owned(activity.class.UserMentionInfo, 'attachedTo', ids)
+  await owned(DOC_NOTIFY_CONTEXT, 'objectId', ids)
+  await owned(INBOX_NOTIFICATION, 'objectId', ids)
+  await owned(MENTION_INBOX_NOTIFICATION, 'mentionedIn', ids)
+  const derivedIds = (_class: Ref<Class<Doc>>): Ref<Doc>[] =>
+    hierarchy.findClass(_class) === undefined
+      ? []
+      : pending.filter((document) => hierarchy.isDerived(document._class, _class)).map((document) => document._id)
+  await owned(INBOX_NOTIFICATION, 'docNotifyContext', derivedIds(DOC_NOTIFY_CONTEXT))
+  const messages = derivedIds(activity.class.ActivityMessage)
+  await owned(ACTIVITY_INBOX_NOTIFICATION, 'attachedTo', messages)
+  await owned(REACTION_INBOX_NOTIFICATION, 'attachedTo', messages)
+  await owned(REACTION_INBOX_NOTIFICATION, 'ref', derivedIds(activity.class.Reaction))
+}
+
 /** Build a reviewable snapshot of roots, collection cascades, metadata and affected counters. */
 export async function createDocumentCleanupPlan (
   client: Pick<TxOperations, 'findAll' | 'getHierarchy'>,
@@ -165,38 +207,45 @@ export async function createDocumentCleanupPlan (
 
   const expanded = new Set<string>()
   while (true) {
-    const next = [...removals.values()].find((entry) => !expanded.has(entry.document._id))
-    if (next === undefined) break
-    const document = next.document
-    expanded.add(document._id)
-    const classDefinition = hierarchy.getClass(document._class)
-    if (hierarchy.hasMixin(classDefinition, serverCore.mixin.ObjectDDParticipant)) {
-      report.issues.push(`Custom deletion participant for ${document._class}: its cascade needs explicit support`)
-    }
-    const classes = [document._class]
-    for (const key of Object.keys(document)) {
-      const _class = key as Ref<Class<Doc>>
-      if (hierarchy.findClass(_class)?.kind === ClassifierKind.MIXIN && hierarchy.hasMixin(document, _class)) {
-        classes.push(_class)
+    const pending = [...removals.values()].filter((entry) => !expanded.has(entry.document._id))
+    if (pending.length === 0) break
+    await addOwnedDependencies(
+      client,
+      pending.map((entry) => entry.document),
+      add
+    )
+    for (const next of pending) {
+      const document = next.document
+      expanded.add(document._id)
+      const classDefinition = hierarchy.getClass(document._class)
+      if (hierarchy.hasMixin(classDefinition, serverCore.mixin.ObjectDDParticipant)) {
+        report.issues.push(`Custom deletion participant for ${document._class}: its cascade needs explicit support`)
       }
-    }
-    const collections = new Set<Ref<Class<Doc>>>()
-    for (const _class of classes) {
-      for (const attribute of hierarchy.getAllAttributes(_class).values()) {
-        if (hierarchy.isDerived(attribute.type._class, core.class.Collection)) {
-          collections.add((attribute.type as Collection<AttachedDoc>).of)
+      const classes = [document._class]
+      for (const key of Object.keys(document)) {
+        const _class = key as Ref<Class<Doc>>
+        if (hierarchy.findClass(_class)?.kind === ClassifierKind.MIXIN && hierarchy.hasMixin(document, _class)) {
+          classes.push(_class)
         }
       }
-    }
-    for (const _class of collections) {
-      const children = await client.findAll(_class, { attachedTo: document._id })
-      for (const child of children) add(child, `owned collection of ${document._id}`, document._id)
-    }
-    if (hierarchy.isDerived(document._class, attachment.class.Attachment)) {
-      const file = stringField(document, 'file')
-      if (file !== undefined) {
-        const drawings = await client.findAll(attachment.class.Drawing, { parent: file as Ref<Doc> })
-        for (const drawing of drawings) add(drawing, `drawing removed by attachment ${document._id}`, document._id)
+      const collections = new Set<Ref<Class<Doc>>>()
+      for (const _class of classes) {
+        for (const attribute of hierarchy.getAllAttributes(_class).values()) {
+          if (hierarchy.isDerived(attribute.type._class, core.class.Collection)) {
+            collections.add((attribute.type as Collection<AttachedDoc>).of)
+          }
+        }
+      }
+      for (const _class of collections) {
+        const children = await client.findAll(_class, { attachedTo: document._id })
+        for (const child of children) add(child, `owned collection of ${document._id}`, document._id)
+      }
+      if (hierarchy.isDerived(document._class, attachment.class.Attachment)) {
+        const file = stringField(document, 'file')
+        if (file !== undefined) {
+          const drawings = await client.findAll(attachment.class.Drawing, { parent: file as Ref<Doc> })
+          for (const drawing of drawings) add(drawing, `drawing removed by attachment ${document._id}`, document._id)
+        }
       }
     }
   }
@@ -248,12 +297,14 @@ export async function createDocumentCleanupPlan (
       if ((!relevant && !blobReference) || queried.has(`${_class}:${field}`)) continue
       queried.add(`${_class}:${field}`)
       const ids = blobReference ? [...deletedIds, ...attachmentFiles] : deletedIds
-      const references = await client.findAll(_class, { [field]: { $in: ids } })
-      for (const reference of references) {
-        if (!removals.has(reference._id)) {
-          report.issues.push(
-            `Retained document ${reference._id} (${reference._class}) references removed data through ${field}`
-          )
+      for (let offset = 0; offset < ids.length; offset += 200) {
+        const references = await client.findAll(_class, { [field]: { $in: ids.slice(offset, offset + 200) } })
+        for (const reference of references) {
+          if (!removals.has(reference._id)) {
+            report.issues.push(
+              `Retained document ${reference._id} (${reference._class}) references removed data through ${field}`
+            )
+          }
         }
       }
     }
@@ -336,6 +387,8 @@ export function parseDocumentCleanupPlan (value: unknown): CleanupPlanReference 
 export interface ApplyDocumentCleanupOptions {
   resetSequences: boolean
   maintenanceConfirmed: boolean
+  /** Persist a complete pre-delete archive; rejection prevents submitting mutations. */
+  beforeApply?: (plan: DocumentCleanupPlan) => Promise<void>
 }
 
 /** Revalidate the snapshot, then submit removals and optional counter resets through the transactor. */
@@ -360,6 +413,7 @@ export async function applyDocumentCleanupPlan (
   const plan = await createDocumentCleanupPlan(client, workspaceUuid, reference.selection)
   if (plan.digest !== reference.digest) throw new Error('Workspace data changed since dry-run; generate a new plan')
   if (plan.report.issues.length > 0) throw new Error(`Cleanup is blocked: ${plan.report.issues.join('; ')}`)
+  await options.beforeApply?.(plan)
   const operations = client.apply('controlled-document-cleanup')
   for (const entry of plan.removals) {
     const document = entry.document
