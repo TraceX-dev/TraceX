@@ -89,15 +89,18 @@ card_get
 card_search
 card_create
 card_update
+card_change_type
 ```
 
 Use `card_list_spaces` to discover visible card spaces. Use `card_list_master_tags` and `card_master_tag_details` to discover available card types, master attributes, versioning settings, and tag mixins before creating or updating cards.
 
 In `card_master_tag_details`, an attribute's `required` flag means creation needs a filled value, which a configured `defaultValue` can supply. The `nullable` flag tells whether `card_update` accepts an explicit `null` for that attribute.
 
-For Select fields, send the exact stored option from `type.values`. For Reference fields, pass the object ID. To resolve a name, call `object_lookup` with `classId` from `type.referenceOf.id` and the requested `name`. Use the returned ID when `nameMatch` is `unique`, and ask the user to clarify when it is `none` or `ambiguous`. Both card write tools return `invalid_attribute_value` with the field key and reason in `error.details` when the value fails validation.
+For Select fields, send the exact stored option from `type.values`. For Reference fields, pass the object ID. To resolve a name, call `object_lookup` with `classId` from `type.referenceOf.id` and the requested `name`. Use the returned ID when `nameMatch` is `unique`, and ask the user to clarify when it is `none` or `ambiguous`. `card_create` and `card_update` return `invalid_attribute_value` with the field key and reason in `error.details` when the value fails validation.
 
 `card_get`, `card_create`, and `card_update` support top-level collaborative card content as HTML. `card_update` also supports `TypeCollaborativeDoc` attribute updates through the collaborator service.
+
+`card_change_type` takes `workspace`, `cardId`, and the target `masterTagId`. It uses the connected user's card update permissions and checks that the target type is enabled in the card's current space. It carries over compatible field values and applies defaults to missing fields in a single update that preserves the card ID and content. Use `previousMasterTagId` from the result to return to the original type, including a base type that is an ancestor of the current type. A repeat request for the current type returns `changed: false` without writing. Readonly cards and historical versions return `readonly_card`.
 
 Maintainers and owners can edit the schema of an installed card type or tag in the selected workspace. The tools apply changes directly to the workspace model.
 
