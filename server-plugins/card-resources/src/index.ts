@@ -76,8 +76,9 @@ export async function RecalculateCardFields (txes: Tx[], control: TriggerControl
     return value
   }
   for (const tx of txes) {
-    if (isFieldRecalculation(tx) || !TxProcessor.isExtendsCUD(tx._class) || tx._class === core.class.TxRemoveDoc)
-      {continue}
+    if (isFieldRecalculation(tx) || !TxProcessor.isExtendsCUD(tx._class) || tx._class === core.class.TxRemoveDoc) {
+      continue
+    }
     const cud = tx as TxCUD<Doc>
     const operations = tx._class === core.class.TxUpdateDoc ? (tx as TxUpdateDoc<Doc>).operations : {}
     const { _class: target } = operations as { _class?: Ref<Class<Doc>> }
