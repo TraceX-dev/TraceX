@@ -1,5 +1,6 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -61,6 +62,8 @@ export interface ToDo extends AttachedDoc {
   priority: ToDoPriority
   visibility: Visibility
   doneOn: Timestamp | null
+  /** Set when the owning execution stopped before the assignee completed the task. */
+  closedByExecution?: boolean
   user: Ref<Employee>
   attachedSpace?: Ref<Space>
   labels?: number

@@ -200,7 +200,7 @@ export default plugin(serverProcessId, {
     OnExecutionContinue: '' as Resource<TriggerFunc>,
     OnCustomEvent: '' as Resource<TriggerFunc>,
     OnRelationChange: '' as Resource<TriggerFunc>,
-    OnExecutionDone: '' as Resource<TriggerFunc>,
+    OnExecutionStatusChange: '' as Resource<TriggerFunc>,
     OnExecutionRemove: '' as Resource<TriggerFunc>
   }
 })
