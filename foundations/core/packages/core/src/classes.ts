@@ -229,6 +229,11 @@ export interface Enum extends Doc {
 /**
  * @public
  */
+export interface IdentifierFormat {
+  template: string
+  groupBy: string[]
+}
+
 export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   attributeOf: Ref<Class<Obj>>
   name: string
@@ -244,6 +249,10 @@ export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   showInForm?: boolean
   /** Included in the card creation popup only when explicitly enabled. */
   showInCreate?: boolean
+  /** Expression over the stored names of fields on the same document. */
+  formula?: string | null
+  /** Template and numbering scope for a compound Identifier field. */
+  identifierFormat?: IdentifierFormat | null
 
   // Extra customization properties
   [key: string]: any
@@ -381,7 +390,7 @@ export interface TypeDate extends Type<Date> {
  * @public
  */
 export interface TypeIdentifier extends Type<string> {
-  of: Ref<CustomSequence>
+  of?: Ref<CustomSequence>
 }
 
 /**

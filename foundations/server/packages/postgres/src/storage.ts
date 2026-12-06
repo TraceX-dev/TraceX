@@ -1117,7 +1117,11 @@ abstract class PostgresAdapterBase implements DbAdapter {
         const key = escape(_key)
         if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
           res.push(`(${this.getKey(_class, baseDomain, key, joins)})::numeric ${val === 1 ? 'ASC' : 'DESC'}`)
-        } else if (attr !== undefined && attr.type._class === core.class.TypeIdentifier) {
+        } else if (
+          attr !== undefined &&
+          attr.type._class === core.class.TypeIdentifier &&
+          attr.identifierFormat == null
+        ) {
           res.push(
             `regexp_replace(COALESCE(${this.getKey(_class, baseDomain, key, joins)}, ''), '-?\\d+$', '') ${val === 1 ? 'ASC' : 'DESC'}`
           )

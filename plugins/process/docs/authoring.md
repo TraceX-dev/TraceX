@@ -525,6 +525,16 @@ Read [`change-request.card.yaml`](./examples/change-request.card.yaml) for a com
 
 A standalone process (`kind: process`) can read the Identifier field configured on its destination card type. For an already installed type, use the Identifier field editor in TraceX to configure the prefix. The field types listed by `card_type_add_field` apply to direct workspace edits through that tool.
 
+### Calculated fields and compound identifiers
+
+In the card field editor, enable **Calculated field** on a text, number, or boolean field. Insert fields from the same card using their display labels, for example `[Quantity] * [Unit price]`. Use `+`, `-`, `*`, `/`, comparisons, `if(condition, yes, no)`, and `concat(...)`. The editor resolves labels to stored field names when saving. It shows the current labels when reopened, so renaming a field preserves its formula references. An asynchronous trigger recalculates ordinary formulas after card writes and stores the results. A missing input to the evaluated branch clears the result, and dependent formulas evaluate in order. A process that needs the new result can observe changes to the calculated field with `WhenFieldChanges`.
+
+Enable **Compound identifier** on an Identifier field to assemble its value from literal text, field labels in brackets, and one counter. In the editor, `REQ-[Region]-[counter:3]-[Department]` uses a minimum of three digits for the counter. The editor resolves labels to stored field names when saving. Select the fields that define a series under **Number separately by**. For example, a series grouped by Region shares numbering across departments within each region. Choose **Card type** to separate the series by the card's concrete type. An empty group uses one series for that Identifier field.
+
+The server assigns an ID when all its template and grouping fields have values. When an ID depends on a formula, the server evaluates its required formulas from the current inputs and saves their results with the ID. Later edits keep the assigned ID. Concurrent writes to a series receive distinct numbers. Failed writes and overlapping formats may leave gaps. Existing cards acquire generated values when the server next processes a card write.
+
+In a v2 card module, add `formula` to a field definition, or add `identifierFormat: {template: 'REQ-{region}-{counter:3}-{department}', groupBy: [region]}` to an Identifier field. For a compound Identifier use `type: {class: core.TypeIdentifier}`. Set `readonly: true` and `automationOnly: true` on generated fields. Use `_class` in `groupBy` to group by card type. Formula references, placeholders, and group keys use the field's stored `name`.
+
 ### Examples and manual import
 
 - [`risk-management-reactive.card.yaml`](./examples/risk-management-reactive.card.yaml): the default Risk management module. Import it, check all 25 cells in Worked risk management example and the same-sum change `1/5 ↔ 5/1`. Three independent processes exchange fields, not child calls.
