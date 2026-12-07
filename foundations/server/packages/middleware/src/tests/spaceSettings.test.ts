@@ -405,7 +405,11 @@ describe('SpaceSettingsMiddleware', () => {
 
   describe('permissions disabled in the workspace settings', () => {
     const configuration = (enabled: boolean): Doc => {
-      const doc: Record<string, unknown> = { _id: DISABLE_PERMISSIONS_CONFIGURATION, _class: core.class.Configuration, enabled }
+      const doc: Record<string, unknown> = {
+        _id: DISABLE_PERMISSIONS_CONFIGURATION,
+        _class: core.class.Configuration,
+        enabled
+      }
       return doc as unknown as Doc
     }
 
