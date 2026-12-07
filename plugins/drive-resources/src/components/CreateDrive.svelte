@@ -16,7 +16,7 @@
 <script lang="ts">
   import { deepEqual } from 'fast-equals'
   import { createEventDispatcher } from 'svelte'
-  import { SpaceSettingsForm, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
+  import { SpaceSettingsForm, getSpaceMembersData, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
   import core, {
     Data,
     RolesAssignment,
@@ -51,7 +51,7 @@
   let restricted: boolean = drive?.restricted ?? false
   let members: AccountUuid[] =
     drive?.members !== undefined ? hierarchy.clone(drive.members) : [getCurrentAccount().uuid]
-  /** Set by SpaceSettingsForm when the edited space supports user groups. */
+  /** Set by SpaceSettingsForm when the space supports user groups. */
   let directMembers: AccountUuid[] | undefined = undefined
   let groups: Array<Ref<UserGroup>> | undefined = undefined
   let owners: AccountUuid[] = drive?.owners !== undefined ? hierarchy.clone(drive.owners) : [getCurrentAccount().uuid]
@@ -140,7 +140,12 @@
     const driveId = generateId<Drive>()
     const driveData = getDriveData()
 
-    await client.createDoc(driveRes.class.Drive, core.space.Space, { ...driveData, type: typeId }, driveId)
+    await client.createDoc(
+      driveRes.class.Drive,
+      core.space.Space,
+      { ...driveData, ...getSpaceMembersData(driveData.members, directMembers, groups), type: typeId },
+      driveId
+    )
 
     // Create space type's mixin with roles assignments
     await client.createMixin(driveId, driveRes.class.Drive, core.space.Space, spaceType.targetClass, rolesAssignment)
@@ -180,6 +185,7 @@
 >
   <SpaceSettingsForm
     space={drive}
+    spaceClass={driveRes.class.Drive}
     bind:owners
     bind:members
     bind:directMembers
