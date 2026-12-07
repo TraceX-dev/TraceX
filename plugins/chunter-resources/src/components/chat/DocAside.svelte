@@ -22,7 +22,7 @@
     KeyedAttribute
   } from '@hcengineering/presentation'
   import { Scroller } from '@hcengineering/ui'
-  import { ClassAttributeBar, getDocMixins } from '@hcengineering/view-resources'
+  import { ClassAttributeBar, getDocMixins, permissions } from '@hcengineering/view-resources'
   import { ObjectChatPanel } from '@hcengineering/chunter'
 
   export let object: Doc
@@ -48,7 +48,10 @@
     return filtredKeys.filter((key) => !isCollectionAttr(hierarchy, key))
   }
 
-  $: readonly = hierarchy.isDerived(object._class, core.class.Space) ? (object as Space).archived : false
+  // Attributes of a space are its settings: only those who manage it may change them (SpaceSettingsMiddleware).
+  $: readonly = hierarchy.isDerived(object._class, core.class.Space)
+    ? (object as Space).archived || !$permissions.canEditSpace(object as Space)
+    : false
 </script>
 
 <Scroller>
@@ -69,7 +72,7 @@
           <AttributeBarEditor
             {key}
             _class={mixin._id}
-            readonly={false}
+            {readonly}
             object={hierarchy.as(object, mixin._id)}
             showHeader={true}
             size={'medium'}

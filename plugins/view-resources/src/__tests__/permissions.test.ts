@@ -300,6 +300,20 @@ describe('permissions', () => {
     expect(current.canEditSpace(space)).toBe(true)
   })
 
+  test('lets the creator manage a space only when it has no owners', () => {
+    const account = createAccount(AccountRole.User)
+    const space = createSpace('channel', core.class.Space, [], account.primarySocialId)
+    setPermissionsStore({})
+    setCurrentAccount(account)
+
+    expect(getPermissions().canEditSpace(space)).toBe(true)
+    expect(getPermissions().canArchiveSpace(space)).toBe(true)
+
+    const owned: Space = { ...space, owners: ['someone' as AccountUuid] }
+    expect(getPermissions().canEditSpace(owned)).toBe(false)
+    expect(getPermissions().canArchiveSpace(owned)).toBe(false)
+  })
+
   test('denies everything but reading for a read only guest link', () => {
     const account = createAccount(AccountRole.User)
     const space = createSpace('channel', core.class.Space, [account.uuid], account.primarySocialId)
