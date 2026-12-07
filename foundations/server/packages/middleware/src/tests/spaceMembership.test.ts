@@ -31,7 +31,12 @@ import core, {
   TxFactory,
   type TxUpdateDoc
 } from '@hcengineering/core'
-import type { Middleware, PipelineContext } from '@hcengineering/server-core'
+import {
+  type AuditRecord,
+  type Middleware,
+  type PipelineContext,
+  setAuditEventWriter
+} from '@hcengineering/server-core'
 import { SpaceMembershipMiddleware } from '../spaceMembership'
 
 const CHANNEL = 'chunter:class:Channel' as Ref<Class<Space>>
@@ -475,5 +480,51 @@ describe('SpaceMembershipMiddleware', () => {
       await middleware.tx(ctx, [spaceUpdate({ $push: { members: C } })])
       expect(warnings).toEqual(['space-membership: direct write of members'])
     })
+  })
+})
+
+describe('audit of rejected user group changes', () => {
+  const events: AuditRecord[] = []
+  beforeEach(() => {
+    events.length = 0
+    setAuditEventWriter('test', async (_ctx, event) => {
+      events.push(event)
+    })
+  })
+  afterEach(() => {
+    setAuditEventWriter('test', undefined)
+  })
+
+  it('records denied group and binding changes of a user without the role', async () => {
+    const { middleware } = await setup([storedSpace([A], [A], [])])
+    const ctx = sessionCtx(AccountRole.User)
+    const update = factory.createTxUpdateDoc(
+      core.class.UserGroup,
+      core.space.UserGroups,
+      GROUP_ID as Ref<Doc>,
+      {
+        members: [A]
+      } as any
+    )
+    const bind = spaceUpdate({ groups: [GROUP_ID] })
+    await expect(middleware.tx(ctx, [update])).rejects.toThrow()
+    await expect(middleware.tx(ctx, [bind])).rejects.toThrow()
+    expect(events).toMatchObject([
+      {
+        event: 'workspace.user-group.members.change',
+        outcome: 'denied',
+        targetType: 'user-group',
+        targetId: GROUP_ID,
+        actorAccountUuid: 'acc-session',
+        operationId: update._id
+      },
+      { event: 'workspace.user-group.bindings.change', outcome: 'denied', targetType: 'space', targetId: SPACE_ID }
+    ])
+  })
+
+  it('records nothing for an allowed change', async () => {
+    const { middleware } = await setup([storedSpace([A], [A], [])])
+    await middleware.tx(sessionCtx(AccountRole.Maintainer), [spaceUpdate({ groups: [] })])
+    expect(events).toEqual([])
   })
 })

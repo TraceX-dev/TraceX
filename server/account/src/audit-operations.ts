@@ -49,6 +49,13 @@ const VISIBLE_ATTRIBUTES = [
   'kind',
   'method',
   'errorCode',
+  'groupName',
+  'previousGroupName',
+  'spaceName',
+  'addedAccounts',
+  'removedAccounts',
+  'addedGroups',
+  'removedGroups',
   // Data egress: export, cross-workspace transfer, backup download
   'format',
   'objectClass',

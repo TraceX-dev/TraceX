@@ -16,7 +16,8 @@
 -->
 <script lang="ts">
   import type { WorkspaceAuditEvent } from '@hcengineering/account-client'
-  import { getClient } from '@hcengineering/presentation'
+  import core, { type Ref, type UserGroup } from '@hcengineering/core'
+  import { createQuery, getClient } from '@hcengineering/presentation'
   import { BooleanIcon, DateTimePresenter, Expandable, Label, Modal, StateTag } from '@hcengineering/ui'
   import {
     AUDIT_ATTRIBUTE_LABELS,
@@ -36,6 +37,24 @@
   export let noTopIndent: boolean = false
 
   const hierarchy = getClient().getHierarchy()
+  const groupsQuery = createQuery()
+  let groupNames = new Map<string, string>()
+
+  function getGroupIds (event: WorkspaceAuditEvent): Ref<UserGroup>[] {
+    const { addedGroups, removedGroups } = event.attributes
+    const ids = [
+      ...(Array.isArray(addedGroups) ? addedGroups : []),
+      ...(Array.isArray(removedGroups) ? removedGroups : [])
+    ]
+    return [...new Set(ids)] as Ref<UserGroup>[]
+  }
+
+  $: groupIds = getGroupIds(event)
+  $: if (groupIds.length > 0) {
+    groupsQuery.query(core.class.UserGroup, { _id: { $in: groupIds } }, (groups) => {
+      groupNames = new Map(groups.map(({ _id, name }) => [_id, name]))
+    })
+  }
 
   $: target = getAuditTarget(event)
   $: attributes = Object.entries(event.attributes).filter(([key]) => AUDIT_ATTRIBUTE_LABELS[key] !== undefined)
@@ -77,6 +96,14 @@
           {:else if key === 'objectClass'}<Label
               label={getAuditClassLabel(String(value), (_class) => hierarchy.findClass(_class))}
             />
+          {:else if Array.isArray(value) && (key === 'addedAccounts' || key === 'removedAccounts')}
+            <div class="flex-col flex-gap-1">
+              {#each value as account (account)}
+                <AuditIdentity {account} />
+              {/each}
+            </div>
+          {:else if Array.isArray(value) && (key === 'addedGroups' || key === 'removedGroups')}
+            {value.map((id) => groupNames.get(id) ?? id).join(', ')}
           {:else}{value === null ? '—' : Array.isArray(value) ? value.join(', ') : String(value)}{/if}
         </dd>
       {/each}
