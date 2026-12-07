@@ -128,6 +128,12 @@ import { recomputeSpaceMembers } from './space-members'
 import { cleanupSpaceCollaborators } from './space-collaborators'
 import { parseDocumentCleanupSelection } from './document-cleanup'
 import { applyDocumentCleanupPlan, createDocumentCleanupPlan, parseDocumentCleanupPlan } from './document-cleanup-plan'
+import {
+  applyChannelCleanupPlan,
+  createChannelCleanupPlan,
+  parseChannelCleanupPlan,
+  parseChannelCleanupSelection
+} from './channel-cleanup'
 
 const colorConstants = {
   colorRed: '\u001b[31m',
@@ -1377,6 +1383,85 @@ export function devTool (
           if (cmd.output !== undefined) await writeFile(cmd.output, `${json}\n`)
           console.log(json)
           if (plan.report.issues.length > 0) process.exitCode = 2
+        })
+      }
+    )
+
+  program
+    .command('cleanup-channels <workspace>')
+    .description('Plan removal of channels with all their data; dry-run unless --apply is explicitly provided')
+    .option('--ids <ids>', 'Exact channel IDs, comma-separated')
+    .option('--names <names>', 'Exact channel names, comma-separated')
+    .option('--dry-run', 'Only inspect channels and prepare a cleanup plan', false)
+    .option('--output <file>', 'Write the complete JSON plan to a file')
+    .option('--apply <file>', 'Apply an unchanged plan saved by dry-run')
+    .option('--resume', 'Continue applying a plan that stopped after some batches', false)
+    .option('--batch-size <size>', 'Removals per transaction', '200')
+    .option('--maintenance-confirmed', 'Confirm writes to the selected channels are paused', false)
+    .action(
+      async (
+        workspace: string,
+        cmd: {
+          ids?: string
+          names?: string
+          output?: string
+          apply?: string
+          dryRun: boolean
+          resume: boolean
+          batchSize: string
+          maintenanceConfirmed: boolean
+        }
+      ) => {
+        if (
+          cmd.apply !== undefined &&
+          (cmd.dryRun || cmd.ids !== undefined || cmd.names !== undefined || cmd.output !== undefined)
+        ) {
+          throw new Error('--apply cannot be combined with --dry-run, --ids, --names or --output')
+        }
+        if (cmd.apply === undefined && (cmd.resume || cmd.maintenanceConfirmed)) {
+          throw new Error('--resume and --maintenance-confirmed require --apply')
+        }
+        const selection = cmd.apply === undefined ? parseChannelCleanupSelection(cmd.ids, cmd.names) : undefined
+        const reference =
+          cmd.apply === undefined ? undefined : parseChannelCleanupPlan(JSON.parse(await readFile(cmd.apply, 'utf8')))
+        await withAccountDatabase(async (db) => {
+          const info = await getWorkspace(db, workspace)
+          if (info === null) throw new Error(`Workspace ${workspace} not found`)
+          const token = generateToken(systemAccountUuid, info.uuid, {
+            admin: 'true',
+            service: 'tool',
+            ...(reference === undefined ? { readonly: 'true' } : {})
+          })
+          const endpoint = await getTransactorEndpoint(token, 'external')
+          const client = await createRestTxOperations(endpoint, info.uuid, token, true)
+          if (reference !== undefined) {
+            const result = await applyChannelCleanupPlan(client, info.uuid, reference, {
+              maintenanceConfirmed: cmd.maintenanceConfirmed,
+              resume: cmd.resume,
+              batchSize: Number(cmd.batchSize)
+            })
+            console.log(JSON.stringify(result, null, 2))
+            return
+          }
+          if (selection === undefined) throw new Error('An explicit channel selection is required')
+          const plan = await createChannelCleanupPlan(client, info.uuid, selection)
+          const json = JSON.stringify(plan, null, 2)
+          if (cmd.output !== undefined) await writeFile(cmd.output, `${json}\n`)
+          console.log(
+            JSON.stringify(
+              {
+                channels: plan.channels,
+                summary: plan.summary,
+                removals: plan.removals.length,
+                attachmentFiles: plan.attachmentFiles.length,
+                issues: plan.issues,
+                digest: plan.digest
+              },
+              null,
+              2
+            )
+          )
+          if (plan.issues.length > 0) process.exitCode = 2
         })
       }
     )
