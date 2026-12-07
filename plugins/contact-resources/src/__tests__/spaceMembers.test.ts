@@ -13,8 +13,8 @@
 // limitations under the License.
 //
 
-import type { AccountUuid, Space } from '@hcengineering/core'
-import { getSpaceMembersUpdate } from '../spaceMembers'
+import type { AccountUuid, Ref, Space, UserGroup } from '@hcengineering/core'
+import { getSpaceMembersData, getSpaceMembersUpdate } from '../spaceMembers'
 
 const A = 'acc-a' as AccountUuid
 const B = 'acc-b' as AccountUuid
@@ -52,5 +52,21 @@ describe('getSpaceMembersUpdate', () => {
   it('writes members when the form does not edit direct members', () => {
     expect(getSpaceMembersUpdate(space([A]), [A, B], undefined)).toEqual({ members: [A, B] })
     expect(getSpaceMembersUpdate(space([A, B]), [B, A], undefined)).toEqual({})
+  })
+})
+
+describe('getSpaceMembersData', () => {
+  const group = 'g1' as Ref<UserGroup>
+
+  it('keeps members given by the selected groups out of direct members', () => {
+    expect(getSpaceMembersData([A, G], [A], [group])).toEqual({ members: [A, G], directMembers: [A], groups: [group] })
+  })
+
+  it('does not write groups when none is selected', () => {
+    expect(getSpaceMembersData([A], [A], [])).toEqual({ members: [A], directMembers: [A] })
+  })
+
+  it('writes only members when the form does not edit direct members', () => {
+    expect(getSpaceMembersData([A, B], undefined)).toEqual({ members: [A, B] })
   })
 })
