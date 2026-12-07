@@ -84,7 +84,8 @@ export async function writeDocumentCleanupBackup (
   storage: Pick<StorageAdapter, 'stat' | 'get'>,
   ctx: MeasureContext,
   workspace: WorkspaceIds,
-  resetSequences: boolean
+  resetSequences: boolean,
+  renumber: boolean = false
 ): Promise<void> {
   if (workspace.uuid !== plan.workspaceUuid) throw new Error('Backup belongs to a different workspace')
   const partial = `${path}.partial`
@@ -94,7 +95,8 @@ export async function writeDocumentCleanupBackup (
   }
   try {
     const blobs = collectCleanupBackupBlobs(plan, hierarchy)
-    await write({ kind: 'cleanup-backup', formatVersion: 1, workspace, resetSequences, plan, blobs })
+    // The plan holds the renamed documents and metadata as they were before renumbering.
+    await write({ kind: 'cleanup-backup', formatVersion: 2, workspace, resetSequences, renumber, plan, blobs })
     for (const blob of blobs) {
       const metadata = await storage.stat(ctx, workspace, blob.id)
       if (metadata === undefined) {
