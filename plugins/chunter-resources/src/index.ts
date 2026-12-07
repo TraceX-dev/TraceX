@@ -167,6 +167,7 @@ export async function deleteChatMessage (message: ChatMessage): Promise<void> {
 }
 
 export { replyToThread } from './navigation'
+export { startConversationAction } from './utils'
 
 export default async (): Promise<Resources> => ({
   filter: {

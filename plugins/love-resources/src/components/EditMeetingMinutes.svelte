@@ -24,7 +24,6 @@
   import { lkIsConnecting, lkSessionConnected } from '../liveKitClient'
   import { getMetadata } from '@hcengineering/platform'
   import { Ref } from '@hcengineering/core'
-  import RoomPreview from './RoomPreview.svelte'
   import ParticipantsPreview from './ParticipantsPreview.svelte'
   import { openWidgetTab } from '@hcengineering/workbench-resources'
   import { videoVisible } from '../utils'

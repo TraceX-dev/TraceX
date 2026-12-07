@@ -33,6 +33,7 @@ import core, {
   TxUpdateDoc
 } from '@hcengineering/core'
 import love, {
+  createPersonalOffice,
   isOffice,
   loveId,
   MeetingMinutes,
@@ -60,6 +61,7 @@ import { workbenchId } from '@hcengineering/workbench'
 export async function OnEmployee (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
   const result: Tx[] = []
   const assigned = new Set<Ref<Office>>()
+  const created = new Set<Ref<Person>>()
   for (const tx of txes) {
     let employeeId: Ref<Person> | undefined
     let active: boolean | undefined
@@ -105,7 +107,7 @@ export async function OnEmployee (txes: Tx[], control: TriggerControl): Promise<
       const existingOffice = (
         await control.findAll(control.ctx, love.class.Office, { person: employeeId }, { limit: 1 })
       )[0]
-      if (existingOffice !== undefined) {
+      if (existingOffice !== undefined || created.has(employeeId)) {
         continue
       }
 
@@ -119,6 +121,12 @@ export async function OnEmployee (txes: Tx[], control: TriggerControl): Promise<
           control.txFactory.createTxUpdateDoc(freeRoom._class, freeRoom.space, freeRoom._id, {
             person: employeeId
           })
+        )
+      } else {
+        // Offices are not drawn on a floor plan anymore, so create one when there is nothing to assign
+        created.add(employeeId)
+        result.push(
+          control.txFactory.createTxCreateDoc(love.class.Office, core.space.Workspace, createPersonalOffice(employeeId))
         )
       }
     } else {

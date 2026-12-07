@@ -14,13 +14,14 @@
 //
 
 import contact from '@hcengineering/contact'
-import { TxOperations, type Ref, type Space } from '@hcengineering/core'
+import { buildSocialIdString, SocialIdType, TxOperations, type Ref, type Space } from '@hcengineering/core'
 import drive from '@hcengineering/drive'
 import {
   MeetingStatus,
   RoomAccess,
   RoomType,
   createDefaultRooms,
+  createPersonalOffice,
   isOffice,
   loveId,
   type Floor
@@ -98,6 +99,33 @@ async function createReception (client: MigrationUpgradeClient): Promise<void> {
     },
     love.ids.Reception
   )
+}
+
+// Keep in sync with aiBotAccountEmail from @hcengineering/ai-bot
+const aiBotSocialKey = buildSocialIdString({ type: SocialIdType.EMAIL, value: 'huly.ai.bot@hc.engineering' })
+
+/**
+ * Offices used to be drawn on the floor plan by a maintainer. Without the plan every active employee
+ * needs one: a free office is assigned first, a new one is created when there is none left.
+ */
+async function createMissingOffices (client: MigrationUpgradeClient): Promise<void> {
+  const tx = new TxOperations(client, core.account.System)
+  const employees = await client.findAll(contact.mixin.Employee, { active: true })
+  const offices = await client.findAll(love.class.Office, {})
+  const botIdentities = await client.findAll(contact.class.SocialIdentity, { key: aiBotSocialKey })
+  const bots = new Set(botIdentities.map((it) => it.attachedTo))
+  const withOffice = new Set(offices.map((it) => it.person))
+  const free = offices.filter((it) => it.person === null)
+
+  for (const employee of employees) {
+    if (employee.role === 'GUEST' || bots.has(employee._id) || withOffice.has(employee._id)) continue
+    const office = free.shift()
+    if (office !== undefined) {
+      await tx.update(office, { person: employee._id })
+    } else {
+      await tx.createDoc(love.class.Office, core.space.Workspace, createPersonalOffice(employee._id))
+    }
+  }
 }
 
 export const loveOperation: MigrateOperation = {
@@ -212,6 +240,10 @@ export const loveOperation: MigrateOperation = {
         func: async (client) => {
           await createReception(client)
         }
+      },
+      {
+        state: 'create-missing-offices-v1',
+        func: createMissingOffices
       },
       {
         state: 'create-drive',

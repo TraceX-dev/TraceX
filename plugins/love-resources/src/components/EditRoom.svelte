@@ -15,9 +15,10 @@
 <script lang="ts">
   import { EditBox, ModernButton } from '@hcengineering/ui'
   import { Room, isOffice, type ParticipantInfo } from '@hcengineering/love'
+  import { AccountRole, getCurrentAccount, hasAccountRole, Ref } from '@hcengineering/core'
   import { createEventDispatcher, onMount } from 'svelte'
   import { getMetadata, IntlString } from '@hcengineering/platform'
-  import presentation from '@hcengineering/presentation'
+  import presentation, { getClient } from '@hcengineering/presentation'
 
   import love from '../plugin'
   import { getRoomName } from '../utils'
@@ -25,8 +26,7 @@
   import { lkSessionConnected } from '../liveKitClient'
   import { createMeeting, joinMeeting } from '../meetings'
   import { get } from 'svelte/store'
-  import RoomPreview from './RoomPreview.svelte'
-  import { Ref } from '@hcengineering/core'
+  import ParticipantsPreview from './ParticipantsPreview.svelte'
 
   export let object: Room
 
@@ -39,8 +39,17 @@
 
   let connecting = false
 
+  // Offices are named after their owner; shared rooms are renamed by maintainers, as in the old floor plan editor
+  $: canRename = !isOffice(object) && hasAccountRole(getCurrentAccount(), AccountRole.Maintainer)
+
+  async function rename (): Promise<void> {
+    const name = roomName.trim()
+    if (name === '' || name === object.name) return
+    await getClient().update(object, { name })
+  }
+
   onMount(() => {
-    dispatch('open', { ignoreKeys: ['name'] })
+    dispatch('open', { ignoreKeys: ['name', 'floor'] })
   })
 
   async function connect (): Promise<void> {
@@ -113,7 +122,13 @@
   <div class="flex flex-row">
     <div class="flex flex-grow space-between gap-2 mb-4">
       <div class="name">
-        <EditBox disabled={true} placeholder={love.string.Room} bind:value={roomName} focusIndex={1} />
+        <EditBox
+          disabled={!canRename}
+          placeholder={love.string.Room}
+          bind:value={roomName}
+          on:change={rename}
+          focusIndex={1}
+        />
       </div>
 
       {#if showConnectionButton(object, connecting, $lkSessionConnected, $infos, $myOffice, $currentRoom) && connectLabel != null}
@@ -123,7 +138,7 @@
   </div>
   {#if object != null && roomInfos.length > 0}
     <div class="room-preview">
-      <RoomPreview room={object} info={roomInfos} preview />
+      <ParticipantsPreview info={roomInfos} />
     </div>
   {/if}
 </div>
@@ -137,10 +152,8 @@
   }
 
   .room-preview {
-    /* width: 100%; */
-    height: 200px;
-    max-width: 500px;
-    overflow: hidden;
-    padding: 2rem;
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
   }
 </style>

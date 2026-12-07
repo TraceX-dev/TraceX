@@ -13,42 +13,16 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Contact, Person } from '@hcengineering/contact'
-  import { Ref } from '@hcengineering/core'
-  import { Floor as FloorType, Office, Room, isOffice } from '@hcengineering/love'
   import { deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
-  import { activeFloor, floors, rooms, selectedFloor } from '../stores'
-  import Floor from './Floor.svelte'
-  import FloorConfigure from './FloorConfigure.svelte'
+  import OfficeHome from './office/OfficeHome.svelte'
 
-  function getRooms (rooms: Room[], floor: Ref<FloorType>): Room[] {
-    return rooms.filter((p) => p.floor === floor)
-  }
-
-  let floor = $selectedFloor ?? ($activeFloor === '' ? $floors[0]?._id : $activeFloor)
-  $: floor = $selectedFloor ?? ($activeFloor === '' ? $floors[0]?._id : $activeFloor)
-  let configure: boolean = false
   let replacedPanel: HTMLElement
-
-  let excludedPersons: Ref<Contact>[] = []
-  $: excludedPersons = $rooms
-    .filter((p) => isOffice(p) && p.person !== null)
-    .map((p) => (p as Office).person) as Ref<Person>[]
 
   $: $deviceInfo.replacedPanel = replacedPanel
   onDestroy(() => ($deviceInfo.replacedPanel = undefined))
 </script>
 
 <div class="antiPanel-component filledNav" bind:this={replacedPanel}>
-  {#if configure}
-    <FloorConfigure
-      rooms={getRooms($rooms, floor)}
-      {floor}
-      {excludedPersons}
-      on:configure={() => (configure = false)}
-    />
-  {:else}
-    <Floor rooms={getRooms($rooms, floor)} {floor} on:configure={() => (configure = true)} on:open />
-  {/if}
+  <OfficeHome on:open />
 </div>
