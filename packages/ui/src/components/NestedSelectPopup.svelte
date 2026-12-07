@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -24,14 +25,18 @@
     Label,
     NestedSelectPopup,
     resizeObserver,
+    SelectAllActions,
     Submenu
   } from '..'
+  import { deselectItems, selectItems } from '../nested-select'
   import type { NestedSelectItem } from '../types'
 
   export let items: NestedSelectItem[] = []
   export let selectedValues: (string | number)[] = []
   export let placeholder: IntlString = ui.string.Search
   export let isTopLevel: boolean = true
+  /** Shows a counter and a bulk action, which is applied to the displayed (filtered by search) top-level items. */
+  export let withSelectAll: boolean = false
   export let onChange: ((values: (string | number)[]) => void) | undefined = undefined
 
   const dispatch = createEventDispatcher()
@@ -56,6 +61,16 @@
   }
 
   $: displayItems = isTopLevel ? filterNodes(items, search) : items
+  $: allSelected = displayItems.length > 0 && displayItems.every((item) => selectedValues.includes(item.id))
+
+  function selectAll (): void {
+    handleUpdate(selectItems(selectedValues, displayItems))
+  }
+
+  function deselectAll (): void {
+    // Without a search also drop values which are no longer present in items.
+    handleUpdate(search === '' ? [] : deselectItems(selectedValues, displayItems))
+  }
 
   function toggle (id: string | number): void {
     const set = new Set(selectedValues)
@@ -85,6 +100,18 @@
   {#if isTopLevel}
     <div class="header">
       <EditWithIcon icon={IconSearch} size={'large'} width={'100%'} bind:value={search} {placeholder} autoFocus />
+      {#if withSelectAll}
+        <div class="pt-2">
+          <SelectAllActions
+            selectedCount={selectedValues.length}
+            totalCount={displayItems.length}
+            isSearch={search !== ''}
+            {allSelected}
+            on:selectAll={selectAll}
+            on:deselectAll={deselectAll}
+          />
+        </div>
+      {/if}
     </div>
   {:else}
     <div class="menu-space" />
