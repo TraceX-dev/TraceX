@@ -38,6 +38,7 @@ import { type Server } from 'http'
 import { type McpConfig } from './config'
 import { createMcpTokenVerifier, type TraceXAuthInfo } from './auth'
 import { jsonStructuredText, jsonText } from './mcp'
+import { registerCardEnumTools } from './tools/card/enums'
 import { registerCardTypeTools } from './tools/card/type-fields'
 import { registerCardTypeRelationTool } from './tools/card/type-relations'
 import { registerCardTypeTagTool } from './tools/card/type-tags'
@@ -150,6 +151,7 @@ export function createMcpServer (
   )
 
   registerMeWorkspacesTool(server, workspaceManager, auth, ctx)
+  registerCardEnumTools(server, auth, workspaceManager)
   registerCardTypeTools(server, auth, workspaceManager)
   registerCardTypeRelationTool(server, auth, workspaceManager)
   registerCardTypeTagTool(server, auth, workspaceManager)
