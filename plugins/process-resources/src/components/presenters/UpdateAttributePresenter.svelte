@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -67,12 +68,10 @@
   {#if presenter && !selectedMode.withoutEditor}
     {#if contextValue && context}
       <ContextValuePresenter {contextValue} {context} {process} />
-    {:else if Array.isArray(val)}
-      {#each val as item}
-        <Component is={presenter} props={{ value: item, readonly: true }} />
-      {/each}
     {:else}
-      <Component is={presenter} props={{ value: val, readonly: true }} />
+      {#each Array.isArray(val) ? val : [val] as item}
+        <Component is={presenter} props={{ value: item, readonly: true }} inline />
+      {/each}
     {/if}
   {/if}
 {/if}
