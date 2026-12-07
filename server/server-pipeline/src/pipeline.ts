@@ -93,6 +93,8 @@ import {
 } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
+import { TxAuditMiddleware } from './tx-audit'
+import { userGroupAuditRules } from './user-group-audit'
 
 import { RatingMiddleware } from '@hcengineering/server-rating'
 
@@ -149,6 +151,8 @@ export function createServerPipeline (
     externalStorage: StorageAdapter
 
     queue?: PlatformQueue
+    /** Audit administrative changes of documents; needs an audit publisher (startAuditPublisher). */
+    audit?: boolean
 
     extraLogging?: boolean // If passed, will log every request/etc.
     pipelineContextVars?: Record<string, any>
@@ -209,6 +213,7 @@ export function createServerPipeline (
       QueryJoinMiddleware.create,
       LiveQueryMiddleware.create,
       DomainFindMiddleware.create,
+      ...(opt.audit === true ? [TxAuditMiddleware.create(userGroupAuditRules)] : []),
       DomainTxMiddleware.create,
       relationValidation.afterWrite,
       ...(opt.queue !== undefined ? [QueueMiddleware.create(opt.queue)] : []),
