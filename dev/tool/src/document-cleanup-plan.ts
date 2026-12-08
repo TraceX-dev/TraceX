@@ -74,8 +74,29 @@ export interface CleanupTemplateReset {
   value: number
 }
 
+/** A retained document version moved into a freed number by `--renumber`. */
+export interface CleanupRename {
+  document: Document
+  seqNumber: number
+  code: string
+}
+
+/** Document metadata titles start with the code of the document. */
+export interface CleanupMetaRetitle {
+  document: DocumentMeta
+  title: string
+}
+
+/** Everything `--renumber` changes. Its counter values supersede the plain sequence resets. */
+export interface CleanupRenumbering {
+  documents: CleanupRename[]
+  metas: CleanupMetaRetitle[]
+  counterResets: CleanupCounterReset[]
+  templateResets: CleanupTemplateReset[]
+}
+
 export interface DocumentCleanupPlan {
-  formatVersion: 1
+  formatVersion: 2
   workspaceUuid: WorkspaceUuid
   generatedAt: string
   selection: DocumentCleanupSelection
@@ -83,6 +104,7 @@ export interface DocumentCleanupPlan {
   removals: CleanupRemoval[]
   counterResets: CleanupCounterReset[]
   templateResets: CleanupTemplateReset[]
+  renumbering: CleanupRenumbering
   attachmentFilesRemovedByTriggers: string[]
   snapshotHash: string
   digest: string
@@ -310,25 +332,60 @@ export async function createDocumentCleanupPlan (
     }
   }
 
-  const counterResets: CleanupCounterReset[] = []
-  const templateResets: CleanupTemplateReset[] = []
-  for (const numbering of report.numbering) {
-    for (const id of numbering.counterIds) {
-      const document = snapshot.counters.find((entry) => entry._id === id)
-      if (document !== undefined && document.sequence !== numbering.proposedCounter) {
-        counterResets.push({ document, value: numbering.proposedCounter })
+  const resetsTo = (
+    value: (numbering: DocumentCleanupReport['numbering'][number]) => number
+  ): { counterResets: CleanupCounterReset[], templateResets: CleanupTemplateReset[] } => {
+    const counterResets: CleanupCounterReset[] = []
+    const templateResets: CleanupTemplateReset[] = []
+    for (const numbering of report.numbering) {
+      const target = value(numbering)
+      for (const id of numbering.counterIds) {
+        const document = snapshot.counters.find((entry) => entry._id === id)
+        if (document !== undefined && document.sequence !== target) counterResets.push({ document, value: target })
+      }
+      if (numbering.kind === 'document-sequence') {
+        const template = snapshot.templates.find((entry) => entry._id === numbering.scope)
+        if (template !== undefined && !selectedIds.has(template._id) && template.sequence !== target) {
+          templateResets.push({ document: template, value: target })
+        }
       }
     }
-    if (numbering.kind === 'document-sequence') {
-      const template = snapshot.templates.find((entry) => entry._id === numbering.scope)
-      if (template !== undefined && !selectedIds.has(template._id) && template.sequence !== numbering.proposedCounter) {
-        templateResets.push({ document: template, value: numbering.proposedCounter })
+    return { counterResets, templateResets }
+  }
+  const { counterResets, templateResets } = resetsTo((numbering) => numbering.proposedCounter)
+
+  const renames: CleanupRename[] = report.renumbering.flatMap((entry) => {
+    const document = remaining.find((candidate) => candidate._id === entry.id)
+    return document === undefined ? [] : [{ document, seqNumber: entry.newSeqNumber, code: entry.newCode }]
+  })
+  const codeChanges = new Map<string, { oldCode: string, newCode: string }>()
+  for (const entry of report.renumbering) {
+    if (entry.meta !== undefined && entry.newCode !== entry.oldCode) {
+      codeChanges.set(entry.meta, { oldCode: entry.oldCode, newCode: entry.newCode })
+    }
+  }
+  const metaRetitles: CleanupMetaRetitle[] = []
+  if (codeChanges.size > 0) {
+    const metas = await client.findAll(documents.class.DocumentMeta, {
+      _id: { $in: [...codeChanges.keys()] as Ref<DocumentMeta>[] }
+    })
+    for (const meta of metas) {
+      const change = codeChanges.get(meta._id)
+      if (change === undefined) continue
+      // Titles are "<code> <title>"; one that does not start with the code was renamed by hand.
+      if (meta.title === change.oldCode || meta.title.startsWith(`${change.oldCode} `)) {
+        metaRetitles.push({ document: meta, title: `${change.newCode}${meta.title.slice(change.oldCode.length)}` })
       }
     }
   }
+  const renumbering: CleanupRenumbering = {
+    documents: renames,
+    metas: metaRetitles.sort((a, b) => a.document._id.localeCompare(b.document._id)),
+    ...resetsTo((numbering) => numbering.renumberedMaximum)
+  }
   report.issues = [...new Set(report.issues)].sort()
   const plan: DocumentCleanupPlan = {
-    formatVersion: 1,
+    formatVersion: 2,
     workspaceUuid,
     generatedAt: new Date().toISOString(),
     selection,
@@ -336,6 +393,7 @@ export async function createDocumentCleanupPlan (
     removals: [...removals.values()].sort((a, b) => a.document._id.localeCompare(b.document._id)),
     counterResets,
     templateResets,
+    renumbering,
     attachmentFilesRemovedByTriggers: attachmentFiles,
     snapshotHash: hash(snapshot),
     digest: ''
@@ -354,7 +412,7 @@ export function parseDocumentCleanupPlan (value: unknown): CleanupPlanReference 
   const plan = record(value)
   const selection = record(plan.selection)
   if (
-    plan.formatVersion !== 1 ||
+    plan.formatVersion !== 2 ||
     typeof plan.workspaceUuid !== 'string' ||
     typeof plan.digest !== 'string' ||
     !/^[a-f0-9]{64}$/.test(plan.digest) ||
@@ -386,6 +444,11 @@ export function parseDocumentCleanupPlan (value: unknown): CleanupPlanReference 
 
 export interface ApplyDocumentCleanupOptions {
   resetSequences: boolean
+  /**
+   * Shift retained documents into the numbers freed by the removals, updating their numbers, default
+   * codes and metadata titles. Implies resetting the counters, to the renumbered values.
+   */
+  renumber?: boolean
   maintenanceConfirmed: boolean
   /** Persist a complete pre-delete archive; rejection prevents submitting mutations. */
   beforeApply?: (plan: DocumentCleanupPlan) => Promise<void>
@@ -397,7 +460,7 @@ export async function applyDocumentCleanupPlan (
   workspaceUuid: WorkspaceUuid,
   reference: CleanupPlanReference,
   options: ApplyDocumentCleanupOptions
-): Promise<{ alreadyApplied: boolean, removed: number }> {
+): Promise<{ alreadyApplied: boolean, removed: number, renumbered: number }> {
   if (reference.workspaceUuid !== workspaceUuid) throw new Error('Cleanup plan belongs to a different workspace')
   if (!options.maintenanceConfirmed) {
     throw new Error('Pause workspace writes and pass --maintenance-confirmed before applying')
@@ -406,13 +469,17 @@ export async function applyDocumentCleanupPlan (
   for (const entry of reference.removals) {
     present += (await client.findAll(entry._class, { _id: entry.id })).length
   }
-  if (present === 0) return { alreadyApplied: true, removed: 0 }
+  if (present === 0) return { alreadyApplied: true, removed: 0, renumbered: 0 }
   if (present !== reference.removals.length) {
     throw new Error('Cleanup is partially applied or stale; generate a new dry-run plan')
   }
   const plan = await createDocumentCleanupPlan(client, workspaceUuid, reference.selection)
   if (plan.digest !== reference.digest) throw new Error('Workspace data changed since dry-run; generate a new plan')
   if (plan.report.issues.length > 0) throw new Error(`Cleanup is blocked: ${plan.report.issues.join('; ')}`)
+  const renumber = options.renumber === true
+  if (renumber && plan.report.renumberingIssues.length > 0) {
+    throw new Error(`Renumbering is blocked: ${plan.report.renumberingIssues.join('; ')}`)
+  }
   await options.beforeApply?.(plan)
   const operations = client.apply('controlled-document-cleanup')
   for (const entry of plan.removals) {
@@ -435,21 +502,31 @@ export async function applyDocumentCleanupPlan (
       await operations.removeDoc(document._class, document.space, document._id)
     }
   }
-  if (options.resetSequences) {
-    for (const reset of plan.counterResets) {
-      operations.match(core.class.CustomSequence, { _id: reset.document._id, sequence: reset.document.sequence })
-      await operations.update(reset.document, { sequence: reset.value })
+  if (renumber) {
+    for (const rename of plan.renumbering.documents) {
+      const document = rename.document
+      operations.match(document._class, { _id: document._id, seqNumber: document.seqNumber, code: document.code })
+      await operations.update(document, { seqNumber: rename.seqNumber, code: rename.code })
     }
-    for (const reset of plan.templateResets) {
-      operations.match(documents.mixin.DocumentTemplate, { _id: reset.document._id, sequence: reset.document.sequence })
-      await operations.updateMixin<Document, DocumentTemplate>(
-        reset.document._id,
-        documents.class.Document,
-        reset.document.space,
-        documents.mixin.DocumentTemplate,
-        { sequence: reset.value }
-      )
+    for (const retitle of plan.renumbering.metas) {
+      operations.match(retitle.document._class, { _id: retitle.document._id, title: retitle.document.title })
+      await operations.update(retitle.document, { title: retitle.title })
     }
+  }
+  const resets = renumber ? plan.renumbering : options.resetSequences ? plan : { counterResets: [], templateResets: [] }
+  for (const reset of resets.counterResets) {
+    operations.match(core.class.CustomSequence, { _id: reset.document._id, sequence: reset.document.sequence })
+    await operations.update(reset.document, { sequence: reset.value })
+  }
+  for (const reset of resets.templateResets) {
+    operations.match(documents.mixin.DocumentTemplate, { _id: reset.document._id, sequence: reset.document.sequence })
+    await operations.updateMixin<Document, DocumentTemplate>(
+      reset.document._id,
+      documents.class.Document,
+      reset.document.space,
+      documents.mixin.DocumentTemplate,
+      { sequence: reset.value }
+    )
   }
   if (!(await operations.commit()).result) throw new Error('Cleanup guards failed; no success was confirmed')
   for (const entry of plan.removals) {
@@ -457,17 +534,31 @@ export async function applyDocumentCleanupPlan (
       throw new Error(`Cleanup verification failed: ${entry.document._id} still exists`)
     }
   }
-  if (options.resetSequences) {
-    for (const reset of plan.counterResets) {
-      const current = (await client.findAll(core.class.CustomSequence, { _id: reset.document._id }))[0]
-      if (current?.sequence !== reset.value) throw new Error(`Counter reset verification failed: ${reset.document._id}`)
-    }
-    for (const reset of plan.templateResets) {
-      const current = (await client.findAll(documents.mixin.DocumentTemplate, { _id: reset.document._id }))[0]
-      if (current?.sequence !== reset.value) {
-        throw new Error(`Template hint reset verification failed: ${reset.document._id}`)
+  if (renumber) {
+    for (const rename of plan.renumbering.documents) {
+      const current = (await client.findAll(rename.document._class, { _id: rename.document._id }))[0]
+      if (current?.seqNumber !== rename.seqNumber || current?.code !== rename.code) {
+        throw new Error(`Renumbering verification failed: ${rename.document._id}`)
       }
     }
+    for (const retitle of plan.renumbering.metas) {
+      const current = (await client.findAll(documents.class.DocumentMeta, { _id: retitle.document._id }))[0]
+      if (current?.title !== retitle.title) throw new Error(`Title verification failed: ${retitle.document._id}`)
+    }
   }
-  return { alreadyApplied: false, removed: plan.removals.length }
+  for (const reset of resets.counterResets) {
+    const current = (await client.findAll(core.class.CustomSequence, { _id: reset.document._id }))[0]
+    if (current?.sequence !== reset.value) throw new Error(`Counter reset verification failed: ${reset.document._id}`)
+  }
+  for (const reset of resets.templateResets) {
+    const current = (await client.findAll(documents.mixin.DocumentTemplate, { _id: reset.document._id }))[0]
+    if (current?.sequence !== reset.value) {
+      throw new Error(`Template hint reset verification failed: ${reset.document._id}`)
+    }
+  }
+  return {
+    alreadyApplied: false,
+    removed: plan.removals.length,
+    renumbered: renumber ? plan.renumbering.documents.length : 0
+  }
 }

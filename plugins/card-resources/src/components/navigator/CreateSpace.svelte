@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { SpaceSettingsForm, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
+  import { SpaceSettingsForm, getSpaceMembersData, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
   import core, {
     AccountRole,
     AccountUuid,
@@ -57,7 +57,7 @@
   let restricted: boolean = space?.restricted ?? false
   let members: AccountUuid[] =
     space?.members !== undefined ? hierarchy.clone(space.members) : [getCurrentAccount().uuid]
-  /** Set by SpaceSettingsForm when the edited space supports user groups. */
+  /** Set by SpaceSettingsForm when the space supports user groups. */
   let directMembers: AccountUuid[] | undefined = undefined
   let groups: Array<Ref<UserGroup>> | undefined = undefined
   let owners: AccountUuid[] = space?.owners !== undefined ? hierarchy.clone(space.owners) : [getCurrentAccount().uuid]
@@ -160,7 +160,7 @@
   }
 
   async function create (): Promise<void> {
-    const data = getData()
+    const data: Data<CardSpace> = { ...getData(), ...getSpaceMembersData(members, directMembers, groups) }
 
     const id = await client.createDoc(card.class.CardSpace, core.space.Space, data)
 
@@ -198,6 +198,7 @@
 >
   <SpaceSettingsForm
     {space}
+    spaceClass={card.class.CardSpace}
     bind:owners
     bind:members
     bind:directMembers

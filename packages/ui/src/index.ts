@@ -293,6 +293,7 @@ export { default as EmbeddedPDF } from './components/EmbeddedPDF.svelte'
 export { default as NestedMenu } from './components/NestedMenu.svelte'
 export { default as NestedDropdown } from './components/NestedDropdown.svelte'
 export { default as NestedSelectPopup } from './components/NestedSelectPopup.svelte'
+export { default as SelectAllActions } from './components/SelectAllActions.svelte'
 export { default as StatusBarButton } from './components/StatusBarButton.svelte'
 export { default as LoadingScreen } from './components/LoadingScreen.svelte'
 export { default as TraceXLogo } from './components/TraceXLogo.svelte'
@@ -318,6 +319,7 @@ export * from './focus'
 export * from './resize'
 export * from './lazy'
 export * from './stores'
+export * from './select-all'
 
 export function createApp (target: HTMLElement): SvelteComponent {
   return new Root({ target })

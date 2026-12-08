@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2020 Anticrm Platform Contributors.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -20,6 +21,7 @@
   import { AnySvelteComponent, Label } from '@hcengineering/ui'
   import UserInfo from './UserInfo.svelte'
   import { createEventDispatcher } from 'svelte'
+  import { employeeRefByAccountUuidStore, getAnonymousRefs } from '../utils'
 
   export let _class: Ref<Class<Contact>>
   export let options: FindOptions<Contact> | undefined = undefined
@@ -35,6 +37,7 @@
   export let icon: Asset | AnySvelteComponent | undefined = undefined
   export let create: ObjectCreate | undefined = undefined
   export let readonly = false
+  export let withSelectAll: boolean = false
 
   const client = getClient()
 
@@ -89,6 +92,8 @@
   on:changeContent
   on:created={(doc) => dispatch('close', doc.detail)}
   {readonly}
+  {withSelectAll}
+  selectAllIgnore={getAnonymousRefs($employeeRefByAccountUuidStore)}
 >
   <svelte:fragment slot="item" let:item={person}>
     <div class="flex-row-center flex-grow">

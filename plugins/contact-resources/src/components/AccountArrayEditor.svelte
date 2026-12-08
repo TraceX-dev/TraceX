@@ -39,6 +39,7 @@
   // svelte-ignore unused-export-let
   export let attributeKey: string | undefined = undefined
   export let dataId: string | undefined = undefined
+  export let withSelectAll: boolean = false
 
   $: accounts = typeof value === 'string' ? [value] : (value ?? [])
 
@@ -159,5 +160,6 @@
   width={width ?? 'min-content'}
   {kind}
   {dataId}
+  {withSelectAll}
   create={allowGuests ? { component: contact.component.CreateGuest, label: contact.string.AddGuest } : undefined}
 />

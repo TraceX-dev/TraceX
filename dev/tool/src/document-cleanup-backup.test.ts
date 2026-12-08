@@ -74,7 +74,7 @@ function planFixture (): DocumentCleanupPlan {
   Object.assign(file, { file: 'attachment-file' })
   const selection = parseDocumentCleanupSelection('SOP-2')
   const plan: DocumentCleanupPlan = {
-    formatVersion: 1,
+    formatVersion: 2,
     workspaceUuid: WORKSPACE.uuid,
     generatedAt: '2026-12-04T00:00:00.000Z',
     selection,
@@ -85,6 +85,7 @@ function planFixture (): DocumentCleanupPlan {
     ],
     counterResets: [],
     templateResets: [],
+    renumbering: { documents: [], metas: [], counterResets: [], templateResets: [] },
     attachmentFilesRemovedByTriggers: ['attachment-file'],
     snapshotHash: 'snapshot',
     digest: 'digest'

@@ -36,7 +36,7 @@ import core, {
   type TxUpdateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import documents, { type Document } from '@hcengineering/controlled-documents'
+import documents, { DocumentState, type Document } from '@hcengineering/controlled-documents'
 import attachment from '@hcengineering/attachment'
 import activity from '@hcengineering/activity'
 import { getEmbeddedLabel } from '@hcengineering/platform'
@@ -407,8 +407,95 @@ describe('Saved document cleanup plans', () => {
     })
     expect(Reflect.get(client.stored.get(counterFixture(2)._id) ?? {}, 'sequence')).toBe(1)
     const count = client.transactions.length
-    expect(await applyDocumentCleanupPlan(ops, WORKSPACE, saved, options)).toEqual({ removed: 0, alreadyApplied: true })
+    expect(await applyDocumentCleanupPlan(ops, WORKSPACE, saved, options)).toEqual({
+      removed: 0,
+      alreadyApplied: true,
+      renumbered: 0
+    })
     expect(client.transactions).toHaveLength(count)
+  })
+
+  it('renumbers retained documents, their metadata titles and counters only with --renumber', async () => {
+    const client = new WorkspaceClient()
+    client.add(templateFixture(3))
+    client.add(counterFixture(3))
+    const third = documentFixture(3, { state: DocumentState.Effective })
+    Object.assign(third, {
+      attachedTo: 'meta-three',
+      attachedToClass: documents.class.DocumentMeta,
+      collection: 'documents'
+    })
+    client.add(third)
+    client.add(plain('meta-three', documents.class.DocumentMeta, { title: 'SOP-3 Document 3' }))
+    const ops = client.operations()
+    const plan = await createDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupSelection('SOP-2'))
+    expect(plan.report.issues).toEqual([])
+    expect(plan.renumbering.documents.map((entry) => [entry.document._id, entry.seqNumber, entry.code])).toEqual([
+      ['document-3', 2, 'SOP-2']
+    ])
+    expect(plan.renumbering.metas.map((entry) => [entry.document._id, entry.title])).toEqual([
+      ['meta-three', 'SOP-2 Document 3']
+    ])
+    // Without renumbering the counter would go back to 3, the highest number still used.
+    expect(plan.counterResets).toEqual([])
+    expect(plan.renumbering.counterResets.map((entry) => entry.value)).toEqual([2])
+    expect(plan.renumbering.templateResets.map((entry) => entry.value)).toEqual([2])
+
+    const result = await applyDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupPlan(plan), {
+      resetSequences: false,
+      renumber: true,
+      maintenanceConfirmed: true
+    })
+    expect(result).toMatchObject({ alreadyApplied: false, renumbered: 1 })
+    expect(client.stored.get('document-3')).toMatchObject({ seqNumber: 2, code: 'SOP-2' })
+    expect(client.stored.get('meta-three')).toMatchObject({ title: 'SOP-2 Document 3' })
+    expect(client.stored.get('document-1')).toMatchObject({ seqNumber: 1, code: 'SOP-1' })
+    expect(Reflect.get(client.stored.get(counterFixture(2)._id) ?? {}, 'sequence')).toBe(2)
+    expect(Reflect.get(client.stored.get(TEMPLATE) ?? {}, documents.mixin.DocumentTemplate)).toMatchObject({
+      sequence: 2
+    })
+  })
+
+  it('leaves retained documents unchanged without --renumber', async () => {
+    const client = new WorkspaceClient()
+    client.add(documentFixture(3, { state: DocumentState.Effective }))
+    const ops = client.operations()
+    const plan = await createDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupSelection('SOP-2'))
+    expect(plan.renumbering.documents).toHaveLength(1)
+    const result = await applyDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupPlan(plan), {
+      resetSequences: true,
+      maintenanceConfirmed: true
+    })
+    expect(result.renumbered).toBe(0)
+    expect(client.stored.get('document-3')).toMatchObject({ seqNumber: 3, code: 'SOP-3' })
+  })
+
+  it('refuses to renumber onto a code held by another document, without submitting anything', async () => {
+    const client = new WorkspaceClient()
+    client.add(documentFixture(3, { state: DocumentState.Effective }))
+    client.add(
+      documentFixture(1, {
+        _id: 'manual-sop-2' as Ref<Document>,
+        template: undefined,
+        code: 'SOP-2',
+        prefix: 'TMPL',
+        state: DocumentState.Effective
+      })
+    )
+    const ops = client.operations()
+    const plan = await createDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupSelection(undefined, 'document-2'))
+    expect(plan.report.renumberingIssues).toEqual([
+      'Renumbering SOP-3 to SOP-2 conflicts with retained manual-sop-2 (SOP-2)'
+    ])
+    await expect(
+      applyDocumentCleanupPlan(ops, WORKSPACE, parseDocumentCleanupPlan(plan), {
+        resetSequences: false,
+        renumber: true,
+        maintenanceConfirmed: true
+      })
+    ).rejects.toThrow('Renumbering is blocked')
+    expect(client.transactions).toHaveLength(0)
+    expect(client.stored.has('document-2')).toBe(true)
   })
 
   it('does not change counters unless reset is explicitly requested', async () => {

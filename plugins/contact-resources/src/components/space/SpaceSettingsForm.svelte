@@ -24,6 +24,7 @@
     readOnlyGuestAccountUuid,
     setWorkspaceGuestAutoJoinRoles,
     type AccountUuid,
+    type Class,
     type Ref,
     type Role,
     type RolesAssignment,
@@ -64,12 +65,15 @@
    * the members editor changes direct members only, and maintainers bind groups.
    */
   export let space: Space | undefined = undefined
+  /** Class of the created space, enables user groups on create. An edited `space` uses its own class. */
+  export let spaceClass: Ref<Class<Space>> | undefined = undefined
   /**
    * Direct members edited by the form, set when the space supports user groups. Bind it and save it with
-   * `getSpaceMembersUpdate`: `members` alone can not make a member through a group a direct one.
+   * `getSpaceMembersData` on create and `getSpaceMembersUpdate` on edit: `members` alone can not make a member
+   * through a group a direct one.
    */
   export let directMembers: AccountUuid[] | undefined = undefined
-  /** Groups bound to the space, edited with the rest of the form: bind it and save it with `getSpaceMembersUpdate`. */
+  /** Groups bound to the space, edited with the rest of the form: bind and save it along with `directMembers`. */
   export let groups: Array<Ref<UserGroup>> | undefined = undefined
 
   export let readonly: boolean = false
@@ -115,7 +119,8 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   const canManageGroups = hasAccountRole(currentAccount, AccountRole.Maintainer)
-  $: supportsGroups = space !== undefined && supportsUserGroups(hierarchy, space._class)
+  $: groupsClass = space?._class ?? spaceClass
+  $: supportsGroups = groupsClass !== undefined && supportsUserGroups(hierarchy, groupsClass)
 
   // Guests can not read groups: the query is empty for them and members stay a plain list.
   let allGroups: UserGroup[] = []
@@ -129,7 +134,7 @@
     allGroups = []
   }
   $: if (supportsGroups && directMembers === undefined) {
-    directMembers = [...(space?.directMembers ?? space?.members ?? [])]
+    directMembers = [...(space?.directMembers ?? space?.members ?? members)]
   }
   $: if (supportsGroups && groups === undefined) {
     groups = [...(space?.groups ?? [])]
@@ -255,6 +260,7 @@
       excludeItems={anonymousRefs}
       label={membersLabel}
       allowGuests
+      withSelectAll
       onChange={handleMembersChanged}
       {readonly}
       kind={'regular'}

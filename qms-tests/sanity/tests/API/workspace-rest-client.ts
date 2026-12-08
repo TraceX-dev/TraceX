@@ -49,14 +49,45 @@ async function accountsCall<T> (
   request: APIRequestContext,
   method: string,
   params: Record<string, unknown>,
-  token?: string
+  token?: string,
+  // Methods returning nothing reply with `{}`: only an error field means they failed.
+  expectResult: boolean = true
 ): Promise<T> {
   const response = await request.post(getAccountsUrl(), { data: { method, params }, headers: headers(token) })
   const body = await response.json()
-  if (!response.ok() || body.result === undefined) {
+  if (!response.ok() || body.error != null || (expectResult && body.result === undefined)) {
     throw new Error(`Account service ${method} failed: ${response.status()} ${JSON.stringify(body.error ?? body)}`)
   }
   return body.result as T
+}
+
+/**
+ * Grants a workspace-level account permission (e.g. ImportDocument) to the account itself.
+ * The account must be at least a maintainer of the workspace. Granting twice is a no-op.
+ */
+export async function grantWorkspacePermission (
+  request: APIRequestContext,
+  email: string,
+  workspaceUrl: string,
+  permission: string,
+  password: string = PlatformPassword
+): Promise<void> {
+  const login = await accountsCall<{ token: string, account: string }>(request, 'login', { email, password })
+  const info = await accountsCall<{ token: string }>(request, 'selectWorkspace', { workspaceUrl }, login.token).catch(
+    (err: Error) => {
+      throw new Error(
+        `${email} cannot open ${workspaceUrl}: it must exist and ${email} must be a member with the Owner role ` +
+          `(see qms-tests/prepare.sh, tool.sh set-user-role). ${err.message}`
+      )
+    }
+  )
+  await accountsCall(
+    request,
+    'batchAssignWorkspacePermission',
+    { accountIds: [login.account], permission },
+    info.token,
+    false
+  )
 }
 
 /**
@@ -115,7 +146,21 @@ export class WorkspaceRestClient {
     }
     const body = await response.json()
     // Results with a total are sent as { dataType: 'TotalArray', value: [...] }.
-    return Array.isArray(body) ? body : (body.value ?? [])
+    const documents: T[] = Array.isArray(body) ? body : (body.value ?? [])
+    for (const document of documents) {
+      if (document._class == null) {
+        document._class = _class
+      }
+      // The server omits fields matching primitive query values from remote responses.
+      for (const [key, value] of Object.entries(query)) {
+        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+          if (Reflect.get(document, key) == null) {
+            Object.assign(document, { [key]: value })
+          }
+        }
+      }
+    }
+    return documents
   }
 
   async findOne<T extends Doc>(_class: Ref<Class<T>>, query: DocumentQuery<T>): Promise<T | undefined> {

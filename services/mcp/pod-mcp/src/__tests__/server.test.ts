@@ -54,7 +54,13 @@ describe('MCP tool naming', () => {
         expect.objectContaining({ title: 'List accessible workspaces' }),
         expect.any(Function)
       )
+      expect(register).toHaveBeenCalledWith(
+        'card_list_enums',
+        expect.objectContaining({ annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.any(Function)
+      )
       for (const name of [
+        'card_create_enum',
         'card_type_add_field',
         'card_type_rename_field',
         'card_type_set_field_visibility',

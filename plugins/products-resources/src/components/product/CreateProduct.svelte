@@ -340,6 +340,7 @@
       value={object.members}
       label={products.string.Members}
       emptyLabel={products.string.Members}
+      withSelectAll
       onChange={handleMembersChanged}
       kind={'regular'}
       size={'large'}
