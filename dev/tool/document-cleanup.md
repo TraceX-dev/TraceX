@@ -67,14 +67,16 @@ does not cover ordinary document creation.
 
 ```bash
 node dev/tool/bundle/bundle.js cleanup-documents <workspace> \
-  --apply /tmp/document-cleanup-plan.json --maintenance-confirmed
+  --apply /tmp/document-cleanup-plan.json --maintenance-confirmed \
+  --backup /safe/path/document-cleanup-backup.jsonl
 ```
 
 To also apply the exact counter and template-hint changes listed in the plan:
 
 ```bash
 node dev/tool/bundle/bundle.js cleanup-documents <workspace> \
-  --apply /tmp/document-cleanup-plan.json --maintenance-confirmed --reset-sequences
+  --apply /tmp/document-cleanup-plan.json --maintenance-confirmed --reset-sequences \
+  --backup /safe/path/document-cleanup-backup.jsonl
 ```
 
 The command resolves the workspace again and rebuilds the plan from current data.
@@ -85,15 +87,59 @@ updates go through the transactor, retaining normal trigger, history and live-up
 behavior. No direct SQL cleanup or transaction/audit-history deletion is performed.
 
 The plan enumerates owned collections, unshared document/hierarchy metadata,
-unshared change controls and origin records pointing at removed targets. Shared
+unshared change controls and origin records pointing at removed targets. It also
+includes owned activity messages/replies/reactions, outgoing activity references,
+user mention records, collaborators, notification contexts and dependent inbox
+notifications. These are explicit planned removals even when normal deletion uses
+asynchronous triggers. Retained business documents with typed references still
+block cleanup. Shared
 templates and retained versions are preserved. References declared in the installed
 model are checked; free-form text links are not rewritten. Additional custom
 trigger behavior must be reviewed on a copy of the workspace before production use.
 
 `attachmentFilesRemovedByTriggers` lists attachment blobs whose normal deletion
 triggers can remove storage data. Retained typed references to those files block
-the cleanup. The tool does not directly operate on blob storage; the workspace
-backup must cover storage effects as well as document records.
+the cleanup. The tool reads blob storage to prepare the pre-delete archive; normal
+deletion triggers perform storage removal.
+
+## Pre-delete archive
+
+`--backup <file>` is required with `--apply`. Use storage configuration for the same
+deployment as the transactor (`STORAGE_CONFIG` and its provider credentials). The
+workspace UUID and legacy storage data ID are resolved from the account database.
+
+After revalidating the plan and checking blockers, before submitting any deletion,
+the tool writes a JSONL archive containing the full current plan (all planned record
+snapshots and original counter/template values), referenced blob metadata and file
+contents, including attachments, stored collaborative content and existing mutable
+collaborative state. Shared files are archived once. This is a pre-delete snapshot,
+not confirmation that a later cleanup transaction succeeded.
+
+The archive uses mode `0600`; existing archives are never overwritten. Data is
+streamed to `<file>.partial`, fsynced and published at `<file>` only after writing
+the completion footer. A missing referenced file, storage read error, size mismatch
+or local write error prevents cleanup. Mutable collaborative blobs may never have
+existed; their absence is explicitly recorded. An unsuccessful attempt can leave a
+`.partial` file; inspect it and choose a fresh archive path before retrying.
+
+Archive format version 1 has these JSONL record kinds:
+
+- `cleanup-backup`: workspace identity, reset choice, full plan and blob inventory.
+- `blob-start`: blob ID and original storage metadata.
+- `blob-chunk`: blob ID and an independently base64-encoded byte chunk.
+- `blob-end`: byte length and SHA-256 of the original complete blob.
+- `blob-missing`: optional collaborative state that did not exist before cleanup.
+- `complete`: plan digest and inventory counts; required for a completed archive.
+
+For recovery, decode each chunk separately and concatenate the decoded bytes in
+archive order; verify length and SHA-256 against `blob-end`. No automatic restore
+command is provided. Restoration of document relationships, collection counts and
+storage metadata needs review. Keep a full workspace backup as well: the cleanup
+archive covers the planned deletion and numbering inputs, not every retained
+record or arbitrary side effect of custom triggers.
+
+Regenerate dry-run plans after updating the dependency analysis; earlier plans may
+be rejected because their removal set/digest no longer matches.
 
 After apply, the command verifies planned record removal and requested counter/hint
 values. Rerunning a completed plan performs no further mutations, even if a new

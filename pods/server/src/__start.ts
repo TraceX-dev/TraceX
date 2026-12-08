@@ -30,6 +30,7 @@ import serverCalendar from '@hcengineering/server-calendar'
 import serverCore, {
   initStatisticsContext,
   loadBrandingMap,
+  startAuditPublisher,
   type StorageConfiguration,
   type WorkspaceStatistics
 } from '@hcengineering/server-core'
@@ -101,6 +102,7 @@ setMetadata(serverNotification.metadata.ProductName, process.env.PRODUCT_NAME)
 setMetadata(serverAiBot.metadata.EndpointURL, process.env.AI_BOT_URL)
 setMetadata(serverCalendar.metadata.EndpointURL, process.env.CALENDAR_URL)
 
+const closeAuditPublisher = startAuditPublisher(metricsContext, queue, 'transactor')
 const { shutdown, sessionManager } = start(metricsContext, config.dbUrl, {
   fulltextUrl: config.fulltextUrl,
   storageConfig,
@@ -112,20 +114,35 @@ const { shutdown, sessionManager } = start(metricsContext, config.dbUrl, {
     start: profileStart,
     stop: profileStop
   },
-  queue
+  queue,
+  audit: true
 })
 
 getStats = (): WorkspaceStatistics[] => {
   return sessionManager.getStatistics()
 }
 
+let closing = false
 const close = (): void => {
+  if (closing) return
+  closing = true
   console.trace('Exiting from server')
   console.log('Shutdown request accepted')
-  void queue.shutdown()
-  void shutdown().then(() => {
-    process.exit(0)
-  })
+  void shutdown()
+    .finally(async () => {
+      try {
+        await closeAuditPublisher()
+      } finally {
+        await queue.shutdown()
+      }
+    })
+    .then(() => {
+      process.exit(0)
+    })
+    .catch((error: unknown) => {
+      metricsContext.error('Transactor shutdown failed', { error })
+      process.exit(1)
+    })
 }
 
 process.on('unhandledRejection', (reason, promise) => {

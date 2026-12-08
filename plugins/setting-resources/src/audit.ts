@@ -14,7 +14,7 @@
 //
 
 import contact from '@hcengineering/contact'
-import {
+import core, {
   AccountRole,
   OWNER_AUDIT_EVENTS,
   isOwnerAuditEventName,
@@ -47,6 +47,11 @@ export const AUDIT_EVENT_LABELS: Record<OwnerAuditEventName, IntlString> = {
   'workspace.guests.readonly.change': setting.string.ReadOnlyGuestAccessChanged,
   'workspace.guests.signup.change': setting.string.GuestSignUpPolicyChanged,
   'workspace.password.policy.change': setting.string.PasswordPolicyChanged,
+  'workspace.user-group.bindings.change': setting.string.SpaceUserGroupsChanged,
+  'workspace.user-group.create': setting.string.UserGroupCreated,
+  'workspace.user-group.delete': setting.string.UserGroupDeleted,
+  'workspace.user-group.members.change': setting.string.UserGroupMembersChanged,
+  'workspace.user-group.rename': setting.string.UserGroupRenamed,
   'integration.create': setting.string.IntegrationCreated,
   'integration.update': setting.string.IntegrationUpdated,
   'integration.delete': setting.string.IntegrationDeleted,
@@ -88,6 +93,13 @@ export const AUDIT_ATTRIBUTE_LABELS: Record<string, IntlString> = {
   targetRole: setting.string.NewRole,
   permission: setting.string.Permission,
   accountIds: setting.string.AffectedAccounts,
+  groupName: core.string.UserGroup,
+  previousGroupName: setting.string.PreviousGroupName,
+  spaceName: core.string.Space,
+  addedAccounts: setting.string.AddedAccounts,
+  removedAccounts: setting.string.RemovedAccounts,
+  addedGroups: setting.string.AddedGroups,
+  removedGroups: setting.string.RemovedGroups,
   region: setting.string.Region,
   autoJoin: setting.string.AutomaticJoin,
   isShareLink: setting.string.ShareLink,
@@ -114,6 +126,13 @@ export function getAuditTarget (event: WorkspaceAuditEvent): string | undefined 
   const identity = event.targetType === 'account' || event.targetType === 'person' ? event.targetId : undefined
   const target = targetAccountUuid ?? targetPersonUuid ?? subjectAccountUuid ?? identity
   return typeof target === 'string' ? target : undefined
+}
+
+export function getAuditTargetName (event: WorkspaceAuditEvent): string | undefined {
+  const { groupName, spaceName } = event.attributes
+  if (event.targetType === 'user-group' && typeof groupName === 'string') return groupName
+  if (event.targetType === 'space' && typeof spaceName === 'string') return spaceName
+  return undefined
 }
 
 /** Class label for an exported object type; the stored ref is kept when the class is not in this model. */

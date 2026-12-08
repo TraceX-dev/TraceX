@@ -38,6 +38,7 @@ import {
   ConfigurationMiddleware,
   ContextNameMiddleware,
   createRelationValidationMiddlewares,
+  createGeneratedFieldMiddlewares,
   DBAdapterInitMiddleware,
   DBAdapterMiddleware,
   DomainFindMiddleware,
@@ -93,6 +94,8 @@ import {
 } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
+import { TxAuditMiddleware } from './tx-audit'
+import { userGroupAuditRules } from './user-group-audit'
 
 import { RatingMiddleware } from '@hcengineering/server-rating'
 
@@ -149,6 +152,8 @@ export function createServerPipeline (
     externalStorage: StorageAdapter
 
     queue?: PlatformQueue
+    /** Audit administrative changes of documents; needs an audit publisher (startAuditPublisher). */
+    audit?: boolean
 
     extraLogging?: boolean // If passed, will log every request/etc.
     pipelineContextVars?: Record<string, any>
@@ -160,6 +165,7 @@ export function createServerPipeline (
     const wsMetrics = metricsCtx.newChild('🧲 session', {}, { span: false })
     const conf = getConfig(metrics, dbUrl, wsMetrics, opt, extensions)
     const relationValidation = createRelationValidationMiddlewares()
+    const generatedFields = createGeneratedFieldMiddlewares()
 
     const middlewares: MiddlewareCreator[] = [
       ReadOnlyMiddleware.create,
@@ -191,6 +197,7 @@ export function createServerPipeline (
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       RatingMiddleware.create, // Rating editing restrictions
       TransientMiddleware.create,
+      generatedFields.generate,
       relationValidation.validate,
       TxMiddleware.create, // Store tx into transaction domain
       ...(opt.disableTriggers === true ? [] : [TriggersMiddleware.create]),
@@ -209,7 +216,9 @@ export function createServerPipeline (
       QueryJoinMiddleware.create,
       LiveQueryMiddleware.create,
       DomainFindMiddleware.create,
+      ...(opt.audit === true ? [TxAuditMiddleware.create(userGroupAuditRules)] : []),
       DomainTxMiddleware.create,
+      generatedFields.afterWrite,
       relationValidation.afterWrite,
       ...(opt.queue !== undefined ? [QueueMiddleware.create(opt.queue)] : []),
       DBAdapterInitMiddleware.create,
