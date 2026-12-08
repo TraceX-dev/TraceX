@@ -59,12 +59,13 @@ import core, {
 import platform, { getMetadata, PlatformError, Severity, Status } from '@hcengineering/platform'
 import { HelloRequest, HelloResponse, type RateLimitInfo, ReqId, type Response, RPCHandler } from '@hcengineering/rpc'
 import { uncompress } from 'snappyjs'
-import { nextSlowDown } from './rateLimit'
 
 const SECOND = 1000
 const pingTimeout = 10 * SECOND
 const hangTimeout = 5 * 60 * SECOND
 const dialTimeout = 30 * SECOND
+// Upper bound for the delay applied to requests when the rate limit budget is low.
+const maxSlowDownMs = 500
 // After visibilitychange -> visible we probe with short timeout.
 const visibilityProbeTimeout = 1 * SECOND
 // Requests delayed this long on the client side (connection wait, resends) are logged.
@@ -412,7 +413,16 @@ class Connection implements ClientConnection {
 
     if (resp.rateLimit !== undefined) {
       this.currentRateLimit = resp.rateLimit
-      this.slowDownTimer = nextSlowDown(this.slowDownTimer, resp.rateLimit)
+      const { remaining, limit } = resp.rateLimit
+      if (remaining < Math.min(50, limit / 3)) {
+        if (this.slowDownTimer < 50) {
+          this.slowDownTimer += 50
+        }
+        this.slowDownTimer = Math.min(this.slowDownTimer + 1, maxSlowDownMs)
+      } else if (this.slowDownTimer > 0) {
+        // Must reach zero again: the connection lives as long as the application.
+        this.slowDownTimer = remaining >= limit / 3 ? Math.floor(this.slowDownTimer / 2) : this.slowDownTimer - 1
+      }
     }
 
     if (resp.error !== undefined) {

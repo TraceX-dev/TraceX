@@ -17,9 +17,10 @@ import { type ClientSocket, ClientSocketReadyState, pingConst, pongConst } from 
 import core, { type ClientConnection, type PersonUuid, type WorkspaceUuid } from '@hcengineering/core'
 import { type RateLimitInfo } from '@hcengineering/rpc'
 import { connect } from '../connection'
-import { SLOW_DOWN_MAX_MS } from '../rateLimit'
 
 const LIMIT = 1500
+// maxSlowDownMs in connection.ts
+const MAX_SLOW_DOWN_MS = 500
 
 function rateLimit (remaining: number): RateLimitInfo {
   return { remaining, limit: LIMIT, current: LIMIT - remaining, reset: 30000 }
@@ -139,7 +140,7 @@ describe('client side slow down on rate limit', () => {
     await Promise.all(Array.from({ length: 1000 }, async () => await client.findAll(core.class.Doc, {})))
 
     const delay = await requestDelay()
-    expect(delay).toBeGreaterThanOrEqual(SLOW_DOWN_MAX_MS - 50)
-    expect(delay).toBeLessThan(SLOW_DOWN_MAX_MS + 250)
+    expect(delay).toBeGreaterThanOrEqual(MAX_SLOW_DOWN_MS - 50)
+    expect(delay).toBeLessThan(MAX_SLOW_DOWN_MS + 250)
   })
 })
