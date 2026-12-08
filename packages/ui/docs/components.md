@@ -80,7 +80,8 @@ The catalog is a discovery guide, not a duplicate API reference. Refer to the li
 | [`Submenu`](../src/components/Submenu.svelte) | Nested menu section opened from a parent menu item. |
 | [`NestedMenu`](../src/components/NestedMenu.svelte) | Menu supporting hierarchical options. |
 | [`NestedDropdown`](../src/components/NestedDropdown.svelte) | Dropdown selector supporting hierarchical options. |
-| [`NestedSelectPopup`](../src/components/NestedSelectPopup.svelte) | Hierarchical item-selection popup. |
+| [`NestedSelectPopup`](../src/components/NestedSelectPopup.svelte) | Hierarchical item-selection popup; `withSelectAll` adds a bulk action to the search row for the displayed top-level items. |
+| [`SelectAllActions`](../src/components/SelectAllActions.svelte) | Single "Select all" / "Deselect all" action for multiselect popups and lists; fits the `extra` slot of `EditWithIcon`. |
 | [`FilterCategoryPopup`](../src/components/FilterCategoryPopup.svelte) | Popup for selecting or configuring a filter category. |
 | [`Chip`](../src/components/Chip.svelte) | Compact representation of a selected value, tag, or filter. |
 

@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -94,7 +95,8 @@
       NestedSelectPopup,
       {
         items: buildHierarchy(),
-        selectedValues: value
+        selectedValues: value,
+        withSelectAll: true
       },
       getEventPositionElement(ev),
       undefined,
@@ -109,14 +111,10 @@
 
 <Button kind={'regular'} size={'large'} justify={'left'} width={'min-content'} disabled={readonly} on:click={openPopup}>
   <svelte:fragment slot="content">
-    {#if value?.length > 0}
-      <div class="flex-row-center flex-nowrap pointer-events-none">
-        <span class="label nowrap">
-          <Label label={card.string.NumberTypes} params={{ count: value.length }} />
-        </span>
-      </div>
-    {:else}
-      <Label label={card.string.MasterTags} />
-    {/if}
+    <div class="flex-row-center flex-nowrap pointer-events-none">
+      <span class="label nowrap">
+        <Label label={card.string.NumberTypes} params={{ count: value?.length ?? 0 }} />
+      </span>
+    </div>
   </svelte:fragment>
 </Button>
