@@ -54,6 +54,8 @@ export interface BackupConfig {
   Timeout: number // Timeout in seconds
   BucketName: string
   SkipWorkspaces: string
+  SkipBlobContentTypes?: string[]
+  BlobDownloadLimit?: number
 
   Parallel: number
 
@@ -61,7 +63,6 @@ export interface BackupConfig {
 }
 
 class BackupWorker {
-  downloadLimit: number = 2
   workspacesToBackup = new Map<WorkspaceUuid, WorkspaceInfoWithStatus>()
   rateLimiter: RateLimiter
 
@@ -338,8 +339,8 @@ class BackupWorker {
               timeout: this.config.Timeout * 1000,
               connectTimeout: 5 * 60 * 1000, // 5 minutes to,
               keepSnapshots: this.config.KeepSnapshots,
-              blobDownloadLimit: this.downloadLimit,
-              skipBlobContentTypes: ['video/', 'audio/'],
+              skipBlobContentTypes: this.config.SkipBlobContentTypes ?? [],
+              blobDownloadLimit: this.config.BlobDownloadLimit,
               fullVerify: this.fullCheck,
               progress: (progress) => {
                 return notify?.(progress) ?? Promise.resolve()
@@ -437,8 +438,19 @@ export async function doBackupWorkspace (
   fullCheck: boolean = false,
   notify?: (progress: number) => Promise<void>
 ): Promise<boolean> {
-  const backupWorker = new BackupWorker(storage, config, pipelineFactory, getConfig, region, skipDomains, fullCheck)
-  backupWorker.downloadLimit = downloadLimit
+  const workspaceConfig: BackupConfig = {
+    ...config,
+    BlobDownloadLimit: downloadLimit
+  }
+  const backupWorker = new BackupWorker(
+    storage,
+    workspaceConfig,
+    pipelineFactory,
+    getConfig,
+    region,
+    skipDomains,
+    fullCheck
+  )
   const result = await backupWorker.doBackup(ctx, workspace, notify)
   await backupWorker.close()
   return result
