@@ -59,6 +59,7 @@ import core, {
 import platform, { getMetadata, PlatformError, Severity, Status } from '@hcengineering/platform'
 import { HelloRequest, HelloResponse, type RateLimitInfo, ReqId, type Response, RPCHandler } from '@hcengineering/rpc'
 import { uncompress } from 'snappyjs'
+import { nextSlowDown } from './rateLimit'
 
 const SECOND = 1000
 const pingTimeout = 10 * SECOND
@@ -409,16 +410,9 @@ class Connection implements ClientConnection {
       return
     }
 
-    if (resp.rateLimit !== undefined && resp.rateLimit.remaining < 50) {
+    if (resp.rateLimit !== undefined) {
       this.currentRateLimit = resp.rateLimit
-      if (this.currentRateLimit.remaining < this.currentRateLimit.limit / 3) {
-        if (this.slowDownTimer < 50) {
-          this.slowDownTimer += 50
-        }
-        this.slowDownTimer++
-      } else if (this.slowDownTimer > 0) {
-        this.slowDownTimer--
-      }
+      this.slowDownTimer = nextSlowDown(this.slowDownTimer, resp.rateLimit)
     }
 
     if (resp.error !== undefined) {

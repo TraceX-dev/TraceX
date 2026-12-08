@@ -149,6 +149,11 @@ export function configureNotifications (): void {
     }
   })
 
+  // NotifyConnection is sent for every new client (workspace switch, token change), while the stores
+  // below outlive it, so the previous subscriptions have to be dropped before subscribing again.
+  let unsubscribeInbox: (() => void) | undefined
+  let unsubscribePreferences: (() => void) | undefined
+
   addEventListener(workbench.event.NotifyConnection, async () => {
     client = getClient()
     const electronAPI = ipcMainExposed()
@@ -207,11 +212,13 @@ export function configureNotifications (): void {
       }
     }
 
-    inboxClient.inboxNotificationsByContext.subscribe(data => {
+    unsubscribeInbox?.()
+    unsubscribeInbox = inboxClient.inboxNotificationsByContext.subscribe(data => {
       void handleNotifications(data)
     })
 
-    activePreferences.subscribe((newPreferences) => {
+    unsubscribePreferences?.()
+    unsubscribePreferences = activePreferences.subscribe((newPreferences) => {
       if (preferences.showUnreadCounter && !newPreferences.showUnreadCounter) {
         electronAPI.setBadge(0)
       }
