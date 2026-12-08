@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -25,10 +25,7 @@ function rateLimit (remaining: number): RateLimitInfo {
   return { remaining, limit: LIMIT, current: LIMIT - remaining, reset: 30000 }
 }
 
-/**
- * A server on the other side of the socket: answers every request and reports the rate limit state
- * the test asks for, the same way the transactor does with every response.
- */
+/** Fake server socket: answers every request and reports the rate limit set by the test. */
 class RateLimitedServerSocket implements ClientSocket {
   readyState: ClientSocketReadyState = ClientSocketReadyState.CONNECTING
   onmessage?: ((this: ClientSocket, ev: MessageEvent) => any) | null = null
@@ -37,10 +34,8 @@ class RateLimitedServerSocket implements ClientSocket {
   onerror?: ((this: ClientSocket, ev: Event) => any) | null = null
   bufferedAmount?: number = 0
 
-  /** Rate limit state reported with the next responses. */
   rateLimit: RateLimitInfo = rateLimit(LIMIT)
 
-  /** Time each findAll request reached the socket. */
   readonly findAllReceivedAt: number[] = []
 
   private readonly openTimer: any
@@ -92,7 +87,7 @@ describe('client side slow down on rate limit', () => {
     client = connect('ws://localhost:3333', () => {}, 'test-workspace' as WorkspaceUuid, 'test-user' as PersonUuid, {
       socketFactory: () => server
     })
-    // Wait for the hello handshake
+    // Wait for hello
     await new Promise((resolve) => setTimeout(resolve, 100))
   })
 
@@ -101,7 +96,7 @@ describe('client side slow down on rate limit', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
   })
 
-  /** Sends a request and returns how long the client held it before it reached the socket. */
+  /** How long the client holds a request before sending it. */
   async function requestDelay (): Promise<number> {
     const calledAt = Date.now()
     const index = server.findAllReceivedAt.length
@@ -131,7 +126,7 @@ describe('client side slow down on rate limit', () => {
     await requests(3)
     expect(await requestDelay()).toBeGreaterThanOrEqual(45)
 
-    // The window passed on the server, the budget is free again.
+    // Budget is free again
     server.rateLimit = rateLimit(LIMIT - 10)
     await requests(10)
 
@@ -140,7 +135,7 @@ describe('client side slow down on rate limit', () => {
 
   it('keeps the delay bounded however long the budget stays exhausted', async () => {
     server.rateLimit = rateLimit(1)
-    // Sent at once, so none of them is delayed yet, but every response reports a low budget.
+    // Sent at once: none is delayed, every response reports a low budget
     await Promise.all(Array.from({ length: 1000 }, async () => await client.findAll(core.class.Doc, {})))
 
     const delay = await requestDelay()

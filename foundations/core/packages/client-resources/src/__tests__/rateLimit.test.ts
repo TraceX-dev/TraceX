@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -53,7 +53,7 @@ describe('nextSlowDown', () => {
   })
 
   it('handles limits smaller than the low watermark', () => {
-    // limit / 3 = 10: delay only below 10 remaining, recover from 10 up
+    // limit / 3 = 10
     expect(nextSlowDown(0, { remaining: 20, limit: 30 })).toBe(0)
     expect(nextSlowDown(0, { remaining: 5, limit: 30 })).toBe(51)
     expect(nextSlowDown(60, { remaining: 10, limit: 30 })).toBe(30)

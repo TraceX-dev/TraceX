@@ -149,8 +149,7 @@ export function configureNotifications (): void {
     }
   })
 
-  // NotifyConnection is sent for every new client (workspace switch, token change), while the stores
-  // below outlive it, so the previous subscriptions have to be dropped before subscribing again.
+  // NotifyConnection fires for every new client, so drop the previous subscriptions first.
   let unsubscribeInbox: (() => void) | undefined
   let unsubscribePreferences: (() => void) | undefined
 

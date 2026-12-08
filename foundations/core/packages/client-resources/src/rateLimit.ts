@@ -1,5 +1,5 @@
 //
-// Copyright © 2026 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,25 +15,19 @@
 
 import { type RateLimitInfo } from '@hcengineering/rpc'
 
-/** Remaining requests below which the client starts to delay its own requests. */
+/** Remaining requests below which requests get delayed. */
 export const SLOW_DOWN_REMAINING = 50
 
-/** First delay applied when the budget gets low, in milliseconds. */
+/** Initial delay, ms. */
 export const SLOW_DOWN_INITIAL_MS = 50
 
-/** Upper bound for the per-request delay, in milliseconds. */
+/** Maximum delay, ms. */
 export const SLOW_DOWN_MAX_MS = 500
 
 /**
- * Calculates the delay to apply before the next request, from the rate limit state
- * reported with a server response.
- *
- * - budget almost exhausted: the delay grows, up to SLOW_DOWN_MAX_MS;
- * - at least a third of the budget is free again: the delay is halved, so it is gone in a few responses;
- * - in between: the delay goes down by a millisecond per response.
- *
- * The delay has to go back to zero once the budget recovers: the connection lives as long as
- * the application does, so a delay that only grows slows every request down until a restart.
+ * Delay before the next request, from the rate limit reported by the server.
+ * Grows while the budget is almost exhausted, halves once a third of it is free, otherwise decays by 1 ms.
+ * It must reach zero again: the connection lives as long as the application.
  */
 export function nextSlowDown (current: number, rateLimit: Pick<RateLimitInfo, 'remaining' | 'limit'>): number {
   const { remaining, limit } = rateLimit
