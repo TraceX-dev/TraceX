@@ -171,7 +171,7 @@
         <span class="readonly-warning"><Label label={login.string.SignUpToCreateWorkspace} /></span>
       {/if}
       <div class="form">
-        {#each workspaces.filter((it) => matchWorkspaceSearch(it, search)).slice(0, 500) as workspace}
+        {#each workspaces.filter((it) => matchWorkspaceSearch(it, search)).slice(0, 500) as workspace (workspace.uuid)}
           {@const wsName = workspace.name ?? workspace.url}
           {@const lastUsageDays = getWorkspaceLastVisitDays(workspace.lastVisit)}
           <!-- svelte-ignore a11y-click-events-have-key-events -->
