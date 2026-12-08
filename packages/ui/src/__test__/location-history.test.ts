@@ -101,6 +101,24 @@ describe.each([true, false])('location history, desktop: %s', (desktop) => {
     await goBack()
     expect(ui.getCurrentLocation().path).toEqual(chat.path)
   })
+
+  it('should not save auth tokens', () => {
+    ui.navigate({ path: ['login', 'auth'], query: { token: 'secret', navigateUrl: 'url' } })
+
+    const key = ui.locationStorageKeyId
+    const saved = { path: ['login', 'auth'], query: { navigateUrl: 'url' } }
+    expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toEqual(saved)
+    expect(JSON.parse(localStorage.getItem(`${key}_auth`) ?? '{}')).toEqual(saved)
+    // The login page still needs the token
+    expect(ui.getCurrentLocation().query?.token).toBe('secret')
+  })
+
+  it('should save query and fragment', () => {
+    const loc: Location = { ...chat, query: { message: 'id' }, fragment: 'panel' }
+    ui.navigate(loc)
+
+    expect(JSON.parse(localStorage.getItem(ui.locationStorageKeyId) ?? '{}')).toEqual(loc)
+  })
 })
 
 describe('desktop popstate', () => {

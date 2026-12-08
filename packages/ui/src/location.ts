@@ -201,7 +201,9 @@ export function setLocationStorageKey (storageKey: string): void {
 }
 
 function saveLastLocation (location: PlatformLocation): void {
-  const value = JSON.stringify(location)
+  // Login pages receive auth tokens in the query, they must not be persisted
+  const { token, ...query } = location.query ?? {}
+  const value = JSON.stringify(token === undefined ? location : { ...location, query })
   localStorage.setItem(locationStorageKeyId, value)
   if (location.path[1] !== undefined) {
     localStorage.setItem(`${locationStorageKeyId}_${location.path[1]}`, value)
