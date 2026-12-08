@@ -73,6 +73,12 @@ const DEPENDENT_QUERIES: Array<{ _class: Ref<Class<Doc>>, field: string, reason:
   { _class: activity.class.DocUpdateMessage, field: 'objectId', reason: 'activity about removed data' }
 ]
 
+/**
+ * Server-side deletion participants whose collected documents the plan already includes. CommentRemove collects
+ * the ActivityReference records with attachedDocId equal to the removed message, a subset of DEPENDENT_QUERIES.
+ */
+const COVERED_DELETION_PARTICIPANTS = new Set<string>([chunter.class.ChatMessage])
+
 type ReadClient = Pick<TxOperations, 'findAll' | 'getHierarchy'>
 
 export interface ChannelCleanupSelection {
@@ -394,7 +400,10 @@ async function buildChannelCleanup (
 
   const removals = resolveDepths(entries, issues)
   for (const removal of removals) {
-    if (hierarchy.hasMixin(hierarchy.getClass(removal._class), serverCore.mixin.ObjectDDParticipant)) {
+    if (
+      !COVERED_DELETION_PARTICIPANTS.has(removal._class) &&
+      hierarchy.hasMixin(hierarchy.getClass(removal._class), serverCore.mixin.ObjectDDParticipant)
+    ) {
       issues.push(`Custom deletion participant for ${removal._class}: its cascade needs explicit support`)
     }
   }

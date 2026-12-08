@@ -39,6 +39,7 @@ import core, {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { getEmbeddedLabel } from '@hcengineering/platform'
+import serverCore from '@hcengineering/server-core'
 import {
   applyChannelCleanupPlan,
   createChannelCleanupPlan,
@@ -138,6 +139,7 @@ class WorkspaceClient {
   readonly stored = new Map<string, Doc>()
   readonly transactions: Tx[] = []
   commitsBeforeFailure: number | undefined
+  readonly deletionParticipants = new Set<string>([chunter.class.ChatMessage])
 
   constructor () {
     const channel = doc('channel-a', chunter.class.Channel, core.space.Space, {
@@ -238,7 +240,12 @@ class WorkspaceClient {
         }
         return result
       }),
-      hasMixin: jest.fn().mockReturnValue(false),
+      hasMixin: jest
+        .fn()
+        .mockImplementation(
+          (target: Doc, mixin: string) =>
+            mixin === serverCore.mixin.ObjectDDParticipant && this.deletionParticipants.has(target._id)
+        ),
       isMixin: jest.fn().mockReturnValue(false),
       isDerived: jest
         .fn()
@@ -353,6 +360,15 @@ describe('Channel cleanup', () => {
   it('does not copy message content into the plan file', async () => {
     const result = await plan(new WorkspaceClient())
     expect(JSON.stringify(result)).not.toContain(SECRET)
+  })
+
+  it('accepts the chat message deletion participant and blocks unknown ones', async () => {
+    const client = new WorkspaceClient()
+    expect((await plan(client)).issues).toEqual([])
+    client.deletionParticipants.add(activity.class.Reaction)
+    expect((await plan(client)).issues).toEqual([
+      'Custom deletion participant for activity:class:Reaction: its cascade needs explicit support'
+    ])
   })
 
   it('selects by exact name and reports missing, ambiguous and default channels', async () => {
