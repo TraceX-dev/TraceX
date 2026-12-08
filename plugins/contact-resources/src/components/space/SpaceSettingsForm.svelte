@@ -34,14 +34,14 @@
   } from '@hcengineering/core'
   import type { IntlString } from '@hcengineering/platform'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
-  import setting from '@hcengineering/setting'
-  import { DropdownLabels, FormGroup, FormRow, Label, StateTag, StateType, Toggle } from '@hcengineering/ui'
+  import { FormGroup, FormRow, StateTag, StateType, Toggle } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { createEventDispatcher, onMount } from 'svelte'
 
   import contact from '../../plugin'
   import { employeeRefByAccountUuidStore, getAccountClient, getAnonymousRefs } from '../../utils'
   import AccountArrayEditor from '../AccountArrayEditor.svelte'
+  import UserGroupsSelector from './UserGroupsSelector.svelte'
 
   /**
    * Shared people/access/joining/roles sections of the space create/edit dialogs.
@@ -122,7 +122,7 @@
   const groupsQuery = createQuery()
   $: if (supportsGroups) {
     groupsQuery.query(core.class.UserGroup, {}, (result) => {
-      allGroups = [...result].sort((left, right) => left.name.localeCompare(right.name))
+      allGroups = result
     })
   } else {
     groupsQuery.unsubscribe()
@@ -135,7 +135,6 @@
     groups = [...(space?.groups ?? [])]
   }
   $: boundGroups = allGroups.filter((group) => groups?.includes(group._id) === true)
-  $: groupItems = allGroups.map((group) => ({ id: group._id, label: group.name }))
   $: byGroups = new Set(boundGroups.flatMap((group) => group.members))
   // Members only through groups: not editable here, they follow the groups. `members` covers groups the user can
   // not read (guests), `byGroups` the groups just bound in the form.
@@ -265,26 +264,14 @@
 
   {#if supportsGroups && (canManageGroups || boundGroups.length > 0)}
     <FormRow label={core.string.UserGroups}>
-      <DropdownLabels
-        icon={setting.icon.UserGroups}
-        justify={'left'}
-        items={groupItems}
-        multiselect
+      <UserGroupsSelector
         selected={groups ?? []}
-        label={core.string.UserGroups}
-        kind={'regular'}
-        size={'large'}
         disabled={readonly || !canManageGroups}
         dataId={'space-settings-groups'}
-        on:selected={(event) => {
-          setGroups(event.detail ?? [])
+        on:change={(event) => {
+          setGroups(event.detail)
         }}
-      >
-        <svelte:fragment slot="content" let:selected>
-          {@const count = Array.isArray(selected) ? selected.length : 0}
-          <Label label={count > 0 ? core.string.NumberUserGroups : core.string.UserGroups} params={{ count }} />
-        </svelte:fragment>
-      </DropdownLabels>
+      />
     </FormRow>
   {/if}
 
