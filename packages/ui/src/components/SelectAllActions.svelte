@@ -17,45 +17,27 @@
   import ui from '../plugin'
   import Label from './Label.svelte'
 
-  /** Number of all selected values. */
-  export let selectedCount: number
-  /** Number of displayed items the action is applied to. */
-  export let totalCount: number
-  /** Whether all displayed items are selected. */
+  /** Whether all items the action is applied to are selected. */
   export let allSelected: boolean
-  /** Whether displayed items are search results, so the counter and the action refer to them only. */
-  export let isSearch: boolean = false
+  /** Number of items to show in the label when the action is applied only to a part of them, e.g. search results. */
+  export let count: number | undefined = undefined
 
   const dispatch = createEventDispatcher<{ selectAll: undefined, deselectAll: undefined }>()
 
-  $: selectLabel = isSearch ? ui.string.SelectCount : ui.string.SelectAll
-  $: deselectLabel = isSearch ? ui.string.DeselectCount : ui.string.DeselectAll
+  $: selectLabel = count !== undefined ? ui.string.SelectCount : ui.string.SelectAll
+  $: deselectLabel = count !== undefined ? ui.string.DeselectCount : ui.string.DeselectAll
 
   function handleClick (): void {
     dispatch(allSelected ? 'deselectAll' : 'selectAll')
   }
 </script>
 
-<div class="flex-between px-2">
-  <span class="overflow-label content-dark-color mr-2">
-    {#if !isSearch}
-      <Label label={ui.string.SelectedCount} params={{ count: selectedCount }} />
-    {:else if totalCount > 0}
-      <Label label={ui.string.ResultsCount} params={{ count: totalCount }} />
-    {:else}
-      <Label label={ui.string.NoResults} />
-    {/if}
-  </span>
-  {#if totalCount > 0}
-    <button type="button" class="action" data-id="btnSelectAll" on:click={handleClick}>
-      <Label label={allSelected ? deselectLabel : selectLabel} params={{ count: totalCount }} />
-    </button>
-  {/if}
-</div>
+<button type="button" class="action" data-id="btnSelectAll" on:click={handleClick}>
+  <Label label={allSelected ? deselectLabel : selectLabel} params={{ count }} />
+</button>
 
 <style lang="scss">
   .action {
-    flex-shrink: 0;
     padding: 0;
     color: var(--theme-link-color);
     white-space: nowrap;

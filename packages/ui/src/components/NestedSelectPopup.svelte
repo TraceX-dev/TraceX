@@ -35,7 +35,7 @@
   export let selectedValues: (string | number)[] = []
   export let placeholder: IntlString = ui.string.Search
   export let isTopLevel: boolean = true
-  /** Shows a counter and a bulk action, which is applied to the displayed (filtered by search) top-level items. */
+  /** Shows a bulk action in the search row, which is applied to the displayed (filtered by search) top-level items. */
   export let withSelectAll: boolean = false
   export let onChange: ((values: (string | number)[]) => void) | undefined = undefined
 
@@ -99,19 +99,20 @@
 >
   {#if isTopLevel}
     <div class="header">
-      <EditWithIcon icon={IconSearch} size={'large'} width={'100%'} bind:value={search} {placeholder} autoFocus />
-      {#if withSelectAll}
-        <div class="pt-2">
-          <SelectAllActions
-            selectedCount={selectedValues.length}
-            totalCount={displayItems.length}
-            isSearch={search !== ''}
-            {allSelected}
-            on:selectAll={selectAll}
-            on:deselectAll={deselectAll}
-          />
-        </div>
-      {/if}
+      <EditWithIcon icon={IconSearch} size={'large'} width={'100%'} bind:value={search} {placeholder} autoFocus>
+        <svelte:fragment slot="extra">
+          {#if withSelectAll && displayItems.length > 0}
+            <div class="flex-no-shrink ml-2 mr-1">
+              <SelectAllActions
+                count={search !== '' ? displayItems.length : undefined}
+                {allSelected}
+                on:selectAll={selectAll}
+                on:deselectAll={deselectAll}
+              />
+            </div>
+          {/if}
+        </svelte:fragment>
+      </EditWithIcon>
     </div>
   {:else}
     <div class="menu-space" />

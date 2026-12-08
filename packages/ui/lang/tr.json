@@ -109,8 +109,6 @@
         "Clear": "Temizle",
         "SelectAll": "Tümünü seç",
         "DeselectAll": "Tüm seçimi kaldır",
-        "SelectedCount": "{count, plural, =0 {Seçim yok} other {# seçildi}}",
-        "ResultsCount": "{count, plural, other {# sonuç}}",
         "SelectCount": "{count} öğeyi seç",
         "DeselectCount": "{count} seçimi kaldır",
         "Yesterday": "Dün",

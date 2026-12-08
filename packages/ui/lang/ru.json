@@ -109,8 +109,6 @@
         "Clear": "Очистить",
         "SelectAll": "Выбрать все",
         "DeselectAll": "Снять выбор",
-        "SelectedCount": "{count, plural, =0 {Ничего не выбрано} other {Выбрано: #}}",
-        "ResultsCount": "{count, plural, other {Найдено: #}}",
         "SelectCount": "Выбрать {count}",
         "DeselectCount": "Снять {count}",
         "Yesterday": "Вчера",

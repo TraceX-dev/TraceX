@@ -108,8 +108,6 @@
         "Clear": "Vymazat",
         "SelectAll": "Vybrat vše",
         "DeselectAll": "Zrušit výběr",
-        "SelectedCount": "{count, plural, =0 {Nic nevybráno} other {Vybráno: #}}",
-        "ResultsCount": "{count, plural, other {Nalezeno: #}}",
         "SelectCount": "Vybrat {count}",
         "DeselectCount": "Zrušit výběr {count}",
         "Yesterday": "Včera",

@@ -164,8 +164,6 @@ export const uis = plugin(uiId, {
     Clear: '' as IntlString,
     SelectAll: '' as IntlString,
     DeselectAll: '' as IntlString,
-    SelectedCount: '' as IntlString,
-    ResultsCount: '' as IntlString,
     SelectCount: '' as IntlString,
     DeselectCount: '' as IntlString,
 

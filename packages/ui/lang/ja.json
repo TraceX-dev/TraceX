@@ -109,8 +109,6 @@
     "Clear": "クリア",
     "SelectAll": "すべて選択",
     "DeselectAll": "すべて選択解除",
-    "SelectedCount": "{count, plural, =0 {未選択} other {#件選択中}}",
-    "ResultsCount": "{count, plural, other {#件の結果}}",
     "SelectCount": "{count}件を選択",
     "DeselectCount": "{count}件を選択解除",
     "Yesterday": "昨日",

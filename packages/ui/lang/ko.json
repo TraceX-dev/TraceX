@@ -109,8 +109,6 @@
         "Clear": "지우기",
         "SelectAll": "모두 선택",
         "DeselectAll": "모두 선택 해제",
-        "SelectedCount": "{count, plural, =0 {선택 없음} other {#개 선택됨}}",
-        "ResultsCount": "{count, plural, other {결과 #개}}",
         "SelectCount": "{count}개 선택",
         "DeselectCount": "{count}개 선택 해제",
         "Yesterday": "어제",

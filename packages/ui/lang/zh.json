@@ -109,8 +109,6 @@
         "Clear": "清除",
         "SelectAll": "全选",
         "DeselectAll": "取消全选",
-        "SelectedCount": "{count, plural, =0 {未选择} other {已选择 # 项}}",
-        "ResultsCount": "{count, plural, other {# 个结果}}",
         "SelectCount": "选择 {count} 项",
         "DeselectCount": "取消选择 {count} 项",
         "Yesterday": "昨天",

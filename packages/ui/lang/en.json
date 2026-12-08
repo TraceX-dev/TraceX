@@ -109,8 +109,6 @@
         "Clear": "Clear",
         "SelectAll": "Select all",
         "DeselectAll": "Deselect all",
-        "SelectedCount": "{count, plural, =0 {None selected} other {# selected}}",
-        "ResultsCount": "{count, plural, one {# result} other {# results}}",
         "SelectCount": "Select {count}",
         "DeselectCount": "Deselect {count}",
         "Yesterday": "Yesterday",
