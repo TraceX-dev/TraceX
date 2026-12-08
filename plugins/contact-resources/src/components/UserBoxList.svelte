@@ -43,6 +43,7 @@
   export let readonly: boolean = false
   export let create: ObjectCreate | undefined = undefined
   export let dataId: string | undefined = undefined
+  export let withSelectAll: boolean = false
 
   export let sort: ((a: Person, b: Person) => number) | undefined = undefined
 
@@ -76,7 +77,8 @@
         return true // Previously it was cheching for PersonAccount to exist. Now we could check for any social id to exist?
       },
       readonly,
-      create
+      create,
+      withSelectAll
     }
     if (sort !== undefined) {
       popupProps.sort = sort

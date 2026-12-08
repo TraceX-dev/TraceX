@@ -76,6 +76,8 @@ Before creating new logic, use `package_search` to find reusable Marketplace pac
 
 The service compiles against the installed model, exports a portable definition with explicit outputs, assigns authenticated authorship and package metadata, and saves only a private draft. It never installs or publishes through MCP. Managers review drafts under **Settings → Package drafts**; existing UI flows handle installation and publication. Draft validation has the same limits described under [Validation boundaries](#validation-boundaries), and does not replace destination binding checks or manual execution.
 
+For a Select field on an installed card type or tag, get its ID with `card_master_tag_details` and use `card_type_add_field`. Pass `type: {"kind":"enum","name":"Priority","values":["Low","High"]}` to create the enum and field together. To reuse an enum, get its ID from `card_list_enums` and pass `type: {"kind":"enum","enumId":"<enum-id>"}`. Use `card_create_enum` to create a workspace enum on its own. For card module drafts, declare enums in the YAML `enums` map.
+
 ### Reusing a Marketplace process
 
 Add an existing Marketplace package to a card/process package draft as a **locked dependency**. Do not copy, rewrite or embed its graph into the parent's `processes`, reassign its author, or introduce a wrapper with `RunSubProcess` solely to attach it. The parent stores a reference to the original author, package ID, exact SemVer version, SHA-256 content hash and destination bindings. Dependency processes remain members of their own package and have their own installation baselines and update history.

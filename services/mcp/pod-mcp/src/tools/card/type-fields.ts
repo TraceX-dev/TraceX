@@ -41,6 +41,7 @@ import { jsonStructuredText, jsonText } from '../../mcp'
 import type { WorkspaceManager } from '../../workspace'
 import { meWorkspacesToolId } from '../me/tool-ids'
 import { packageAuthoringGuideToolId } from '../package/tool-ids'
+import { ENUM_DEFINITION_PROPERTIES, LIST_ENUMS_TOOL, stageEnum, type EnumDefinition } from './enums'
 import { CardTypeError, findActiveModelClass, requireCardTypeEditor } from './type-access'
 
 const DATE_TYPE: TypeDate = {
@@ -65,10 +66,12 @@ const SIMPLE_FIELD_TYPES = {
   }
 } satisfies Record<string, Type<unknown>>
 
+type EnumFieldType = { kind: 'enum' } & ({ enumId: string } | EnumDefinition)
+
 type FieldType =
   | { kind: keyof typeof SIMPLE_FIELD_TYPES }
   | { kind: 'reference', targetClassId: string, multiple?: boolean }
-  | { kind: 'enum', enumId: string }
+  | EnumFieldType
 
 interface FieldInput {
   workspace: string
@@ -104,6 +107,7 @@ interface FieldIdentity {
 
 interface FieldResult extends FieldIdentity {
   label: string
+  enumId?: Ref<Enum>
 }
 
 interface FieldVisibilityResult extends FieldIdentity {
@@ -111,16 +115,25 @@ interface FieldVisibilityResult extends FieldIdentity {
   showInCreate: boolean
 }
 
-async function resolveFieldType (client: TxOperations, type: FieldType): Promise<Type<unknown>> {
+async function resolveFieldType (client: TxOperations, batch: ApplyOperations, type: FieldType): Promise<Type<unknown>> {
   switch (type.kind) {
     case 'enum': {
-      const target = await client.findOne(core.class.Enum, { _id: type.enumId as Ref<Enum> })
-      if (target === undefined) throw new CardTypeError('invalid_enum_id', 'The enum was not found in this workspace.')
+      let enumId: Ref<Enum>
+      if ('enumId' in type) {
+        const target = await client.findOne(core.class.Enum, { _id: type.enumId as Ref<Enum> })
+        if (target === undefined) {
+          throw new CardTypeError('invalid_enum_id', `Use an enumId from ${LIST_ENUMS_TOOL} in this workspace.`)
+        }
+        enumId = target._id
+        batch.match(core.class.Enum, { _id: enumId })
+      } else {
+        enumId = (await stageEnum(client, batch, type)).enumId
+      }
       const fieldType: EnumOf = {
         _class: core.class.EnumOf,
         label: core.string.Enum,
         icon: core.icon.TypeEnumOf,
-        of: target._id
+        of: enumId
       }
       return fieldType
     }
@@ -155,12 +168,14 @@ async function resolveFieldType (client: TxOperations, type: FieldType): Promise
   }
 }
 
-function editCardType (client: TxOperations, owner: Class<Doc>): ApplyOperations {
-  return client.apply(owner._id).match(owner._class, { _id: owner._id, removed: { $ne: true } })
+function editCardType (client: TxOperations, owner: Class<Doc>, scope: string = owner._id): ApplyOperations {
+  return client.apply(scope).match(owner._class, { _id: owner._id, removed: { $ne: true } })
 }
 
 async function addField (client: TxOperations, owner: Class<Doc>, args: AddFieldInput): Promise<FieldResult> {
-  const type = await resolveFieldType(client, args.type)
+  // Enum field creation shares its transaction scope with standalone enum creation.
+  const batch = editCardType(client, owner, args.type.kind === 'enum' ? core.class.Enum : owner._id)
+  const type = await resolveFieldType(client, batch, args.type)
   const key = 'custom' + generateId()
   const label = args.label.trim()
   const description = args.description?.trim()
@@ -176,11 +191,17 @@ async function addField (client: TxOperations, owner: Class<Doc>, args: AddField
     showInForm: args.showInForm ?? false,
     showInCreate: args.showInCreate ?? false
   }
-  const batch = editCardType(client, owner)
   const id = await batch.createDoc(core.class.Attribute, core.space.Model, data)
   if (!(await batch.commit()).result) {
+    if (args.type.kind === 'enum') {
+      throw new CardTypeError(
+        'card_type_enum_field_changed',
+        `The enum or card type changed. Check ${LIST_ENUMS_TOOL} and card_master_tag_details before retrying.`
+      )
+    }
     throw new CardTypeError('invalid_card_type_id', 'The card type or tag is no longer active.')
   }
+  if (type._class === core.class.EnumOf) return { id, key, label, enumId: (type as EnumOf).of }
   return { id, key, label }
 }
 
@@ -315,7 +336,8 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
     type: 'object',
     properties: {
       ...resultProperties,
-      label: { type: 'string' }
+      label: { type: 'string' },
+      enumId: { type: 'string', description: 'Workspace enum linked to the field, when applicable.' }
     },
     required: ['workspace', 'typeId', 'id', 'key', 'label']
   })
@@ -323,7 +345,7 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
     'card_type_add_field',
     {
       title: 'Add card type field',
-      description: `Adds a custom field to an installed card type or tag. The workspace assigns a stable field key. Read card_master_tag_details before adding or retrying. Configure automatic IDs on an installed type in the TraceX Identifier field editor. For card module drafts, see Card identifier prefixes in ${packageAuthoringGuideToolId}.`,
+      description: `Adds a custom field to an installed card type or tag. For an enum field, pass type: { kind: "enum", name, values } to create the enum and field together, or pass type: { kind: "enum", enumId } using an ID from ${LIST_ENUMS_TOOL}. The workspace assigns a stable field key. Read card_master_tag_details before adding or retrying. Configure automatic IDs on an installed type in the TraceX Identifier field editor. For card module drafts, see Card identifier prefixes in ${packageAuthoringGuideToolId}.`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       inputSchema: fromJsonSchema<AddFieldInput>({
         type: 'object',
@@ -355,6 +377,12 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
                   enumId: { type: 'string', minLength: 1, description: 'Existing workspace enum ID.' }
                 },
                 required: ['kind', 'enumId'],
+                additionalProperties: false
+              },
+              {
+                type: 'object',
+                properties: { kind: { const: 'enum' }, ...ENUM_DEFINITION_PROPERTIES },
+                required: ['kind', 'name', 'values'],
                 additionalProperties: false
               }
             ]

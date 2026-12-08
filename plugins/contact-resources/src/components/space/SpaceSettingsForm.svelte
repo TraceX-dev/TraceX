@@ -261,6 +261,7 @@
       excludeItems={anonymousRefs}
       label={membersLabel}
       allowGuests
+      withSelectAll
       onChange={handleMembersChanged}
       {readonly}
       kind={'regular'}

@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,7 +15,6 @@
 //
 
 import {
-  generateId,
   type Blob,
   type Class,
   type Doc,
@@ -29,6 +29,7 @@ import {
 import core from '@hcengineering/model-core'
 import { type StorageAdapter } from '@hcengineering/server-core'
 import { Buffer } from 'buffer'
+import { createHash } from 'crypto'
 
 /**
  * Handles attachment and blob export between workspaces
@@ -84,6 +85,7 @@ export class AttachmentExporter {
           error: err instanceof Error ? err.message : String(err),
           attachmentId: attachment._id
         })
+        throw err
       }
     }
   }
@@ -136,6 +138,7 @@ export class AttachmentExporter {
             blobRef,
             field: key
           })
+          throw err
         }
       }
 
@@ -196,6 +199,7 @@ export class AttachmentExporter {
                   field: mixinKey
                 }
               )
+              throw err
             }
           }
         }
@@ -256,12 +260,18 @@ export class AttachmentExporter {
           error: err instanceof Error ? err.message : String(err),
           blobRef
         })
-        // Continue with attachment creation even if blob copy fails
+        throw err
       }
     }
 
     // Create attachment in target workspace
-    const newAttachmentId = generateId()
+    // Retrying an interrupted document transfer must not duplicate its attachments.
+    const newAttachmentId = createHash('sha256')
+      .update(JSON.stringify([targetDocId, attachment._id]))
+      .digest('hex')
+      .slice(0, 24) as Ref<Doc>
+    const existing = await this.targetClient.findOne(attachment._class, { _id: newAttachmentId })
+    if (existing !== undefined) return
     const data: any = {
       ...attachmentData,
       attachedTo: targetDocId,

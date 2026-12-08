@@ -80,6 +80,8 @@ Card tools use the `card_` prefix:
 card_list_spaces
 card_list_master_tags
 card_master_tag_details
+card_list_enums
+card_create_enum
 card_type_add_field
 card_type_rename_field
 card_type_set_field_visibility
@@ -106,13 +108,17 @@ Maintainers and owners can edit the schema of an installed card type or tag in t
 
 | Tool | Arguments in addition to `workspace` |
 | --- | --- |
+| `card_list_enums` | Optional exact `name`. Returns enum IDs and their allowed values. |
+| `card_create_enum` | `name` and ordered `values`. Returns `enumId` and whether the tool created it. |
 | `card_type_add_field` | `typeId`, `label`, `type`, and optional `description`, `required`, `showInForm`, `showInCreate` |
 | `card_type_rename_field` | `typeId` from the field's `ownerId`, its stable `key`, and the new `label` |
 | `card_type_set_field_visibility` | `typeId` from the field's `ownerId`, its stable `key`, and one or both of `showInForm` and `showInCreate` |
 | `card_type_create_relation` | `classA`, `classB`, `nameA`, `nameB`, and optional `type`, `description`, `automationOnly` |
 | `card_type_create_tag` | `parentId` of an existing card type or tag, `name`, and optional `description` |
 
-Use a card type or tag ID from `card_master_tag_details`. To add a text field, pass `type: {"kind":"string"}`. Other kinds are `number`, `boolean`, `date`, `markup`, `hyperlink`, `collaborative`, `reference` (with `targetClassId` and optional `multiple`) and `enum` (with an existing `enumId`). The add tool generates a stable field key. If the result of an add call is uncertain, reload the type details before retrying.
+Use a card type or tag ID from `card_master_tag_details`. To add a text field, pass `type: {"kind":"string"}`. Other kinds are `number`, `boolean`, `date`, `markup`, `hyperlink`, `collaborative`, `reference` (with `targetClassId` and optional `multiple`) and `enum`. The add tool generates a stable field key. If the result of an add call is uncertain, reload the type details before retrying.
+
+To add a Select field with a new enum in one operation, pass `type: {"kind":"enum","name":"Priority","values":["Low","High"]}` in `card_type_add_field`. To reuse an existing enum, use `card_list_enums` and pass `type: {"kind":"enum","enumId":"<enum-id>"}`. Both forms return the field's `enumId`. A definition with the same name and ordered values reuses the matching enum when the name is unique. If the name is already used for a different definition or is ambiguous, choose an explicit `enumId` or a different name. Use `card_create_enum` to create an enum on its own.
 
 Add and rename return the field `id`, `key` and `label`. Field edits apply wherever the field is inherited.
 

@@ -28,7 +28,7 @@
     withBlobVersion,
     workspaceLogoBlobId
   } from '@hcengineering/presentation'
-  import setting, { type WorkspaceSetting } from '@hcengineering/setting'
+  import type { WorkspaceSetting } from '@hcengineering/setting'
   import {
     closePopup,
     Component,
@@ -58,16 +58,21 @@
   import type { PersonRating } from '@hcengineering/rating'
   import ratingPlugin from '@hcengineering/rating'
   import workbench from '../plugin'
-  import { currentWorkspaceHasInboxUnread, workspacesStore } from '../utils'
+  import { currentWorkspaceHasInboxUnread, workspaceSettingStore, workspacesStore } from '../utils'
   // import Drag from './icons/Drag.svelte'
 
   type LoadState = 'pending' | 'loaded' | 'error'
+  // Only matters while there are no known workspaces; otherwise they are refreshed in background.
   let loadState: LoadState = 'pending'
 
   onMount(() => {
     void getResource(login.function.GetWorkspaces)
       .then(async (f) => {
-        $workspacesStore = await f()
+        const workspaces = await f()
+        // GetWorkspaces returns an empty list on failure, so don't drop the list already shown.
+        if (workspaces.length > 0) {
+          $workspacesStore = workspaces
+        }
         loadState = 'loaded'
       })
       .catch((err: any) => {
@@ -88,17 +93,10 @@
 
   // The current workspace's logo URL is versioned by modifiedOn, so a change shows up at once
   // instead of after the preview cache window; other workspaces rely on revalidation.
-  const wsSettingQuery = createQuery()
-  let currentWsSetting: WorkspaceSetting | undefined
-  wsSettingQuery.query(setting.class.WorkspaceSetting, { _id: setting.ids.WorkspaceSetting }, (res) => {
-    currentWsSetting = res[0]
-  })
-
-  // `_setting` is passed only so the markup re-evaluates when the setting changes.
   function getAvatarUrl (
     ws: WorkspaceInfoWithStatus,
     isCurrentWs: boolean,
-    _setting: WorkspaceSetting | undefined
+    currentWsSetting: WorkspaceSetting | undefined
   ): string | undefined {
     if (!isCurrentWs) return getWorkspaceAvatarUrl(ws.uuid)
     const icon = currentWsSetting?.icon
@@ -182,6 +180,7 @@
   }
 
   $: isAdmin = isAdminUser()
+  $: isLoading = loadState === 'pending' && $workspacesStore.length === 0
 
   let search: string = ''
   // Show the search box for everyone once the list is long enough to need
@@ -255,7 +254,7 @@
   </div>
 
   {#if showSearch}
-    <div class="p-2 ml-2 mr-2 mb-2 flex-grow flex-row-center" class:ws-switcher-disabled={loadState === 'pending'}>
+    <div class="p-2 ml-2 mr-2 mb-2 flex-grow flex-row-center" class:ws-switcher-disabled={isLoading}>
       <SearchEdit bind:value={search} width={'100%'} />
       {#if isAdmin}
         <div class="p-1">
@@ -274,11 +273,11 @@
   {/if}
   <div class="ap-scroll-wrap">
     <div class="ap-scroll" bind:this={scrollEl} on:scroll={updateScrollFade}>
-      {#if loadState === 'error'}
+      {#if loadState === 'error' && $workspacesStore.length === 0}
         <div class="ws-switcher-message">
           <Label label={workbench.string.FailedToLoadWorkspaces} />
         </div>
-      {:else if loadState === 'pending'}
+      {:else if isLoading}
         <div class="ws-switcher-message">
           <Loading />
         </div>
@@ -288,7 +287,7 @@
         </div>
       {:else}
         <div class="ap-box">
-          {#each sortedWorkspaces as ws, i}
+          {#each sortedWorkspaces as ws, i (ws.uuid)}
             {@const wsName = ws.name ?? ws.url}
             {@const _activeSession = activeSessions[ws.uuid]}
             {@const isCurrentWs = ws.url === currentWsUrl}
@@ -315,7 +314,7 @@
                   <WorkspaceAvatar
                     colorSeed={ws.uuid}
                     displayName={wsName}
-                    avatarUrl={getAvatarUrl(ws, isCurrentWs, currentWsSetting)}
+                    avatarUrl={getAvatarUrl(ws, isCurrentWs, $workspaceSettingStore)}
                     size={'small'}
                     hasUnread={isCurrentWs ? $currentWorkspaceHasInboxUnread : ws.hasUnread === true}
                     ringColor={'var(--theme-popup-color)'}

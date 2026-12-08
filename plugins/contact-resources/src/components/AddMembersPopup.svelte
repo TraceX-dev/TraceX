@@ -56,7 +56,7 @@
     </div>
   </div>
   {#if membersToAdd.length}
-    <div class="flex-row-top flex-wrap ml-6 mr-6 mt-4">
+    <div class="selected flex-row-top flex-wrap ml-6 mr-6 mt-4">
       {#each membersToAdd as m}
         {@const employee = $employeeByIdStore.get(m)}
         <div class="mr-2 p-1 item">
@@ -86,6 +86,7 @@
       selectedUsers={membersToAdd}
       ignoreUsers={channelMembers}
       shadows={false}
+      withSelectAll
       on:update={(ev) => changeMembersToAdd(ev.detail)}
     />
   </div>
@@ -100,6 +101,11 @@
 <style lang="scss">
   .header {
     flex-direction: row;
+  }
+
+  .selected {
+    overflow-y: auto;
+    max-height: 10rem;
   }
 
   .item {

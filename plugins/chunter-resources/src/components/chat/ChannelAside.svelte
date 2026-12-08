@@ -145,7 +145,8 @@
         disableDeselectFor: canRemoveMembers ? creatorRemoveDisabled : Array.from(directPersons),
         skipInactive: true,
         selected: directPersons,
-        showStatus: true
+        showStatus: true,
+        withSelectAll: true
       },
       'top',
       (result?: Ref<Person>[]) => {
