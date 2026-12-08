@@ -1822,11 +1822,11 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
         const ctx = new MeasureMetricsContext('pool-test', {})
         ctx.id = id
         // The context now holds a connection...
-        await serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+        await serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })
         // ...and runs concurrent queries.
         await Promise.all([
-          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 }),
-          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+          serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 }),
+          serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })
         ])
         release?.()
       }
