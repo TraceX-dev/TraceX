@@ -6,6 +6,13 @@
 // you may not use this file except in compliance with the License. You may
 // obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
 //
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 
 import { type PlatformContext } from '@hcengineering/ai-core'
 import card, { type Card, type CardSpace, type MasterTag } from '@hcengineering/card'
@@ -14,20 +21,29 @@ import core, {
   ClassifierKind,
   Hierarchy,
   TxFactory,
+  TxOperations,
+  TxProcessor,
   type AnyAttribute,
   type ArrOf,
   type AttachedDoc,
   type Class,
+  type Client,
   type Collection,
   type Data,
   type Doc,
   type Enum,
   type EnumOf,
+  type MarkupBlobRef,
+  type PersonId,
   type Ref,
-  type RefTo
+  type RefTo,
+  type Tx,
+  type TxResult,
+  type TxUpdateDoc
 } from '@hcengineering/core'
-import { type IntlString } from '@hcengineering/platform'
+import platform, { type IntlString, PlatformError, Severity, Status } from '@hcengineering/platform'
 
+import { cardChangeTypeTool } from '../card.change-type'
 import { cardCreateTool } from '../card.create'
 import { cardGetTool } from '../card.get'
 import { cardListMasterTagsTool } from '../card.master_tag_list'
@@ -38,6 +54,7 @@ import { decodeAgentDocument } from '../../shared/collaborative-document'
 import { attributesForOwner } from '../utils'
 
 jest.mock('@hcengineering/platform', () => ({
+  __esModule: true,
   ...jest.requireActual('@hcengineering/platform'),
   translate: jest.fn(async (label) => label)
 }))
@@ -689,7 +706,152 @@ describe('card subtype tools', () => {
   })
 })
 
-function createSubtypeContext (types = [rootTypeId]): { context: PlatformContext, createDoc: jest.Mock } {
+describe('card type changes', () => {
+  it('changes to a subtype and back using one update per change from the MCP user', async () => {
+    const doc = createCard({ _class: rootTypeId, content: 'card-content' as MarkupBlobRef })
+    const { context, tx, user } = createTypeChangeContext(doc)
+    addTypeChangeField(context.hierarchy, subtypeId, 'defaulted', 'Defaulted', { defaultValue: 'default' })
+
+    const result = await cardChangeTypeTool.execute({ cardId: doc._id, masterTagId: subtypeId }, context)
+
+    expect(result).toEqual({
+      ok: true,
+      output: { id: doc._id, previousMasterTagId: rootTypeId, masterTagId: subtypeId, changed: true }
+    })
+    expect(tx).toHaveBeenCalledTimes(1)
+    expect(tx).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _class: core.class.TxUpdateDoc,
+        objectClass: rootTypeId,
+        objectId: doc._id,
+        objectSpace: spaceId,
+        modifiedBy: user,
+        operations: { _class: subtypeId, defaulted: 'default' }
+      })
+    )
+
+    const repeated = await cardChangeTypeTool.execute({ cardId: doc._id, masterTagId: subtypeId }, context)
+    expect(repeated).toEqual({
+      ok: true,
+      output: { id: doc._id, previousMasterTagId: subtypeId, masterTagId: subtypeId, changed: false }
+    })
+    expect(tx).toHaveBeenCalledTimes(1)
+
+    const returned = await cardChangeTypeTool.execute({ cardId: doc._id, masterTagId: rootTypeId }, context)
+    expect(returned).toEqual({
+      ok: true,
+      output: { id: doc._id, previousMasterTagId: subtypeId, masterTagId: rootTypeId, changed: true }
+    })
+    expect(tx).toHaveBeenCalledTimes(2)
+    expect(tx.mock.calls[1][0]).toMatchObject({ objectClass: subtypeId, operations: { _class: rootTypeId } })
+    expect(doc).toMatchObject({ _class: rootTypeId, defaulted: 'default', content: 'card-content' })
+  })
+
+  it('maps renamed fields and preserves values already defined under the same key', async () => {
+    const doc = createCard({ _class: subtypeId })
+    const values: Record<string, unknown> = {
+      estimate: 0,
+      original: 'from source',
+      renamed: 'previous target value',
+      optional: null,
+      sourceOnly: 'retained'
+    }
+    Object.assign(doc, values)
+    const { context, tx } = createTypeChangeContext(doc, [rootTypeId, otherRootTypeId])
+    const { hierarchy } = context
+    const numberType: AnyAttribute['type'] = { _class: core.class.TypeNumber, label: core.string.Number }
+    addTypeChangeField(hierarchy, subtypeId, 'estimate', 'Estimate', { type: numberType })
+    addTypeChangeField(hierarchy, subtypeId, 'original', 'Shared label')
+    addTypeChangeField(hierarchy, subtypeId, 'sourceOnly', 'Source only')
+    addTypeChangeField(hierarchy, otherSubtypeId, 'estimate', 'Estimate', { type: numberType, defaultValue: 9 })
+    addTypeChangeField(hierarchy, otherSubtypeId, 'duplicateEstimate', 'Estimate', { type: numberType })
+    addTypeChangeField(hierarchy, otherSubtypeId, 'incompatible', 'Shared label', { type: numberType })
+    addTypeChangeField(hierarchy, otherSubtypeId, 'renamed', 'Shared label', { defaultValue: 'unused default' })
+    addTypeChangeField(hierarchy, otherSubtypeId, 'optional', 'Optional', { defaultValue: 'unused default' })
+
+    const result = await cardChangeTypeTool.execute({ cardId: doc._id, masterTagId: otherSubtypeId }, context)
+
+    expect(result.ok).toBe(true)
+    expect(tx).toHaveBeenCalledTimes(1)
+    const transaction = tx.mock.calls[0][0] as TxUpdateDoc<Card>
+    expect(transaction.operations).toEqual({ _class: otherSubtypeId, renamed: 'from source' })
+    expect(doc).toMatchObject({ estimate: 0, optional: null, sourceOnly: 'retained' })
+  })
+
+  it.each([{ readonly: true }, { isLatest: false }])(
+    'rejects readonly or historical cards before writing (%j)',
+    async (overrides) => {
+      const doc = createCard({ _class: rootTypeId, ...overrides })
+      const { context, tx } = createTypeChangeContext(doc)
+
+      const result = await cardChangeTypeTool.execute({ cardId: doc._id, masterTagId: subtypeId }, context)
+
+      expect(result).toMatchObject({ ok: false, error: { code: 'readonly_card' } })
+      expect(tx).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([removedSubtypeId, otherSubtypeId, intermediateTypeId, 'unknown-type'])(
+    'rejects invalid targets before writing (%s)',
+    async (masterTagId) => {
+      const doc = createCard({ _class: rootTypeId })
+      const { context, tx } = createTypeChangeContext(doc)
+
+      const result = await cardChangeTypeTool.execute({ cardId: doc._id, masterTagId }, context)
+
+      expect(result).toMatchObject({ ok: false, error: { code: 'invalid_master_tag_id' } })
+      expect(tx).not.toHaveBeenCalled()
+    }
+  )
+
+  it('reports the server permission denial for the MCP user', async () => {
+    const doc = createCard({ _class: rootTypeId })
+    const { context, tx } = createTypeChangeContext(doc)
+    tx.mockRejectedValueOnce(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+
+    const result = await cardChangeTypeTool.execute({ cardId: doc._id, masterTagId: subtypeId }, context)
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'permission_denied' } })
+    expect(tx).toHaveBeenCalledTimes(1)
+    expect(doc._class).toBe(rootTypeId)
+  })
+})
+
+function addTypeChangeField (
+  hierarchy: Hierarchy,
+  owner: Ref<MasterTag>,
+  name: string,
+  label: string,
+  options: Partial<Data<AnyAttribute>> = {}
+): void {
+  const data: Data<AnyAttribute> = {
+    name,
+    label: label as IntlString,
+    attributeOf: owner,
+    type: { _class: core.class.TypeString },
+    ...options
+  }
+  hierarchy.tx(new TxFactory(core.account.System).createTxCreateDoc(core.class.Attribute, core.space.Model, data))
+}
+
+function createTypeChangeContext (
+  doc: Card,
+  types?: Ref<MasterTag>[]
+): { context: PlatformContext, tx: jest.Mock<Promise<TxResult>, [Tx]>, user: PersonId } {
+  const { context } = createSubtypeContext(types, doc)
+  const user = 'mcp-user' as PersonId
+  const tx = jest.fn(async (tx: Tx): Promise<TxResult> => {
+    TxProcessor.applyUpdate(doc, (tx as TxUpdateDoc<Card>).operations)
+    return {}
+  })
+  const transport: Pick<Client, 'findOne' | 'tx'> = {
+    findOne: async (clazz, query, options) => await context.client.findOne(clazz, query, options),
+    tx
+  }
+  return { context: { ...context, client: new TxOperations(transport as Client, user) }, tx, user }
+}
+
+function createSubtypeContext (types = [rootTypeId], doc?: Card): { context: PlatformContext, createDoc: jest.Mock } {
   const context = createContext()
   const hierarchy = new Hierarchy()
   const txFactory = new TxFactory(core.account.System)
@@ -736,6 +898,7 @@ function createSubtypeContext (types = [rootTypeId]): { context: PlatformContext
   context.hierarchy = hierarchy
   context.client.findAll.mockImplementation(async (clazz) => (clazz === card.class.MasterTag ? masterTags : []))
   context.client.findOne.mockImplementation(async (clazz, query) => {
+    if (clazz === card.class.Card && query._id === doc?._id) return doc
     if (clazz === card.class.CardSpace && query._id === spaceId) return space
     if (clazz === card.class.MasterTag) return masterTags.find((type) => type._id === query._id)
     return undefined

@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
   import { deepEqual } from 'fast-equals'
-  import { SpaceSettingsForm, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
+  import { SpaceSettingsForm, getSpaceMembersData, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
   import core, {
     Data,
     DocumentUpdate,
@@ -66,7 +66,7 @@
   let isColorSelected = false
   let members: AccountUuid[] =
     teamspace?.members !== undefined ? hierarchy.clone(teamspace.members) : [getCurrentAccount().uuid]
-  /** Set by SpaceSettingsForm when the edited space supports user groups. */
+  /** Set by SpaceSettingsForm when the space supports user groups. */
   let directMembers: AccountUuid[] | undefined = undefined
   let groups: Array<Ref<UserGroup>> | undefined = undefined
   let owners: AccountUuid[] =
@@ -192,7 +192,12 @@
     const teamspaceId = generateId<Teamspace>()
     const teamspaceData = getTeamspaceData()
 
-    await client.createDoc(document.class.Teamspace, core.space.Space, { ...teamspaceData, type: typeId }, teamspaceId)
+    await client.createDoc(
+      document.class.Teamspace,
+      core.space.Space,
+      { ...teamspaceData, ...getSpaceMembersData(teamspaceData.members, directMembers, groups), type: typeId },
+      teamspaceId
+    )
 
     // Create space type's mixin with roles assignments
     await client.createMixin(
@@ -242,6 +247,8 @@
     autoJoin = typeType.autoJoin ?? false
     if (typeType.members === undefined || typeType.members.length === 0) return
     members = typeType.members
+    // The form edits direct members apart from `members`: keep both on the defaults of the type.
+    directMembers = typeType.members
   }
 
   $: canSave =
@@ -266,6 +273,7 @@
 >
   <SpaceSettingsForm
     space={teamspace}
+    spaceClass={document.class.Teamspace}
     bind:owners
     bind:members
     bind:directMembers

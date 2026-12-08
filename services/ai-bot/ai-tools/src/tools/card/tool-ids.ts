@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -20,3 +21,4 @@ export const cardGetToolId = 'card_get'
 export const cardSearchToolId = 'card_search'
 export const cardCreateToolId = 'card_create'
 export const cardUpdateToolId = 'card_update'
+export const cardChangeTypeToolId = 'card_change_type'

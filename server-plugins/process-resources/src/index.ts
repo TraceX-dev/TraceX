@@ -18,6 +18,7 @@ import cardPlugin, { Card } from '@hcengineering/card'
 import core, {
   ArrOf,
   Doc,
+  DocumentQuery,
   DocumentUpdate,
   generateId,
   Mixin,
@@ -202,7 +203,7 @@ export async function OnProcessToDoClose (txes: Tx[], control: TriggerControl): 
     if (tx._class !== core.class.TxUpdateDoc) continue
     const updateTx = tx as TxUpdateDoc<ProcessToDo>
     if (!control.hierarchy.isDerived(updateTx.objectClass, process.class.ProcessToDo)) continue
-    if (updateTx.operations.doneOn == null) continue
+    if (updateTx.operations.doneOn == null || updateTx.operations.closedByExecution === true) continue
     let todo = (
       await control.findAll(control.ctx, process.class.ProcessToDo, { _id: updateTx.objectId }, { limit: 1 })
     )[0]
@@ -428,14 +429,38 @@ export async function OnExecutionContinue (txes: Tx[], control: TriggerControl):
   return []
 }
 
-export async function OnExecutionDone (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
+export async function OnExecutionStatusChange (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
   const res: Tx[] = []
   for (const tx of txes) {
     if (tx._class !== core.class.TxUpdateDoc) continue
     if (tx.space !== core.space.Tx) continue
     const updateTx = tx as TxUpdateDoc<Execution>
     if (!control.hierarchy.isDerived(updateTx.objectClass, process.class.Execution)) continue
-    if (updateTx.operations.status !== ExecutionStatus.Done) continue
+    const status = updateTx.operations.status
+    if (status === undefined) continue
+    const executions = await control.findAll(
+      control.ctx,
+      process.class.Execution,
+      { _id: updateTx.objectId, status },
+      { limit: 1 }
+    )
+    if (executions.length === 0) continue
+
+    if (status === ExecutionStatus.Active) {
+      const closed = await control.findAll(control.ctx, process.class.ProcessToDo, {
+        execution: updateTx.objectId,
+        closedByExecution: true
+      })
+      for (const todo of closed) {
+        res.push(
+          control.txFactory.createTxUpdateDoc(todo._class, todo.space, todo._id, {
+            doneOn: null,
+            closedByExecution: false
+          })
+        )
+      }
+      continue
+    }
 
     const todos = await control.findAll(control.ctx, process.class.ProcessToDo, {
       execution: updateTx.objectId,
@@ -443,14 +468,25 @@ export async function OnExecutionDone (txes: Tx[], control: TriggerControl): Pro
     })
     if (todos.length === 0) continue
 
-    const workslots = await control.findAll(control.ctx, time.class.WorkSlot, {
-      attachedTo: { $in: todos.map((todo) => todo._id) }
-    })
-    const todosWithWorkslots = new Set(workslots.map((workslot) => workslot.attachedTo as string))
+    const workslots =
+      status === ExecutionStatus.Done
+        ? await control.findAll(control.ctx, time.class.WorkSlot, {
+            attachedTo: { $in: todos.map((todo) => todo._id) }
+          })
+        : []
+    const todosWithWorkslots = new Set(workslots.map((workslot) => workslot.attachedTo))
 
     for (const todo of todos) {
-      if (todosWithWorkslots.has(todo._id)) continue
-      res.push(control.txFactory.createTxRemoveDoc(todo._class, todo.space, todo._id))
+      if (status === ExecutionStatus.Done && !todosWithWorkslots.has(todo._id)) {
+        res.push(control.txFactory.createTxRemoveDoc(todo._class, todo.space, todo._id))
+      } else {
+        res.push(
+          control.txFactory.createTxUpdateDoc(todo._class, todo.space, todo._id, {
+            doneOn: tx.modifiedOn,
+            closedByExecution: true
+          })
+        )
+      }
     }
   }
   return res
@@ -570,17 +606,25 @@ async function getVersionStatusExecutionTxes (
   control: TriggerControl
 ): Promise<Tx[]> {
   const res: Tx[] = []
-  const cards = await control.findAll(control.ctx, cardPlugin.class.Card, { baseId: card.baseId ?? card._id })
-  const executions = await control.findAll(control.ctx, process.class.Execution, {
-    card: { $in: cards.map((version) => version._id) },
+  const executionQuery: DocumentQuery<Execution> = {
+    card: card._id,
     status: ExecutionStatus.Active
-  })
-  const alreadyStarted = new Set(executions.map((execution) => execution.process))
-  const ancestors = control.hierarchy
+  }
+  const masterTags = control.hierarchy
     .getAncestors(card._class)
     .filter((ancestor) => control.hierarchy.isDerived(ancestor, cardPlugin.class.Card))
+
+  if (trigger === process.trigger.OnVersionIneffective) {
+    masterTags.push(...control.hierarchy.findAllMixins(card))
+  } else {
+    const versions = await control.findAll(control.ctx, cardPlugin.class.Card, { baseId: card.baseId ?? card._id })
+    executionQuery.card = { $in: versions.map((version) => version._id) }
+  }
+
+  const executions = await control.findAll(control.ctx, process.class.Execution, executionQuery)
+  const alreadyStarted = new Set(executions.map((execution) => execution.process))
   const processes = control.modelDb.findAllSync(process.class.Process, {
-    masterTag: { $in: ancestors },
+    masterTag: { $in: masterTags },
     autoStart: true
   })
 
@@ -1093,7 +1137,7 @@ export default async () => ({
     OnProcessToDoClose,
     OnProcessToDoRemove,
     OnExecutionContinue,
-    OnExecutionDone,
+    OnExecutionStatusChange,
     OnCustomEvent,
     OnExecutionRemove,
     OnCardCreate,

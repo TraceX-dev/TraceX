@@ -277,7 +277,7 @@ async function exportAttribute (
   docs.push(...m.findAllSync(core.class.AttributePermission, { attribute: attr._id }))
   if (attr.type._class === core.class.TypeIdentifier) {
     const of = (attr.type as TypeIdentifier).of
-    const seq = await client.findOne(core.class.Sequence, { _id: of })
+    const seq = of === undefined ? undefined : await client.findOne(core.class.Sequence, { _id: of })
     if (seq !== undefined) {
       const exportedSequence = { ...seq, sequence: 0 }
       docs.push(exportedSequence)

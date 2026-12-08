@@ -81,7 +81,12 @@ export const AUDIT_EVENT_CATALOG = {
   'workspace.password.policy.change': 'owner',
   'workspace.permission.assign': 'owner',
   'workspace.permission.revoke': 'owner',
-  'workspace.rename': 'owner'
+  'workspace.rename': 'owner',
+  'workspace.user-group.bindings.change': 'owner',
+  'workspace.user-group.create': 'owner',
+  'workspace.user-group.delete': 'owner',
+  'workspace.user-group.members.change': 'owner',
+  'workspace.user-group.rename': 'owner'
 } as const
 
 export type AuditEventName = keyof typeof AUDIT_EVENT_CATALOG
