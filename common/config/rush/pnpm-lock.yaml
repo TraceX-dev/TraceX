@@ -4631,6 +4631,9 @@ importers:
       '@hcengineering/server-core':
         specifier: workspace:^0.7.19
         version: link:../core
+      '@hcengineering/setting':
+        specifier: workspace:^0.7.0
+        version: link:../../../../plugins/setting
       '@hcengineering/view':
         specifier: workspace:^0.7.0
         version: link:../../../../plugins/view
@@ -6319,9 +6322,6 @@ importers:
 
   ../../models/card:
     dependencies:
-      '@hcengineering/print':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/print
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../../plugins/activity
@@ -6385,6 +6385,9 @@ importers:
       '@hcengineering/platform':
         specifier: workspace:^0.7.20
         version: link:../../foundations/core/packages/platform
+      '@hcengineering/print':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/print
       '@hcengineering/tags':
         specifier: workspace:^0.7.0
         version: link:../../plugins/tags
@@ -6446,9 +6449,6 @@ importers:
 
   ../../models/chunter:
     dependencies:
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/export
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../../plugins/activity
@@ -6467,6 +6467,9 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model
@@ -6676,9 +6679,6 @@ importers:
 
   ../../models/controlled-documents:
     dependencies:
-      '@hcengineering/print':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/print
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../../plugins/activity
@@ -6748,6 +6748,9 @@ importers:
       '@hcengineering/platform':
         specifier: workspace:^0.7.20
         version: link:../../foundations/core/packages/platform
+      '@hcengineering/print':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/print
       '@hcengineering/rank':
         specifier: workspace:^0.7.18
         version: link:../../foundations/core/packages/rank
@@ -7213,9 +7216,6 @@ importers:
 
   ../../models/drive:
     dependencies:
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/export
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../../plugins/activity
@@ -7231,6 +7231,9 @@ importers:
       '@hcengineering/drive-resources':
         specifier: workspace:^0.7.0
         version: link:../../plugins/drive-resources
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model
@@ -7307,15 +7310,15 @@ importers:
 
   ../../models/emoji:
     dependencies:
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/export
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
       '@hcengineering/emoji':
         specifier: workspace:^0.7.0
         version: link:../../plugins/emoji
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model
@@ -8889,18 +8892,12 @@ importers:
       '@hcengineering/controlled-documents':
         specifier: workspace:^0.7.0
         version: link:../../plugins/controlled-documents
-      '@hcengineering/setting':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/setting
-      '@hcengineering/templates':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/templates
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/export
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model
@@ -8925,6 +8922,12 @@ importers:
       '@hcengineering/print-resources':
         specifier: workspace:^0.7.0
         version: link:../../plugins/print-resources
+      '@hcengineering/setting':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/setting
+      '@hcengineering/templates':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/templates
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui
@@ -9332,15 +9335,15 @@ importers:
 
   ../../models/questions:
     dependencies:
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/export
       '@hcengineering/contact':
         specifier: workspace:^0.7.0
         version: link:../../plugins/contact
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model
@@ -12739,9 +12742,6 @@ importers:
 
   ../../models/test-management:
     dependencies:
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/export
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../../plugins/activity
@@ -12757,6 +12757,9 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model
@@ -13193,9 +13196,6 @@ importers:
 
   ../../models/training:
     dependencies:
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../../plugins/export
       '@hcengineering/activity':
         specifier: workspace:^0.7.0
         version: link:../../plugins/activity
@@ -13211,6 +13211,9 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/export
       '@hcengineering/model':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/model
@@ -17411,15 +17414,6 @@ importers:
 
   ../../plugins/card-resources:
     dependencies:
-      '@hcengineering/templates':
-        specifier: workspace:^0.7.0
-        version: link:../templates
-      '@hcengineering/print-resources':
-        specifier: workspace:^0.7.0
-        version: link:../print-resources
-      '@hcengineering/print':
-        specifier: workspace:^0.7.0
-        version: link:../print
       '@hcengineering/account-client':
         specifier: workspace:^0.7.25
         version: link:../../foundations/core/packages/account-client
@@ -17492,6 +17486,12 @@ importers:
       '@hcengineering/presentation':
         specifier: workspace:^0.7.0
         version: link:../../packages/presentation
+      '@hcengineering/print':
+        specifier: workspace:^0.7.0
+        version: link:../print
+      '@hcengineering/print-resources':
+        specifier: workspace:^0.7.0
+        version: link:../print-resources
       '@hcengineering/process':
         specifier: workspace:^0.7.0
         version: link:../process
@@ -17510,6 +17510,9 @@ importers:
       '@hcengineering/tags-resources':
         specifier: workspace:^0.7.0
         version: link:../tags-resources
+      '@hcengineering/templates':
+        specifier: workspace:^0.7.0
+        version: link:../templates
       '@hcengineering/text':
         specifier: workspace:^0.7.19
         version: link:../../foundations/core/packages/text
@@ -18299,18 +18302,6 @@ importers:
 
   ../../plugins/controlled-documents-resources:
     dependencies:
-      '@hcengineering/print-resources':
-        specifier: workspace:^0.7.0
-        version: link:../print-resources
-      '@hcengineering/print':
-        specifier: workspace:^0.7.0
-        version: link:../print
-      '@hcengineering/templates':
-        specifier: workspace:^0.7.0
-        version: link:../templates
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../export
       '@hcengineering/account-client':
         specifier: workspace:^0.7.25
         version: link:../../foundations/core/packages/account-client
@@ -18350,6 +18341,9 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../export
       '@hcengineering/login':
         specifier: workspace:^0.7.0
         version: link:../login
@@ -18368,6 +18362,12 @@ importers:
       '@hcengineering/presentation':
         specifier: workspace:^0.7.0
         version: link:../../packages/presentation
+      '@hcengineering/print':
+        specifier: workspace:^0.7.0
+        version: link:../print
+      '@hcengineering/print-resources':
+        specifier: workspace:^0.7.0
+        version: link:../print-resources
       '@hcengineering/rank':
         specifier: workspace:^0.7.18
         version: link:../../foundations/core/packages/rank
@@ -18383,6 +18383,9 @@ importers:
       '@hcengineering/tags':
         specifier: workspace:^0.7.0
         version: link:../tags
+      '@hcengineering/templates':
+        specifier: workspace:^0.7.0
+        version: link:../templates
       '@hcengineering/text':
         specifier: workspace:^0.7.19
         version: link:../../foundations/core/packages/text
@@ -24305,18 +24308,18 @@ importers:
 
   ../../plugins/print:
     dependencies:
-      '@hcengineering/templates':
-        specifier: workspace:^0.7.0
-        version: link:../templates
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../export
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../export
       '@hcengineering/platform':
         specifier: workspace:^0.7.20
         version: link:../../foundations/core/packages/platform
+      '@hcengineering/templates':
+        specifier: workspace:^0.7.0
+        version: link:../templates
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui
@@ -24421,27 +24424,15 @@ importers:
 
   ../../plugins/print-resources:
     dependencies:
-      '@hcengineering/card':
-        specifier: workspace:^0.7.0
-        version: link:../card
-      '@hcengineering/setting':
-        specifier: workspace:^0.7.0
-        version: link:../setting
-      '@hcengineering/templates':
-        specifier: workspace:^0.7.0
-        version: link:../templates
-      '@hcengineering/export':
-        specifier: workspace:^0.7.0
-        version: link:../export
-      '@hcengineering/text-editor-resources':
-        specifier: workspace:^0.7.0
-        version: link:../text-editor-resources
       '@hcengineering/account-client':
         specifier: workspace:^0.7.25
         version: link:../../foundations/core/packages/account-client
       '@hcengineering/analytics':
         specifier: workspace:^0.7.19
         version: link:../../foundations/core/packages/analytics
+      '@hcengineering/card':
+        specifier: workspace:^0.7.0
+        version: link:../card
       '@hcengineering/client':
         specifier: workspace:^0.7.19
         version: link:../../foundations/core/packages/client
@@ -24451,6 +24442,9 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../export
       '@hcengineering/login':
         specifier: workspace:^0.7.0
         version: link:../login
@@ -24463,9 +24457,18 @@ importers:
       '@hcengineering/print':
         specifier: workspace:^0.7.0
         version: link:../print
+      '@hcengineering/setting':
+        specifier: workspace:^0.7.0
+        version: link:../setting
       '@hcengineering/sign':
         specifier: workspace:^0.7.0
         version: link:../sign
+      '@hcengineering/templates':
+        specifier: workspace:^0.7.0
+        version: link:../templates
+      '@hcengineering/text-editor-resources':
+        specifier: workspace:^0.7.0
+        version: link:../text-editor-resources
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui

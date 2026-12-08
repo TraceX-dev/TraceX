@@ -34,12 +34,8 @@ import core, {
   type TxUpdateDoc
 } from '@hcengineering/core'
 import type { Middleware, PipelineContext } from '@hcengineering/server-core'
-import {
-  DISABLE_PERMISSIONS_CONFIGURATION,
-  getSpaceSettingsMode,
-  SpaceSettingsMiddleware,
-  type SpaceSettingsMode
-} from '../spaceSettings'
+import setting from '@hcengineering/setting'
+import { getSpaceSettingsMode, SpaceSettingsMiddleware, type SpaceSettingsMode } from '../spaceSettings'
 
 const CHANNEL = 'chunter:class:Channel' as Ref<Class<Space>>
 const PROJECT = 'tracker:class:Project' as Ref<Class<Space>>
@@ -113,6 +109,11 @@ async function setup (stored: Doc[], mode: SpaceSettingsMode = 'enforce'): Promi
   const context = {
     hierarchy: {
       isDerived: (_class: string, base: string) => (ancestors[_class] ?? [_class]).includes(base),
+      // Declared by the chunter model for direct messages.
+      classHierarchyMixin: (_class: string, mixin: string) =>
+        mixin === core.mixin.MemberManagedSpace && (ancestors[_class] ?? [_class]).includes(DIRECT)
+          ? { managedByMembers: true }
+          : undefined,
       // Mixin attributes are stored in the document under the mixin id.
       as: (doc: Record<string, any>, mixin: string) => doc[mixin] ?? {}
     },
@@ -406,7 +407,7 @@ describe('SpaceSettingsMiddleware', () => {
   describe('permissions disabled in the workspace settings', () => {
     const configuration = (enabled: boolean): Doc => {
       const doc: Record<string, unknown> = {
-        _id: DISABLE_PERMISSIONS_CONFIGURATION,
+        _id: setting.ids.DisablePermissionsConfiguration,
         _class: core.class.Configuration,
         enabled
       }
@@ -431,7 +432,7 @@ describe('SpaceSettingsMiddleware', () => {
       const toggle = factory.createTxUpdateDoc(
         core.class.Configuration,
         core.space.Workspace,
-        DISABLE_PERMISSIONS_CONFIGURATION,
+        setting.ids.DisablePermissionsConfiguration,
         { enabled: false }
       )
       await middleware.tx(sessionCtx(AccountRole.Owner), [toggle])

@@ -16,6 +16,7 @@
 import core, {
   type Account,
   AccountRole,
+  type AccountUuid,
   hasAccountRole,
   systemAccountUuid,
   TxProcessor,
@@ -35,7 +36,7 @@ export function isOwner (account: Account, ctx: MeasureContext<SessionData>): bo
  * Who manages an object with owners (a space, an access controlled object): workspace owners and its own owners.
  * Callers add what is specific to them, e.g. permissions of space roles.
  */
-export function isManager (account: Account, owners: Iterable<unknown>): boolean {
+export function isManager (account: Account, owners: Iterable<AccountUuid>): boolean {
   if (hasAccountRole(account, AccountRole.Owner)) return true
   for (const owner of owners) {
     if (owner === account.uuid) return true

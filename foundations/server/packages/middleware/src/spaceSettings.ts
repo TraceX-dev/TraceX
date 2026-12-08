@@ -18,7 +18,6 @@ import core, {
   AccountRole,
   type AccountUuid,
   type Class,
-  type Configuration,
   type Doc,
   type DocumentQuery,
   type FindResult,
@@ -40,6 +39,7 @@ import core, {
   type TypedSpace
 } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
+import setting from '@hcengineering/setting'
 import {
   BaseMiddleware,
   type Middleware,
@@ -66,25 +66,10 @@ export function getSpaceSettingsMode (value: string | undefined = process.env.SP
 }
 
 /**
- * The "Disable permissions" switch of the workspace settings (`setting.ids.DisablePermissionsConfiguration`): with it
- * enabled the client lets everybody change spaces, so the server does not check them either. Only workspace owners
- * change it (ConfigurationMiddleware). Referenced by id: this package does not depend on the setting plugin.
- * @public
- */
-export const DISABLE_PERMISSIONS_CONFIGURATION = 'setting:ids:DisablePermissionsConfiguration' as Ref<Configuration>
-
-/**
  * The rule of who may change a space. A constant for now: when another class needs such a rule, it moves to a
  * class mixin and the middleware resolves it by the class of the document.
  */
 const SPACE_POLICY = {
-  /** Managers of the object, besides workspace owners. Without owners the creator manages the object. */
-  ownersField: 'owners',
-  /**
-   * Classes managed by every member: a direct message belongs to its participants, any of them may e.g. convert
-   * it to a private channel. The class is referenced by id: this package does not depend on chunter.
-   */
-  memberManagedClasses: ['chunter:class:DirectMessage'],
   /** Membership: join, leave and invite follow the common rules below. `members` is rewritten to `directMembers`. */
   membersFields: ['members', 'directMembers'],
   /** Counters every writer of the space increments in regular work, e.g. the issue number of a project. */
@@ -136,7 +121,7 @@ function getWrittenAttributes (ops: Record<string, unknown>): Map<string, Set<st
  * A space is changed by:
  * - workspace owners and the system;
  * - owners of the space (`Space.owners`; the creator is put there on creation), the creator of a space without
- *   owners, and every participant of a direct message;
+ *   owners, and every member of a space of a class with `core.mixin.MemberManagedSpace` (a direct message);
  * - accounts with a role of the space type giving `UpdateSpace` (`ArchiveSpace` to archive), and with the
  *   `UpdateObject` (`DeleteObject` to archive and to remove) permission of `core.space.Space`.
  *
@@ -147,7 +132,9 @@ function getWrittenAttributes (ops: Record<string, unknown>): Map<string, Set<st
  * Workspace maintainers and the creator of the space may also remove members, and maintainers administrate the
  * access (owners, groups, auto join), as the workspace settings let them.
  *
- * Nothing is checked in a workspace where the owner disabled permissions in the workspace settings.
+ * Nothing is checked in a workspace where the owner disabled permissions in the workspace settings
+ * (`setting.ids.DisablePermissionsConfiguration`): the client lets everybody change spaces there, and only
+ * workspace owners change that switch (ConfigurationMiddleware).
  *
  * Must stay below SpaceMembershipMiddleware: it sees `members` already rewritten to `directMembers`.
  */
@@ -201,7 +188,7 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
 
   private async arePermissionsDisabled (ctx: MeasureContext<SessionData>): Promise<boolean> {
     if (this.permissionsDisabled === undefined) {
-      const query = { _id: DISABLE_PERMISSIONS_CONFIGURATION }
+      const query = { _id: setting.ids.DisablePermissionsConfiguration }
       const pending = this.findInternal(ctx, core.class.Configuration, query, { limit: 1 })
         .then((res) => res[0]?.enabled ?? false)
         .catch((err: unknown) => {
@@ -349,20 +336,21 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
     }
   }
 
-  /** Mirrors `isSpaceOwner` of the client, except for the classes managed by members. */
+  /**
+   * Mirrors `isSpaceOwner` of the client, except for the classes managed by members
+   * (`core.mixin.MemberManagedSpace` in the model).
+   */
   private isSpaceManager (space: Space, account: Account): boolean {
-    const value = (space as unknown as Record<string, unknown>)[SPACE_POLICY.ownersField]
-    const owners: unknown[] = Array.isArray(value) ? value : []
+    const owners = space.owners ?? []
     if (isManager(account, owners)) return true
     // Spaces created without owners (not every creator sets them) are managed by the creator.
     if (owners.length === 0 && space.createdBy !== undefined && (account.socialIds ?? []).includes(space.createdBy)) {
       return true
     }
-    const hierarchy = this.context.hierarchy
-    return (
-      (space.members ?? []).includes(account.uuid) &&
-      SPACE_POLICY.memberManagedClasses.some((it) => hierarchy.isDerived(space._class, it as Ref<Class<Space>>))
-    )
+    if (!(space.members ?? []).includes(account.uuid)) return false
+    const _class: Ref<Class<Doc>> = space._class
+    const policy = this.context.hierarchy.classHierarchyMixin(_class, core.mixin.MemberManagedSpace)
+    return policy?.managedByMembers === true
   }
 
   /** Permissions of the roles of the space type the account is assigned to in the space. */
@@ -434,5 +422,6 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
 
 function touchesConfiguration (tx: Tx): boolean {
   if (tx._class === core.class.TxApplyIf) return (tx as TxApplyIf).txes.some((it) => touchesConfiguration(it))
-  return TxProcessor.isExtendsCUD(tx._class) && (tx as TxCUD<Doc>).objectId === DISABLE_PERMISSIONS_CONFIGURATION
+  if (!TxProcessor.isExtendsCUD(tx._class)) return false
+  return (tx as TxCUD<Doc>).objectId === setting.ids.DisablePermissionsConfiguration
 }
