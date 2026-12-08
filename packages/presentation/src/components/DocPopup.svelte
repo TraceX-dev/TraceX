@@ -35,10 +35,12 @@
     IconCheck,
     IconSearch,
     ListView,
+    SelectAllActions,
     Spinner,
     Submenu,
     createFocusManager,
     deviceOptionsStore,
+    getSelectAllAction,
     resizeObserver,
     showPopup,
     tooltip
@@ -79,6 +81,10 @@
   export let showVersions: boolean = false
   export let versionsQuery: DocumentQuery<Doc> = {}
   export let selectedVersionBaseIds: Ref<Doc>[] = []
+  /** Enables "Select all" / "Deselect all" for the given objects, which may include not displayed ones. */
+  export let selectAllItems: Ref<Doc>[] | undefined = undefined
+  /** Objects which "Select all" does not select. */
+  export let selectAllIgnore: Ref<Doc>[] = []
 
   export let onSelect: ((doc: Doc) => void) | undefined = undefined
 
@@ -86,6 +92,10 @@
 
   $: selectedElements = new Set(selectedObjects)
   $: selectedVersionBases = new Set(selectedVersionBaseIds)
+  $: selectAllAction =
+    selectAllItems !== undefined && multiSelect && !readonly && !loading
+      ? getSelectAllAction(selectedObjects, selectAllItems, selectAllIgnore, disallowDeselect)
+      : undefined
 
   const dispatch = createEventDispatcher()
 
@@ -113,6 +123,13 @@
     selectedObjects = Array.from(selectedElements)
 
     dispatch('update', selectedObjects)
+  }
+
+  function applySelectAll (): void {
+    if (selectAllAction === undefined) return
+    // The owner updates both selectedObjects and objects. Changing selectedObjects here as well would re-render
+    // list rows, which are already removed from objects.
+    dispatch('update', selectAllAction.result)
   }
 
   $: isVersionable = (h.classHierarchyMixin(_class, core.mixin.VersionableClass)?.enabled ?? false) && showVersions
@@ -289,7 +306,20 @@
         on:change={() => dispatch('search', search)}
         on:input={() => dispatch('search', search)}
         {placeholder}
-      />
+      >
+        <svelte:fragment slot="extra">
+          {#if selectAllAction !== undefined}
+            <div class="flex-no-shrink ml-2 mr-1">
+              <SelectAllActions
+                allSelected={selectAllAction.allSelected}
+                count={search !== '' ? selectAllAction.count : undefined}
+                on:selectAll={applySelectAll}
+                on:deselectAll={applySelectAll}
+              />
+            </div>
+          {/if}
+        </svelte:fragment>
+      </EditWithIcon>
       {#if create !== undefined}
         <div class="ml-2">
           <Button
