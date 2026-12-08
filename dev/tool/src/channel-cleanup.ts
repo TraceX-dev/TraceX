@@ -47,7 +47,8 @@ const ACTIVITY_INBOX_NOTIFICATION = 'notification:class:ActivityInboxNotificatio
 /** Default channels every workspace relies on. */
 const PROTECTED_CHANNELS = new Set<string>(['chunter:space:General', 'chunter:space:Random'])
 
-const CHUNK_SIZE = 500
+/** The REST client sends queries in the URL: 100 IDs keep it near 3 KB, well under header size limits. */
+const CHUNK_SIZE = 100
 const DEFAULT_BATCH_SIZE = 200
 const SKIPPED_DOMAINS = new Set<Domain>([DOMAIN_MODEL, DOMAIN_MODEL_TX, DOMAIN_TRANSIENT, DOMAIN_TX])
 /** A document stored in a removed channel, or attached to a removed document, is removed with it. */
