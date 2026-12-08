@@ -1332,6 +1332,12 @@ export function devTool (
     .option('--apply <file>', 'Apply an unchanged plan saved by dry-run')
     .option('--backup <file>', 'Required with --apply: save database records and blob contents to a new JSONL archive')
     .option('--reset-sequences', 'Also apply the counter and template-hint resets listed in the plan', false)
+    .option(
+      '--renumber',
+      'Also shift retained documents into the freed numbers (DC-3 becomes DC-1 when DC-1 and DC-2 are removed), ' +
+        'as listed in the plan; implies resetting the counters to the renumbered values',
+      false
+    )
     .option('--maintenance-confirmed', 'Confirm all document creation/imports in this workspace are paused', false)
     .action(
       async (
@@ -1344,6 +1350,7 @@ export function devTool (
           backup?: string
           dryRun: boolean
           resetSequences: boolean
+          renumber: boolean
           maintenanceConfirmed: boolean
         }
       ) => {
@@ -1353,8 +1360,11 @@ export function devTool (
         ) {
           throw new Error('--apply cannot be combined with --dry-run, --codes, --ids or --output')
         }
-        if (cmd.apply === undefined && (cmd.resetSequences || cmd.maintenanceConfirmed || cmd.backup !== undefined)) {
-          throw new Error('--reset-sequences, --maintenance-confirmed and --backup require --apply')
+        if (
+          cmd.apply === undefined &&
+          (cmd.resetSequences || cmd.renumber || cmd.maintenanceConfirmed || cmd.backup !== undefined)
+        ) {
+          throw new Error('--reset-sequences, --renumber, --maintenance-confirmed and --backup require --apply')
         }
         if (cmd.apply !== undefined && cmd.backup === undefined) throw new Error('--apply requires --backup <file>')
         const selection = cmd.apply === undefined ? parseDocumentCleanupSelection(cmd.codes, cmd.ids) : undefined
@@ -1386,7 +1396,8 @@ export function devTool (
                     storage,
                     toolCtx,
                     { uuid: info.uuid, url: info.url, dataId: info.dataId },
-                    cmd.resetSequences
+                    cmd.resetSequences,
+                    cmd.renumber
                   )
                 } finally {
                   await storage.close()
