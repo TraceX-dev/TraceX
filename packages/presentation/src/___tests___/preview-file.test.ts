@@ -13,13 +13,26 @@
 // limitations under the License.
 //
 
+import type { Blob, Ref } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { getFileUrl } from '../file'
+import { getBlobRef, isEmbeddedRasterImage } from '../preview'
 import { fetchPreviewFile } from '../preview-file'
 
-jest.mock('@hcengineering/platform', () => ({ getMetadata: jest.fn() }))
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  getMetadata: jest.fn()
+}))
 jest.mock('../file', () => ({ getFileUrl: jest.fn() }))
 jest.mock('../plugin', () => ({ __esModule: true, default: { metadata: { Token: 'token' } } }))
+
+it('renders a portable raster icon directly and excludes SVG from embedded image handling', async () => {
+  const icon = 'data:image/png;base64,iVBORw0KGgo='
+  jest.mocked(getFileUrl).mockClear()
+  await expect(getBlobRef(icon as Ref<Blob>)).resolves.toEqual({ src: icon, srcset: '' })
+  expect(getFileUrl).not.toHaveBeenCalled()
+  expect(isEmbeddedRasterImage('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false)
+})
 
 describe('preview file authentication', () => {
   const originalFetch = globalThis.fetch
