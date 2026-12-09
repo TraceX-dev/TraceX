@@ -140,6 +140,8 @@ class WorkspaceClient {
   readonly transactions: Tx[] = []
   commitsBeforeFailure: number | undefined
   readonly deletionParticipants = new Set<string>([chunter.class.ChatMessage])
+  /** Records a server trigger removes together with the key record, like notification contexts of a message. */
+  readonly triggers = new Map<string, string[]>()
 
   constructor () {
     const channel = doc('channel-a', chunter.class.Channel, core.space.Space, {
@@ -303,6 +305,9 @@ class WorkspaceClient {
   /** Mirrors the server cascade: removing a document removes what is still attached to it. */
   private remove (id: string): void {
     if (!this.stored.delete(id)) throw new Error(`Removed twice or missing: ${id}`)
+    for (const related of this.triggers.get(id) ?? []) {
+      if (this.stored.has(related)) this.remove(related)
+    }
     for (const child of [...this.stored.values()]) {
       if (Reflect.get(child, 'attachedTo') === id && this.isDerived(child._class, core.class.AttachedDoc)) {
         this.remove(child._id)
@@ -410,9 +415,21 @@ describe('Channel cleanup', () => {
     expect(await applyChannelCleanupPlan(ops, WORKSPACE, saved, OPTIONS)).toEqual({
       alreadyApplied: true,
       removed: 0,
+      removedByServer: 0,
       batches: 0
     })
     expect(client.transactions).toHaveLength(count)
+  })
+
+  it('skips planned records that server triggers already removed', async () => {
+    const client = new WorkspaceClient()
+    client.triggers.set('reaction-1', ['update-1', 'ctx-1'])
+    const ops = client.operations()
+    const saved = parseChannelCleanupPlan(await plan(client))
+    const result = await applyChannelCleanupPlan(ops, WORKSPACE, saved, { ...OPTIONS, batchSize: 1 })
+    expect(result).toMatchObject({ alreadyApplied: false, removedByServer: 2, removed: REMOVED.length - 2 })
+    for (const id of REMOVED) expect(client.stored.has(id)).toBe(false)
+    for (const id of RETAINED) expect(client.stored.has(id)).toBe(true)
   })
 
   it('blocks when retained data references removed data', async () => {
