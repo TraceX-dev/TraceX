@@ -120,8 +120,9 @@
   }}
 />
 
-<Scroller {fade} horizontal={true}>
+<Scroller {fade} horizontal={true} padding={'1rem 1rem 0'}>
   <Table
+    card
     bind:this={table}
     {_class}
     {config}

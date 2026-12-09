@@ -153,7 +153,7 @@
                 <div class="check pointer-events-none">
                   <CheckBox checked={isSelected(element, selected)} kind={'primary'} />
                 </div>
-                <div class="tag" style="background-color: {color.background};" />
+                <div class="tag" style="background: {color.background};" />
                 <span style:color={color.title}>
                   {element.title}
                   {#if (tagElements?.get(element._id)?.count ?? 0) > 0}
