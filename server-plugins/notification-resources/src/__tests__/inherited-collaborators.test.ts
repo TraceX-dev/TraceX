@@ -24,7 +24,11 @@ import core, {
   type Ref,
   type Space
 } from '@hcengineering/core'
+import { type ActivityMessage } from '@hcengineering/activity'
+import chunter, { type ChatMessage } from '@hcengineering/chunter'
+import contact, { type Employee } from '@hcengineering/contact'
 import notification, { type DocNotifyContext } from '@hcengineering/notification'
+import { jsonToMarkup, MarkupNodeType } from '@hcengineering/text-core'
 import { type TriggerControl } from '@hcengineering/server-core'
 
 import { getInheritedCollaborators } from '../index'
@@ -65,10 +69,32 @@ function collaborator (attachedTo: Ref<Doc>, account: AccountUuid): Collaborator
   }
 }
 
+function chatMessage (mentioned: string): ActivityMessage {
+  const message: Partial<ChatMessage> = {
+    _id: 'm1' as Ref<ChatMessage>,
+    _class: chunter.class.ChatMessage,
+    message: jsonToMarkup({
+      type: MarkupNodeType.doc,
+      content: [
+        {
+          type: MarkupNodeType.paragraph,
+          content: [
+            { type: MarkupNodeType.reference, attrs: { id: mentioned, objectclass: contact.class.Person, label: 'A' } },
+            { type: MarkupNodeType.text, text: ' please check' }
+          ]
+        }
+      ]
+    })
+  }
+  return message as ChatMessage
+}
+
 interface State {
   collaborators?: Collaborator[]
   muted?: AccountUuid[]
   owner?: OwnerDoc
+  // Person -> account.
+  employees?: Record<string, AccountUuid>
   ownerFields?: Array<keyof OwnerDoc>
 }
 
@@ -83,6 +109,13 @@ function createControl (state: State): TriggerControl {
         expect(query).toEqual({ objectId: discussion._id, muted: true })
         const contexts: Array<Pick<DocNotifyContext, 'user'>> = (state.muted ?? []).map((user) => ({ user }))
         return contexts
+      }
+      if (_class === contact.mixin.Employee) {
+        const ids = (query._id as { $in: string[] }).$in
+        const employees: Array<Pick<Employee, 'personUuid'>> = ids
+          .filter((it) => state.employees?.[it] !== undefined)
+          .map((it) => ({ personUuid: state.employees?.[it] }))
+        return employees
       }
       return state.owner !== undefined && state.owner._id === query._id ? [state.owner] : []
     },
@@ -119,6 +152,16 @@ describe('getInheritedCollaborators', () => {
       muted: [alice, carol]
     })
     expect(await getInheritedCollaborators(ctx, control, discussion, [bob, carol])).toEqual([bob])
+  })
+
+  it('delivers a message to a muted user mentioned in it', async () => {
+    const control = createControl({
+      collaborators: [collaborator(discussion.attachedTo, alice), collaborator(discussion.attachedTo, carol)],
+      muted: [alice, carol],
+      employees: { 'alice-person': alice }
+    })
+    const result = await getInheritedCollaborators(ctx, control, discussion, [bob], [chatMessage('alice-person')])
+    expect(result.sort()).toEqual([alice, bob])
   })
 
   it('falls back to the owner fields while its collaborators are not stored yet', async () => {

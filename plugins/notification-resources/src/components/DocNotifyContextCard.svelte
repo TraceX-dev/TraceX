@@ -30,16 +30,17 @@
     ActivityNotificationViewlet,
     DisplayInboxNotification,
     DocNotifyContext,
-    InboxNotification,
-    MentionInboxNotification
+    DisplayActivityInboxNotification,
+    InboxNotification
   } from '@hcengineering/notification'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { getDocTitle, getDocIdentifier, Menu } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import { AccountRole, Class, Doc, getCurrentAccount, Ref, WithLookup } from '@hcengineering/core'
-  import chunter from '@hcengineering/chunter'
+  import chunter, { ChatMessage } from '@hcengineering/chunter'
+  import { extractReferences } from '@hcengineering/text'
   import { getPersonRefsByPersonIds } from '@hcengineering/contact-resources'
-  import { Person } from '@hcengineering/contact'
+  import { getCurrentEmployee, Person } from '@hcengineering/contact'
 
   import InboxNotificationPresenter from './inbox/InboxNotificationPresenter.svelte'
   import NotifyContextIcon from './NotifyContextIcon.svelte'
@@ -101,7 +102,7 @@
 
   // An unread mention gets a row of its own: grouped with the other messages of its author it would
   // be hidden behind the latest one.
-  $: unreadMentions = notifications.filter(isMentionNotification).filter((it) => !it.isViewed)
+  $: unreadMentions = notifications.filter((it) => !it.isViewed && mentionsMe(it))
   $: shownMentions = unreadMentions.slice(0, 1)
   $: void groupNotificationsByUser(withoutMentioned(notifications, shownMentions)).then((res) => {
     groupedNotifications = res
@@ -109,13 +110,28 @@
 
   // Without the mentions shown in own rows and the regular notifications about the same messages.
   // The other mentions stay in the groups, so nothing disappears from the card.
+  const me = getCurrentEmployee()
+
+  // A mention in a document comes as a mention notification, a mention in a chat message as
+  // the regular notification about that message.
+  function mentionsMe (it: WithLookup<DisplayInboxNotification>): boolean {
+    if (isMentionNotification(it)) return true
+    if (!isActivityNotification(it)) return false
+    const messages = (it as DisplayActivityInboxNotification).combinedMessages ?? []
+    return messages.some(
+      (message) =>
+        isTextMessage(message._class) &&
+        extractReferences((message as ChatMessage).message).some((reference) => reference.objectId === me)
+    )
+  }
+
   function withoutMentioned (
     notifications: WithLookup<DisplayInboxNotification>[],
-    mentions: MentionInboxNotification[]
+    mentions: WithLookup<DisplayInboxNotification>[]
   ): WithLookup<DisplayInboxNotification>[] {
     if (mentions.length === 0) return notifications
     const mentionIds = new Set<Ref<Doc>>(mentions.map((it) => it._id))
-    const mentionedIn = new Set<Ref<Doc>>(mentions.map((it) => it.mentionedIn))
+    const mentionedIn = new Set<Ref<Doc>>(mentions.filter(isMentionNotification).map((it) => it.mentionedIn))
     return notifications.filter(
       (it) => !mentionIds.has(it._id) && !(isActivityNotification(it) && mentionedIn.has(it.attachedTo))
     )

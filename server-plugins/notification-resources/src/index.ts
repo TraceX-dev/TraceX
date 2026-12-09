@@ -68,7 +68,7 @@ import { getResource, translate } from '@hcengineering/platform'
 import { getAccountBySocialId, getEmployeesBySocialIds } from '@hcengineering/server-contact'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { NOTIFICATION_BODY_SIZE, ReceiverInfo, SenderInfo } from '@hcengineering/server-notification'
-import { markupToText, stripTags } from '@hcengineering/text-core'
+import { extractReferences, markupToText, stripTags } from '@hcengineering/text-core'
 
 import { buildEmailLayout, collectEmailData, getEmailStrings, getNotificationAppName, renderEmail } from './email'
 import { OnInboxNotificationCreate, PushNotificationsHandler } from './push'
@@ -1205,7 +1205,7 @@ async function collectionCollabDoc (
   let collaborators = await ctx.with('get-collaborators', {}, (ctx) => getCollaborators(ctx, doc, control, tx, res))
   if (mixin.inheritAttachedTo === true) {
     collaborators = await ctx.with('get-inherited-collaborators', {}, (ctx) =>
-      getInheritedCollaborators(ctx, control, doc, collaborators)
+      getInheritedCollaborators(ctx, control, doc, collaborators, activityMessages)
     )
   }
 
@@ -1772,13 +1772,16 @@ export async function getCollaborators (
  * its own collaborators and the owner ones, except those who muted the document.
  * Resolved for every notification: nothing is copied, so subscribing to the owner or leaving it applies
  * at once. Access to the document is checked later, as for any other collaborator.
+ * A mention in a chat message is delivered as the notification about the message itself, so whoever
+ * is mentioned in `messages` gets it even with the document muted.
  * @public
  */
 export async function getInheritedCollaborators (
   ctx: MeasureContext,
   control: TriggerControl,
   doc: Doc,
-  own: AccountUuid[]
+  own: AccountUuid[],
+  messages: ActivityMessage[] = []
 ): Promise<AccountUuid[]> {
   const result = new Set(own)
   const { attachedTo, attachedToClass } = doc as Partial<AttachedDoc>
@@ -1796,8 +1799,37 @@ export async function getInheritedCollaborators (
   }
   if (result.size === 0) return []
   const muted = await control.findAll(ctx, notification.class.DocNotifyContext, { objectId: doc._id, muted: true })
-  for (const it of muted) result.delete(it.user)
+  if (muted.length > 0) {
+    const mentioned = new Set(await getMentionedAccounts(ctx, control, messages))
+    for (const it of muted) {
+      if (!mentioned.has(it.user)) result.delete(it.user)
+    }
+  }
   return Array.from(result)
+}
+
+// Accounts of the persons mentioned directly (not through @everyone / @here) in chat messages.
+async function getMentionedAccounts (
+  ctx: MeasureContext,
+  control: TriggerControl,
+  messages: ActivityMessage[]
+): Promise<AccountUuid[]> {
+  const { hierarchy } = control
+  const persons = new Set<Ref<Employee>>()
+  for (const message of messages) {
+    if (!hierarchy.isDerived(message._class, chunter.class.ChatMessage)) continue
+    for (const reference of extractReferences((message as ChatMessage).message)) {
+      if (
+        hierarchy.hasClass(reference.objectClass) &&
+        hierarchy.isDerived(reference.objectClass, contact.class.Person)
+      ) {
+        persons.add(reference.objectId as Ref<Employee>)
+      }
+    }
+  }
+  if (persons.size === 0) return []
+  const employees = await control.findAll(ctx, contact.mixin.Employee, { _id: { $in: Array.from(persons) } })
+  return employees.map((it) => it.personUuid).filter(notEmpty)
 }
 
 function getDocNotifyContext (

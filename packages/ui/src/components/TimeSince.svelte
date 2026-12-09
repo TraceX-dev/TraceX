@@ -23,6 +23,8 @@
 
   export let value: number | undefined
   export let kind: 'no-border' | 'list' = 'no-border'
+  // "5m", "2h", "3d" instead of "5 minutes ago": for narrow places. The tooltip has the exact time.
+  export let short: boolean = false
 
   let time: string = ''
 
@@ -37,9 +39,28 @@
     return (endYear - startYear) * 12 + (endMonth - startMonth)
   }
 
-  function formatTime (now: number, value: number): void {
+  function formatShortTime (passed: number): boolean {
+    const set = (res: string): void => {
+      time = res
+    }
+    if (passed < HOUR) {
+      // There is no shorter unit: under a minute is shown as "1m".
+      const value = Math.max(1, Math.floor(passed / MINUTE))
+      translateCB(ui.string.MinutesShort, { value }, $themeStore.language, set)
+    } else if (passed < DAY) {
+      translateCB(ui.string.HoursShort, { value: Math.floor(passed / HOUR) }, $themeStore.language, set)
+    } else if (passed < MONTH) {
+      translateCB(ui.string.DaysShort, { value: Math.floor(passed / DAY) }, $themeStore.language, set)
+    } else {
+      return false
+    }
+    return true
+  }
+
+  function formatTime (now: number, value: number, short: boolean): void {
     let passed = now - value
     if (passed < 0) passed = 0
+    if (short && formatShortTime(passed)) return
     if (passed < HOUR) {
       translateCB(ui.string.MinutesAgo, { minutes: Math.floor(passed / MINUTE) }, $themeStore.language, (res) => {
         time = res
@@ -63,7 +84,7 @@
     }
   }
 
-  $: value && formatTime($ticker, value)
+  $: value && formatTime($ticker, value, short)
 
   $: tooltipValue = value
     ? new Date(value).toLocaleString('default', {

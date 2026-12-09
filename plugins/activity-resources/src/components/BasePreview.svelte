@@ -42,6 +42,8 @@
 
   const client = getClient()
   const limit = 300
+  // Below this width a long "less than a minute ago" leaves almost no room for the message itself.
+  const shortTimeLimit = 600
   const tooltipLimit = 512
 
   let isActionsOpened = false
@@ -164,7 +166,7 @@
     <slot name="right" />
     {#if type === 'full'}
       <div class="time">
-        <TimeSince value={timestamp} />
+        <TimeSince value={timestamp} short={width < shortTimeLimit} />
       </div>
     {/if}
   </div>
