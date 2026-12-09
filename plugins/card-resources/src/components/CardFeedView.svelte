@@ -14,7 +14,7 @@
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { Card, CardSpace, type MasterTag } from '@hcengineering/card'
   import core, { DocumentQuery, type Ref, SortingOrder } from '@hcengineering/core'
-  import ui, { Label, Scroller, Loading } from '@hcengineering/ui'
+  import ui, { EmptyState, Label, Scroller, Loading } from '@hcengineering/ui'
   import card from '@hcengineering/card'
 
   import FeedCardPresenter from './FeedCardPresenter.svelte'
@@ -150,6 +150,9 @@
           <FeedCardPresenter {card} />
         {/key}
       {/each}
+      {#if !isLoading && cards.length === 0}
+        <EmptyState framed />
+      {/if}
       {#if isLoading}
         <div class="flex-center pb-2">
           <Loading />

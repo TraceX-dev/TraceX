@@ -85,6 +85,8 @@
         "HH": "小时",
         "Remove": "移走",
         "NoResults": "没有结果",
+        "NoItems": "暂无内容",
+        "NoItemsDescription": "新内容将显示在此处。",
         "MoreCount": "还有 {count} 个",
         "Spacious": "宽敞",
         "Compact": "紧凑",

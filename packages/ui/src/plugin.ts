@@ -138,6 +138,8 @@ export const uis = plugin(uiId, {
     Dark: '' as IntlString,
     Remove: '' as IntlString,
     NoResults: '' as IntlString,
+    NoItems: '' as IntlString,
+    NoItemsDescription: '' as IntlString,
     MoreCount: '' as IntlString,
     Spacious: '' as IntlString,
     Compact: '' as IntlString,

@@ -85,6 +85,8 @@
         "HH": "HH",
         "Remove": "Odstranit",
         "NoResults": "Žádné Výsledky",
+        "NoItems": "Zatím žádné položky",
+        "NoItemsDescription": "Nové položky se zobrazí zde.",
         "MoreCount": "Ještě {count}",
         "Spacious": "Prostorný",
         "Compact": "Kompaktní",

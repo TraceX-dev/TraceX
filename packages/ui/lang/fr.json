@@ -85,6 +85,8 @@
         "HH": "HH",
         "Remove": "Supprimer",
         "NoResults": "Aucun Résultat",
+        "NoItems": "Aucun élément pour l'instant",
+        "NoItemsDescription": "Les nouveaux éléments apparaîtront ici.",
         "MoreCount": "{count} de plus",
         "Spacious": "Spacieux",
         "Compact": "Compact",

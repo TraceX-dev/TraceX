@@ -85,6 +85,8 @@
     "HH": "HH",
     "Remove": "削除",
     "NoResults": "結果なし",
+    "NoItems": "アイテムはまだありません",
+    "NoItemsDescription": "新しいアイテムはここに表示されます。",
     "MoreCount": "他 {count} 件",
     "Spacious": "広め",
     "Compact": "コンパクト",

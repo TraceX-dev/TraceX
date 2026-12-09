@@ -37,6 +37,7 @@
     Button,
     CheckBox,
     Component,
+    EmptyState,
     Label,
     Loading,
     Spinner,
@@ -127,6 +128,7 @@
   let gtotal: number = 0
   let total: number = 0
   let objectsRecieved = false
+  $: isEmpty = card && objectsRecieved && objects.length === 0
   const refs: HTMLElement[] = []
 
   let rowLimit = 1
@@ -674,10 +676,13 @@
         </tbody>
       {/if}
     </table>
+    {#if isEmpty}
+      <EmptyState />
+    {/if}
   </div>
   {#if loading > 0}<Loading />{/if}
 {/if}
-{#if showFooter}
+{#if showFooter && !isEmpty}
   <div class="space" />
   <div class="footer" style="width: {width}px;">
     <div class="content" class:padding={showNotification || enableChecking}>
