@@ -1839,7 +1839,7 @@
     border-bottom: 1px solid var(--theme-divider-color);
 
     &:hover .antiTable-cells__firstCell .antiTable-cells__firstCell-menuRow { visibility: visible; }
-    &:hover { background-color: var(--theme-table-row-color); }
+    &:hover { background-color: var(--theme-row-hover-color); }
     &:hover, &.checking {
       .antiTable-cells__checkCell { visibility: visible; }
       .antiTable-cells__notifyCell .notify-table-kind {
@@ -1857,7 +1857,7 @@
   }
 
   &.highlightRows .antiTable-body__row {
-    &.selected { background-color: var(--highlight-hover); }
+    &.selected { background-color: var(--theme-row-hover-color); }
     &.checking {
       background-color: var(--highlight-select);
       // border-bottom-color: var(--highlight-select-border);
@@ -2300,7 +2300,7 @@
   }
   &.hoverable:hover,
   &.mListGridSelected {
-    background-color: var(--highlight-hover);
+    background-color: var(--theme-row-hover-color);
   }
   &.showMore {
     justify-content: center;
