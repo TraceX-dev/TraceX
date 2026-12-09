@@ -59,6 +59,8 @@
     "NoAccessToObject": "Artık bu nesneye erişiminiz yok",
     "ViewIn": "{app} içinde görüntüle",
     "Value": "{value}",
+    "Mute": "Sessize al",
+    "Unmute": "Sessizden çıkar",
     "Subscribe": "Abone ol",
     "UnknownDevice": "Bilinmeyen cihaz",
     "Current": "geçerli",

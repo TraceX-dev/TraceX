@@ -1202,7 +1202,12 @@ async function collectionCollabDoc (
 
   docCache.set(doc._id, doc)
 
-  const collaborators = await ctx.with('get-collaborators', {}, (ctx) => getCollaborators(ctx, doc, control, tx, res))
+  let collaborators = await ctx.with('get-collaborators', {}, (ctx) => getCollaborators(ctx, doc, control, tx, res))
+  if (mixin.inheritAttachedTo === true) {
+    collaborators = await ctx.with('get-inherited-collaborators', {}, (ctx) =>
+      getInheritedCollaborators(ctx, control, doc, collaborators)
+    )
+  }
 
   res = res.concat(
     await ctx.with('create-collab-doc-info', {}, (ctx) =>
@@ -1760,6 +1765,39 @@ export async function getCollaborators (
     res.push(...getAddCollaboratTxes(tx.objectId, tx.objectClass, tx.objectSpace, control, collaborators))
     return collaborators
   }
+}
+
+/**
+ * Followers of a document whose class inherits them from its owner (ClassCollaborators.inheritAttachedTo):
+ * its own collaborators and the owner ones, except those who muted the document.
+ * Resolved for every notification: nothing is copied, so subscribing to the owner or leaving it applies
+ * at once. Access to the document is checked later, as for any other collaborator.
+ * @public
+ */
+export async function getInheritedCollaborators (
+  ctx: MeasureContext,
+  control: TriggerControl,
+  doc: Doc,
+  own: AccountUuid[]
+): Promise<AccountUuid[]> {
+  const result = new Set(own)
+  const { attachedTo, attachedToClass } = doc as Partial<AttachedDoc>
+  if (attachedTo !== undefined && attachedToClass !== undefined && control.hierarchy.hasClass(attachedToClass)) {
+    const stored = await control.findAll(ctx, core.class.Collaborator, { attachedTo })
+    for (const it of stored) result.add(it.collaborator)
+    if (stored.length === 0) {
+      // The owner collaborators are stored lazily: fall back to its fields, as getCollaborators does.
+      const mixin = getClassCollaborators(control.modelDb, control.hierarchy, attachedToClass)
+      const owner = (await control.findAll(ctx, attachedToClass, { _id: attachedTo }, { limit: 1 }))[0]
+      if (mixin !== undefined && owner !== undefined) {
+        for (const it of await getDocCollaborators(ctx, owner, mixin, control)) result.add(it)
+      }
+    }
+  }
+  if (result.size === 0) return []
+  const muted = await control.findAll(ctx, notification.class.DocNotifyContext, { objectId: doc._id, muted: true })
+  for (const it of muted) result.delete(it.user)
+  return Array.from(result)
 }
 
 function getDocNotifyContext (

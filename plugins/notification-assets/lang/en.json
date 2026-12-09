@@ -59,6 +59,8 @@
     "NoAccessToObject": "You no longer have access to this object",
     "ViewIn": "View in {app}",
     "Value": "{value}",
+    "Mute": "Mute",
+    "Unmute": "Unmute",
     "Subscribe": "Subscribe",
     "UnknownDevice": "Unknown device",
     "Current": "current",

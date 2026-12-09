@@ -24,6 +24,8 @@
   import { classIcon, DocNavLink } from '@hcengineering/view-resources'
   import { markupToText } from '@hcengineering/text'
 
+  import { toSingleLineMarkup } from '../preview'
+
   export let text: string | undefined = undefined
   export let intlLabel: IntlString | undefined = undefined
   export let readonly = false
@@ -64,6 +66,8 @@
     isActionsOpened = false
   }
   let tooltipLabel: IntlString | undefined = undefined
+
+  $: previewMarkup = text !== undefined && text !== '' ? toSingleLineMarkup(text) : undefined
 
   $: if (headerObject !== undefined) {
     tooltipLabel = header ?? client.getHierarchy().getClass(headerObject._class).label
@@ -141,8 +145,8 @@
         {#if intlLabel}
           <Label label={intlLabel} />
         {/if}
-        {#if text}
-          <LiteMessageViewer message={text} />
+        {#if previewMarkup !== undefined}
+          <LiteMessageViewer message={previewMarkup} />
         {/if}
       </span>
     {/if}

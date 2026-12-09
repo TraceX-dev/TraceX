@@ -44,6 +44,7 @@ import DmHeader from './components/DmHeader.svelte'
 import DmPresenter from './components/DmPresenter.svelte'
 import EditChannel from './components/EditChannel.svelte'
 import ChatMessageNotificationLabel from './components/notification/ChatMessageNotificationLabel.svelte'
+import DiscussionNotificationLabel from './components/notification/DiscussionNotificationLabel.svelte'
 import JoinChannelNotificationPresenter from './components/notification/JoinChannelNotificationPresenter.svelte'
 import ThreadNotificationPresenter from './components/notification/ThreadNotificationPresenter.svelte'
 import ThreadMessagePresenter from './components/threads/ThreadMessagePresenter.svelte'
@@ -197,6 +198,7 @@ export default async (): Promise<Resources> => ({
     DirectIcon,
     ChannelIcon,
     ChatMessageNotificationLabel,
+    DiscussionNotificationLabel,
     ThreadNotificationPresenter,
     ThreadMessagePreview,
     ChatMessagePreview,
