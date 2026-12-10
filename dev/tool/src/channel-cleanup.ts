@@ -137,7 +137,10 @@ export interface ApplyChannelCleanupOptions {
 
 export interface ChannelCleanupResult {
   alreadyApplied: boolean
+  /** Records removed by the tool's own transactions. */
   removed: number
+  /** Planned records already removed by server triggers when a related record was removed. */
+  removedByServer: number
   batches: number
 }
 
@@ -559,7 +562,7 @@ export async function applyChannelCleanupPlan (
   if (!Number.isInteger(batchSize) || batchSize < 1) throw new Error('Batch size must be a positive integer')
 
   const present = await countPresent(client, reference.removals)
-  if (present.size === 0) return { alreadyApplied: true, removed: 0, batches: 0 }
+  if (present.size === 0) return { alreadyApplied: true, removed: 0, removedByServer: 0, batches: 0 }
   const resume = options.resume === true
   if (present.size !== reference.removals.length && !resume) {
     throw new Error('Cleanup is partially applied; rerun with --resume to continue the same reviewed plan')
@@ -579,11 +582,18 @@ export async function applyChannelCleanupPlan (
 
   const hierarchy = client.getHierarchy()
   let removed = 0
+  let removedByServer = 0
   let batches = 0
   const levels = [...new Set(plan.removals.map((entry) => entry.depth))].sort((a, b) => b - a)
   for (const level of levels) {
     const atLevel = plan.removals.filter((entry) => entry.depth === level)
-    for (const batch of chunks(atLevel, batchSize)) {
+    for (const planned of chunks(atLevel, batchSize)) {
+      // Server triggers remove some planned records together with others (notification contexts of a removed
+      // message, for example). They are approved by the plan, so skip them instead of failing the guard.
+      const stillPresent = await countPresent(client, planned)
+      const batch = planned.filter((entry) => stillPresent.has(entry.id))
+      removedByServer += planned.length - batch.length
+      if (batch.length === 0) continue
       const operations = client.apply('channel-cleanup')
       for (const entry of batch) {
         const document = documents.get(entry.id)
@@ -613,7 +623,7 @@ export async function applyChannelCleanupPlan (
       }
       if (!(await operations.commit()).result) {
         throw new Error(
-          `Cleanup guards failed after ${removed} removals in ${batches} batches; check the data and rerun with --resume`
+          `Cleanup guards failed after ${removed} removals in ${batches} batches; rerun with --resume to continue`
         )
       }
       removed += batch.length
@@ -625,5 +635,5 @@ export async function applyChannelCleanupPlan (
   if (remaining.size > 0) {
     throw new Error(`Cleanup verification failed: ${[...remaining].slice(0, 10).join(', ')} still exist`)
   }
-  return { alreadyApplied: false, removed, batches }
+  return { alreadyApplied: false, removed, removedByServer, batches }
 }
