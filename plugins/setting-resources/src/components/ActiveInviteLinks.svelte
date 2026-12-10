@@ -23,7 +23,13 @@
   import { Button, ButtonIcon, IconCopy, IconDelete, Label, Loading, showPopup, TimeSince } from '@hcengineering/ui'
   import { onMount } from 'svelte'
 
-  import { formatInviteDate, getInviteLinkUrl, getInviteRoleLabel, type InviteLinkSummaryItem } from '../inviteLinks'
+  import {
+    formatInviteDate,
+    formatInviteId,
+    getInviteLinkUrl,
+    getInviteRoleLabel,
+    type InviteLinkSummaryItem
+  } from '../inviteLinks'
   import { getAccountClient } from '../utils'
   import InviteLinkSummary from './InviteLinkSummary.svelte'
 
@@ -54,11 +60,9 @@
     }
   }
 
-  function summarize (invite: ManagedInviteLink, names: Map<string, string>): InviteLinkSummaryItem[] {
+  function summarizeAccess (invite: ManagedInviteLink, names: Map<string, string>): InviteLinkSummaryItem[] {
     return [
-      invite.expiresOn > 0
-        ? { label: login.string.InviteLinkExpires, params: { date: formatInviteDate(invite.expiresOn) } }
-        : { label: login.string.NoExpiration },
+      { label: getInviteRoleLabel(invite.role) },
       invite.remainingUses < 0
         ? { label: login.string.UnlimitedUses }
         : { label: login.string.RemainingUses, params: { count: invite.remainingUses } },
@@ -73,6 +77,14 @@
     return known.length > 0
       ? [{ label: getEmbeddedLabel(known.join(', ')) }]
       : [{ label: core.string.NumberUserGroups, params: { count: 0 } }]
+  }
+
+  function summarizeExpiration (invite: ManagedInviteLink): InviteLinkSummaryItem[] {
+    return [
+      invite.expiresOn > 0
+        ? { label: login.string.InviteLinkExpires, params: { date: formatInviteDate(invite.expiresOn) } }
+        : { label: login.string.NoExpiration }
+    ]
   }
 
   async function copy (invite: ManagedInviteLink): Promise<void> {
@@ -129,11 +141,15 @@
       {@const creator = invite.createdBy !== undefined ? $employeeByAccountStore.get(invite.createdBy) : undefined}
       <div class="link-row flex-between flex-gap-4">
         <div class="flex-col flex-gap-0-5 clear-mins">
-          <span class="font-medium caption-color"><Label label={getInviteRoleLabel(invite.role)} /></span>
-          <InviteLinkSummary muted items={summarize(invite, groupNames)}>
+          <div class="flex-row-center flex-wrap flex-gap-4">
+            <!-- Shortened inviteId parameter of the link URL -->
+            <span class="link-id font-medium caption-color" data-id="invite-link-id">{formatInviteId(invite.id)}</span>
+            <InviteLinkSummary items={summarizeAccess(invite, groupNames)} />
+          </div>
+          <InviteLinkSummary muted singleLine items={summarizeExpiration(invite)}>
             {#if creator !== undefined}
-              <span class="invite-summary-part">
-                <PersonPresenter value={creator} shouldShowAvatar={false} colorInherit noUnderline />
+              <span class="invite-summary-part min-w-0">
+                <PersonPresenter value={creator} shouldShowAvatar={false} colorInherit noUnderline shrink />
               </span>
             {/if}
             {#if invite.createdOn !== undefined}
@@ -173,5 +189,9 @@
     & + .link-row {
       border-top: 1px solid var(--theme-divider-color);
     }
+  }
+
+  .link-id {
+    font-family: var(--mono-font);
   }
 </style>

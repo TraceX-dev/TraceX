@@ -551,13 +551,13 @@ export function createModel (builder: Builder): void {
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {
-    trigger: serverProcess.trigger.OnExecutionDone,
+    trigger: serverProcess.trigger.OnExecutionStatusChange,
     txMatch: {
       _class: core.class.TxUpdateDoc,
       objectClass: process.class.Execution,
-      'operations.status': ExecutionStatus.Done
-    },
-    isAsync: true
+      'operations.status': { $in: [ExecutionStatus.Active, ExecutionStatus.Done, ExecutionStatus.Cancelled] },
+      space: core.space.Tx
+    }
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {

@@ -23,13 +23,14 @@ import process, {
   type ProcessAuthoringResult
 } from '@hcengineering/process'
 import {
-  compareDefinitionPackageVersions,
   createDefinitionPackageRelease,
   DefinitionPackageError,
   parseDefinitionPackageRelease
 } from './definition-package'
 import {
+  hasDefinitionPackageTagDestination,
   prepareDefinitionPackageInstallation,
+  TAG_PACKAGE_PARENT,
   type PreparedDefinitionPackageInstallation
 } from './definition-package-installation'
 import {
@@ -40,11 +41,12 @@ import {
   mergeDefinitionPackageComponents,
   type DefinitionPackageComponent
 } from './definition-package-model'
-import { planDefinitionPackageUpgrade } from './definition-package-plan'
+import { validateDefinitionPackageUpgrade } from './definition-package-plan'
 import type { DefinitionPackageChange, DefinitionPackageRelease } from './definition-package-types'
 import {
   stripDefinitionPackageInfo,
   type DefinitionPackageDestination,
+  type DefinitionPackageDraftUpdate,
   type DefinitionPackageInstallation,
   type DefinitionPackageOwner
 } from './types'
@@ -78,7 +80,8 @@ export async function prepareDefinitionPackageUpdate (
   hierarchy: Hierarchy,
   supplementaryDocuments: readonly Doc[] = [],
   allowSameRelease = false,
-  dependencyTree = false
+  dependencyTree = false,
+  draft?: DefinitionPackageDraftUpdate
 ): Promise<PreparedDefinitionPackageUpdate> {
   const baseline = await parseDefinitionPackageRelease(installed.release)
   const verifiedIncoming = await createDefinitionPackageRelease({
@@ -89,11 +92,15 @@ export async function prepareDefinitionPackageUpdate (
   if (!authoringDataEqual(baseline.package, installed.package)) {
     throw new DefinitionPackageError('package', 'The saved installation baseline does not match its metadata')
   }
-  await planDefinitionPackageUpgrade(baseline, verifiedIncoming)
-  if (
-    !allowSameRelease &&
-    compareDefinitionPackageVersions(verifiedIncoming.package.version, baseline.package.version) === 0
-  ) {
+  const linkedDraft = installed.draft?.id === draft?.incoming.id ? installed.draft : undefined
+  const previousRevision = installed.draft === undefined ? draft?.legacyRevision : linkedDraft?.revision
+  if (draft !== undefined && previousRevision !== undefined && draft.incoming.revision <= previousRevision) {
+    throw new DefinitionPackageError('draft.revision', 'This draft revision is already installed or older')
+  }
+  const newerDraftRevision =
+    previousRevision !== undefined && baseline.package.version === verifiedIncoming.package.version
+  const precedence = validateDefinitionPackageUpgrade(baseline, verifiedIncoming, newerDraftRevision)
+  if (precedence === 0 && !allowSameRelease && !newerDraftRevision) {
     throw new DefinitionPackageError('package.version', 'This package release is already installed')
   }
   const base = await prepareDefinitionPackageInstallation(
@@ -105,6 +112,17 @@ export async function prepareDefinitionPackageUpdate (
     installed.identities,
     dependencyTree
   )
+  const tagParent = installed.destinations[TAG_PACKAGE_PARENT]
+  if (tagParent !== undefined && hasDefinitionPackageTagDestination(verifiedIncoming.definition)) {
+    const selected = destinations[TAG_PACKAGE_PARENT]
+    if (selected !== undefined && selected.masterTag !== tagParent.masterTag) {
+      throw new DefinitionPackageError(
+        `destinations.${TAG_PACKAGE_PARENT}`,
+        'The installed tag parent cannot change during an update'
+      )
+    }
+    destinations = { ...destinations, [TAG_PACKAGE_PARENT]: selected ?? tagParent }
+  }
   const next = await prepareDefinitionPackageInstallation(
     verifiedIncoming,
     destinations,
@@ -114,6 +132,7 @@ export async function prepareDefinitionPackageUpdate (
     installed.identities,
     dependencyTree
   )
+  next.installation.draft = draft?.incoming ?? null
   const current = new Map<string, Doc>()
   const supplementary = new Map(supplementaryDocuments.map((doc) => [doc._id, doc]))
   for (const doc of base.documents) {

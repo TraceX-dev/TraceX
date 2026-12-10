@@ -19,6 +19,8 @@ export type {
   DefinitionPackageOwner,
   DefinitionPackageInstallation,
   DefinitionPackageDraft,
+  DefinitionPackageDraftRevision,
+  DefinitionPackageDraftUpdate,
   DefinitionPackageDestination
 } from './types'
 export { getDefinitionPackageInfo, stripDefinitionPackageInfo } from './types'
@@ -38,7 +40,9 @@ export { planDefinitionPackageUpgrade } from './definition-package-plan'
 export { createDefinitionPackageMetadata, createDefinitionPackageExport } from './definition-package-export'
 export {
   prepareDefinitionPackageInstallation,
-  getDefinitionPackageProcessSlots
+  getDefinitionPackageProcessSlots,
+  hasDefinitionPackageTagDestination,
+  TAG_PACKAGE_PARENT
 } from './definition-package-installation'
 export { prepareDefinitionPackageUpdate } from './definition-package-update'
 export {

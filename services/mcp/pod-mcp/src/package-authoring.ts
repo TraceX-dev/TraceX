@@ -11,7 +11,15 @@
 // limitations under the License.
 
 import contact from '@hcengineering/contact'
-import { generateId, type AccountUuid, type Data, type MeasureContext, type Ref } from '@hcengineering/core'
+import {
+  generateId,
+  SortingOrder,
+  type AccountUuid,
+  type Data,
+  type DocumentQuery,
+  type MeasureContext,
+  type Ref
+} from '@hcengineering/core'
 import marketplace, {
   createDefinitionPackageMetadata,
   createDefinitionPackageRelease,
@@ -19,6 +27,7 @@ import marketplace, {
   parseDefinitionPackageSource,
   withDefinitionPackageDependencies,
   resolveDefinitionPackageDependencies,
+  hasDefinitionPackageTagDestination,
   prepareDefinitionPackageTreeInstallation,
   serializeDefinitionPackageRelease,
   DefinitionPackageError,
@@ -44,6 +53,7 @@ import type { TraceXAuthInfo } from './auth'
 import { jsonStructuredText, jsonText } from './mcp'
 import { readPackageAuthoringGuide } from './package-authoring-guide'
 import type { PackageAuthorizer } from './package-authoring-access'
+import { registerPackageAttachmentTool } from './package-attachment'
 import type { WorkspaceConnection, WorkspaceManager } from './workspace'
 import {
   PackageDiscoveryError,
@@ -53,10 +63,13 @@ import {
 } from './package-discovery'
 import {
   packageAuthoringGuideToolId,
+  packageAttachProcessesToolId,
   packageContractsToolId,
   packageCreateVersionDraftToolId,
   packageGetDraftToolId,
+  packageInspectInstalledToolId,
   packageInspectToolId,
+  packageListDraftsToolId,
   packageSaveDraftToolId,
   packageValidateToolId,
   packageAddDependencyToolId
@@ -95,8 +108,8 @@ interface AddDependencyInput {
 const PACKAGE_AUTHORING_CAPABILITIES: Readonly<Record<string, boolean>> = {
   savePrivateDrafts: true,
   prepareInstalledProcessSlotBindings: true,
-  installPackages: false,
-  attachProcessesToCardTypes: false,
+  installPackages: true,
+  attachProcessesToCardTypes: true,
   declareExternalPackageDependencies: true,
   publishPackages: false,
   executeProcesses: false
@@ -156,7 +169,7 @@ async function validatePackageDependencies (
     for (const child of Object.values(node.dependencies)) validate(child)
   }
   validate(resolved)
-  if (release.definition.kind === 'card') {
+  if (release.definition.kind === 'card' && !hasDefinitionPackageTagDestination(release.definition)) {
     await prepareDefinitionPackageTreeInstallation(
       resolved,
       {},
@@ -383,11 +396,13 @@ export function registerPackageAuthoringTools (
         )
       }
       try {
-        const connection = await ctx.with(
-          'connect',
-          {},
-          async () => await manager.getConnection(auth.extra.accountToken, workspace, auth.extra.workspaceId)
-        )
+        const connection = await ctx.with('connect', {}, async () => {
+          // The REST client holds a model snapshot. Attachment and inspection need current definitions.
+          const args = [auth.extra.accountToken, workspace, auth.extra.workspaceId] as const
+          return tool === packageAttachProcessesToolId || tool === packageInspectInstalledToolId
+            ? await manager.getConnection(...args, true)
+            : await manager.getConnection(...args)
+        })
         if (connection.token.account !== auth.extra.account) {
           throw new PackageAuthoringError('account_mismatch', 'The workspace belongs to another account')
         }
@@ -443,6 +458,7 @@ export function registerPackageAuthoringTools (
       }
     })
   registerPackageDiscoveryTools(server, execute, auth, marketplaceUrl)
+  registerPackageAttachmentTool(server, execute, auth, marketplaceUrl)
   const workspace = { type: 'string', minLength: 1, description: `Exact workspace ID from ${meWorkspacesToolId}.` }
   server.registerTool(
     packageAuthoringGuideToolId,
@@ -450,7 +466,7 @@ export function registerPackageAuthoringTools (
       title: 'Read package authoring guide',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       description:
-        'Read the canonical TraceX YAML v2 guide before designing a package. Returns available sections and worked examples. Restricted to administrator-approved authors. AI generation runs in your client.',
+        'Read the canonical TraceX YAML v2 guide before designing a package. Returns available sections and worked examples. For automatic card IDs with a prefix and an incrementing number, read Card identifier prefixes. Restricted to administrator-approved authors. AI generation runs in your client.',
       inputSchema: fromJsonSchema<{ workspace: string, section?: string }>({
         type: 'object',
         properties: {
@@ -477,7 +493,7 @@ export function registerPackageAuthoringTools (
     {
       title: 'List package operation contracts',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      description: `Get installed process methods, triggers and functions for package authoring. Use card_list_master_tags and card_master_tag_details for existing card fields. Contracts do not universally describe optional parameters or execution semantics; consult ${packageAuthoringGuideToolId} and stop on unsupported requirements.`,
+      description: `Get installed process methods, triggers and functions for package authoring. Use card_list_master_tags and card_master_tag_details for existing card fields. For automatic card IDs, read Card identifier prefixes in ${packageAuthoringGuideToolId}. Contracts do not universally describe optional parameters or execution semantics; consult the guide and stop on unsupported requirements.`,
       inputSchema: fromJsonSchema<{ workspace: string }>({
         type: 'object',
         properties: { workspace },
@@ -523,15 +539,69 @@ export function registerPackageAuthoringTools (
       })
   )
   server.registerTool(
+    packageListDraftsToolId,
+    {
+      title: 'Find your package drafts',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      description: `Find your private package drafts in this workspace by their exact display name, or omit name to browse. Use this when the user names a draft or its ID is unknown, including in a new session. If several drafts match, ask which one to edit using their names and modification times. Read the selected draft with ${packageGetDraftToolId} before editing.`,
+      inputSchema: fromJsonSchema<{ workspace: string, name?: string, after?: string, limit?: number }>({
+        type: 'object',
+        properties: {
+          workspace,
+          name: { type: 'string', minLength: 1, maxLength: 200, description: 'Exact draft display name.' },
+          after: {
+            type: 'string',
+            minLength: 1,
+            description: 'The nextCursor from the previous page with the same name filter.'
+          },
+          limit: { type: 'integer', minimum: 1, maximum: 100 }
+        },
+        required: ['workspace'],
+        additionalProperties: false
+      })
+    },
+    async (args) =>
+      await execute(packageListDraftsToolId, args.workspace, async (connection) => {
+        const count = args.limit ?? 30
+        // Storage adapters support string ID ranges; QuerySelector only types numeric ranges.
+        const boundary: Record<string, unknown> = args.after === undefined ? {} : { _id: { $gt: args.after } }
+        const query: DocumentQuery<DefinitionPackageDraft> = {
+          author: connection.token.account,
+          ...(args.name === undefined ? {} : { name: args.name.trim() }),
+          ...boundary
+        }
+        const records = await connection.client.findAll(marketplace.class.DefinitionPackageDraft, query, {
+          sort: { _id: SortingOrder.Ascending },
+          limit: count + 1,
+          projection: { _id: 1, name: 1, revision: 1, modifiedOn: 1 }
+        })
+        return {
+          items: records.slice(0, count).map(({ _id, name, revision, modifiedOn }) => ({
+            draftId: _id,
+            name,
+            revision,
+            modifiedOn
+          })),
+          ...(records.length > count ? { nextCursor: records[count - 1]._id } : {})
+        }
+      })
+  )
+  server.registerTool(
     packageGetDraftToolId,
     {
       title: 'Get package draft',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      description:
-        'Read your own private package draft and its revision before making changes. Does not install or publish.',
+      description: `Read your private package draft and its revision before making changes. If the user supplied a name or you lack the draft ID, find it with ${packageListDraftsToolId} first.`,
       inputSchema: fromJsonSchema<{ workspace: string, draftId: string }>({
         type: 'object',
-        properties: { workspace, draftId: { type: 'string', minLength: 1 } },
+        properties: {
+          workspace,
+          draftId: {
+            type: 'string',
+            minLength: 1,
+            description: `Draft ID from ${packageListDraftsToolId} or a save result.`
+          }
+        },
         required: ['workspace', 'draftId'],
         additionalProperties: false
       })

@@ -12,9 +12,10 @@
 
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { packageAuthoringGuideToolId } from './tools/package/tool-ids'
+import { packageAttachProcessesToolId, packageAuthoringGuideToolId } from './tools/package/tool-ids'
 
 const EXAMPLES = [
+  'change-request.card.yaml',
   'risk-management-reactive.card.yaml',
   'risk-management.card.yaml',
   'review-task.process.yaml',
@@ -23,6 +24,18 @@ const EXAMPLES = [
   'purchase-approval.process.yaml',
   'procurement-workspace.card.yaml'
 ]
+
+const LIVE_ATTACHMENT_GUIDE = `For an existing card type or tag, read card_master_tag_details and inspect the exact Marketplace release with package_inspect. A workspace maintainer or owner with package authoring access can call ${packageAttachProcessesToolId} with the local typeId and the inspected id, author, version and contentHash. Group bindings by process member key and use the inspected externalSlots. Attribute slots use stored field keys and model slots use compatible local IDs. The tool installs every member on the selected type and resolves locked dependencies with their recorded destinations. Check the result with package_inspect_installed. Identical attachments reuse the existing installation.`
+
+function adaptGuideForMcp (guide: string): string {
+  return guide
+    .replace('It never installs or publishes through MCP.', 'Draft writes save the private artifact for review.')
+    .replace('; direct installation and attachment of existing workspace types remain unavailable through MCP.', '.')
+    .replace(
+      'To attach an additional independent package to an existing type without changing a parent package draft, use **Processes → From Marketplace** in the UI.',
+      `${LIVE_ATTACHMENT_GUIDE} The UI also offers **Processes → From Marketplace**.`
+    )
+}
 
 /** Reads the canonical authoring documentation shipped alongside the MCP bundle. */
 export async function readPackageAuthoringGuide (section = 'Start here'): Promise<Record<string, unknown>> {
@@ -35,6 +48,7 @@ export async function readPackageAuthoringGuide (section = 'Start here'): Promis
     directory = resolve(__dirname, '../../../../plugins/process/docs')
     guide = await readFile(resolve(directory, 'authoring.md'), 'utf8')
   }
+  guide = adaptGuideForMcp(guide)
   const headings = [...guide.matchAll(/^(#{1,4}) (.+)$/gm)]
   const sections = headings.map((heading) => heading[2])
   const examples = EXAMPLES.map((name) => `example:${name}`)
@@ -61,7 +75,7 @@ export async function readPackageAuthoringGuide (section = 'Start here'): Promis
           sections,
           examples,
           instructions:
-            'Read Design preferences first, then only relevant sections. To add an existing Marketplace process to a package draft, read Reusing a Marketplace process and use package_add_dependency with the inspected release lock and parent bindings. Resolve technical choices yourself; record assumptions in the review. Validate and save the requested private draft.'
+            'Read Design preferences first, then only relevant sections. Read Reusing a Marketplace process for package_attach_processes on existing card types and package_add_dependency on package drafts. Resolve technical choices yourself; record assumptions in the review. Validate and save the requested private draft.'
         }
       : {})
   }

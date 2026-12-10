@@ -74,6 +74,8 @@ describe('shipped MCP authoring documentation without repository access', () => 
     expect(reuse.content).toEqual(expect.stringContaining('Do not copy, rewrite or embed its graph'))
     expect(reuse.content).toEqual(expect.stringContaining('Processes → From Marketplace'))
     expect(reuse.content).toEqual(expect.stringContaining('package_add_dependency'))
+    expect(reuse.content).toEqual(expect.stringContaining('package_attach_processes'))
+    expect(reuse.content).not.toEqual(expect.stringContaining('remain unavailable through MCP'))
     expect(reuse.content).toEqual(expect.stringContaining('$parent.<member>'))
     expect(reuse).not.toHaveProperty('sections')
     const preferences = await readPackageAuthoringGuide('Design preferences')
@@ -90,5 +92,32 @@ describe('shipped MCP authoring documentation without repository access', () => 
     expect(compiled.docs.filter((doc) => doc._class === 'process:class:Process')).toHaveLength(3)
     expect(await readPackageAuthoringGuide('schema')).toMatchObject({ content: expect.stringContaining('"$schema"') })
     await expect(readPackageAuthoringGuide('example:../../outside.yaml')).rejects.toThrow('Unknown guide section')
+  })
+
+  it('exposes the identifier prefix guide and a card module with a linked sequence', async () => {
+    const section = 'Card identifier prefixes'
+    const exampleName = 'example:change-request.card.yaml'
+    const start = await readPackageAuthoringGuide()
+    expect(start.content).toEqual(expect.stringContaining(section))
+    expect(start.sections).toContain(section)
+    expect(start.examples).toContain(exampleName)
+    expect(await readPackageAuthoringGuide(section)).toMatchObject({
+      content: expect.stringContaining(exampleName)
+    })
+
+    const example = await readPackageAuthoringGuide(exampleName)
+    if (typeof example.content !== 'string') throw new Error('Expected a complete YAML example')
+    const { kind, docs } = compileProcessYaml(example.content)
+    expect(kind).toBe('card')
+    expect(docs.find((doc) => doc._class === 'core:class:CustomSequence')).toMatchObject({
+      _id: 'change_request_sequence',
+      space: 'core:space:Workspace',
+      prefix: 'CCR',
+      sequence: 0
+    })
+    expect(docs.find((doc) => doc._class === 'core:class:Attribute')).toMatchObject({
+      attributeOf: 'change_request',
+      type: { _class: 'core:class:TypeIdentifier', of: 'change_request_sequence' }
+    })
   })
 })

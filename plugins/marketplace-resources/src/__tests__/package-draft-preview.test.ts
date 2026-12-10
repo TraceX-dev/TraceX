@@ -10,8 +10,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import card from '@hcengineering/card'
+import { Hierarchy, type AnyAttribute, type Class, type Doc, type Ref } from '@hcengineering/core'
 import { createDefinitionPackageRelease } from '@hcengineering/marketplace'
-import { createPackageDraftPreview, draftCodeMarkup, draftProcessDiagram } from '../package-draft-preview'
+import { getEmbeddedLabel } from '@hcengineering/platform'
+import {
+  createPackageDraftPreview,
+  draftCodeMarkup,
+  draftFieldGroups,
+  draftProcessDiagram
+} from '../package-draft-preview'
 
 const source = `version: 2
 kind: card
@@ -56,6 +64,50 @@ processes:
 `
 
 describe('package draft preview', () => {
+  it('groups the nearest declaration of a field with its draft or installed type', async () => {
+    const source = `version: 2
+kind: card
+cardTypes:
+  change:
+    label: Change request
+    extends: intake
+    fields:
+      change_scope: { name: scope, label: Scope, type: string }
+  intake:
+    label: Intake
+    extends: installed_parent
+    fields:
+      intake_scope: { name: scope, label: Original scope, type: number }
+      intake_source: { name: source, label: Source, type: string }
+`
+    const release = await createDefinitionPackageRelease({
+      package: { id: 'test/inheritance', version: '1.0.0' },
+      source
+    })
+    const { cards } = createPackageDraftPreview(release)
+    const hierarchy = new Hierarchy()
+    const parent: Partial<Class<Doc>> = { label: getEmbeddedLabel('Installed type'), extends: card.class.Card }
+    const owner: Partial<AnyAttribute> = { _id: 'owner' as Ref<AnyAttribute>, name: 'owner', isCustom: true }
+    const system: Partial<AnyAttribute> = { _id: 'system' as Ref<AnyAttribute>, name: 'system', isCustom: false }
+    jest
+      .spyOn(hierarchy, 'findClass')
+      .mockImplementation((id) => (id === 'installed_parent' ? (parent as Class<Doc>) : undefined))
+    jest.spyOn(hierarchy, 'getOwnAttributes').mockReturnValue(
+      new Map([
+        ['owner', owner as AnyAttribute],
+        ['system', system as AnyAttribute]
+      ])
+    )
+
+    expect(
+      draftFieldGroups(cards[0], cards, hierarchy).map(({ id, fields }) => [id, fields.map(({ name }) => name)])
+    ).toEqual([
+      ['change', ['scope']],
+      ['intake', ['source']],
+      ['installed_parent', ['owner']]
+    ])
+  })
+
   it('keeps card fields and process graphs with their owners, preserving authored branch priority', async () => {
     const release = await createDefinitionPackageRelease({ package: { id: 'test/review', version: '1.0.0' }, source })
     release.definition.docs.reverse()

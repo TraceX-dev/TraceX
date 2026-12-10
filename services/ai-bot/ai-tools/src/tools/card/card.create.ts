@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -19,17 +20,27 @@ import core, {
   fillDefaults,
   generateId,
   MarkupBlobRef,
+  type AnyAttribute,
   type Class,
   type Data,
   type Doc,
   type Hierarchy,
   type Ref
 } from '@hcengineering/core'
+import { translate } from '@hcengineering/platform'
+import { isEmptyMarkup } from '@hcengineering/text'
 import { Type } from 'typebox'
 import { cardMasterTagDetailsTool } from './card.master_tag_details'
 import { cardCreateToolId, cardListMasterTagsToolId, cardListSpacesToolId } from './tool-ids'
-import { isCollaborativeAttribute, isCreatableCardType } from './utils'
-import { AttributeUpdateSchema, createCardContentRef } from '../shared'
+import {
+  getRequiredCardCreateAttributes,
+  isCollaborativeAttribute,
+  isCreatableCardType,
+  isSystemAttribute
+} from './utils'
+import { AttributeUpdateSchema, cardAttributeValueInstructions, createCardContentRef } from '../shared'
+import { type AttributeUpdate } from '../shared/attribute.update'
+import { prepareCardAttributes } from './attribute-values'
 
 export const CreateCardInputSchema = Type.Object(
   {
@@ -39,9 +50,11 @@ export const CreateCardInputSchema = Type.Object(
     masterTagId: Type.String({
       description: `Stable card type or subtype identifier returned by ${cardListMasterTagsToolId} for this space.`
     }),
-    title: Type.String({
-      description: 'Card title.'
-    }),
+    title: Type.Optional(
+      Type.String({
+        description: 'Card title based on the user request. Omit it if the user has not provided enough information.'
+      })
+    ),
     content: Type.Optional(
       Type.String({
         description: 'Initial card collaborative content as HTML.'
@@ -90,7 +103,16 @@ export const CreateCardOutputSchema = Type.Object(
   {
     id: Type.String({
       description: 'Stable identifier of the created card.'
-    })
+    }),
+    appliedDefaults: Type.Optional(
+      Type.Array(
+        Type.Object({
+          key: Type.String({ description: 'Attribute key from the card type details.' }),
+          value: Type.Unknown({ description: 'Default value written on creation.' })
+        }),
+        { description: 'Visible card field defaults applied when the caller omitted a value.' }
+      )
+    )
   },
   {
     description: 'Created card identifier.'
@@ -101,7 +123,18 @@ export const cardCreateTool = createTool({
   name: cardCreateToolId,
   title: 'Create card',
   description:
-    'Create a card. Card collaborative content goes to top-level content as HTML. Master attributes go to attributes; tag mixins are assigned with tags[].attributes.',
+    'Create a card. Card collaborative content goes to top-level content as HTML. ' +
+    'Master attributes go to attributes and tag mixin fields go to tags[].attributes. ' +
+    `Read ${cardMasterTagDetailsTool.name} first. Use values from the request or reliably determined from the request and ` +
+    'lookups. Omit card attributes to use their configured defaults. A nonempty default, including false or 0, ' +
+    'can satisfy a field marked required. Leave unspecified optional fields empty or at their defaults. ' +
+    'Ask one question for all unresolved required fields and any ambiguous values explicitly requested by the user. ' +
+    'For an ambiguous Select, include up to three matching options. Never invent values or use placeholders. ' +
+    'If missing_required_fields is returned, ask about all fields in error.details.missingFields together. ' +
+    'After the answer, retry with the original arguments and the supplied values. ' +
+    'If the card type requires confirmation or creation is known to trigger sending, signing, or accounting, ' +
+    'summarize the proposed card and confirm before calling this tool. Report inferred values and appliedDefaults after creation. ' +
+    cardAttributeValueInstructions,
   inputSchema: CreateCardInputSchema,
   outputSchema: CreateCardOutputSchema,
   annotations: {
@@ -128,8 +161,15 @@ export const cardCreateTool = createTool({
     }
 
     const masterTagId = masterTag._id
-    const cardId = generateId<Card>()
-    const { title } = args
+    const title = args.title ?? ''
+    const missingFields = await findMissingCreateFields(hierarchy, masterTagId, title, attributes)
+    if (missingFields.length > 0) {
+      return toolFail(
+        'Ask the user for all missing required fields in one question. After their reply, retry with the original arguments and the supplied values.',
+        'missing_required_fields',
+        { details: { missingFields } }
+      )
+    }
 
     const data: Data<Card> & Record<string, unknown> = {
       title,
@@ -159,17 +199,9 @@ export const cardCreateTool = createTool({
     // Handle MasterTag attributes
 
     const allAttributes = hierarchy.getAllAttributes(masterTagId, core.class.Doc)
-
-    for (const attr of attributes) {
-      const attribute = allAttributes.get(attr.key)
-      if (attribute === undefined) {
-        return toolFail(`Attribute not found: ${attr.key}`, 'invalid_attribute')
-      }
-      if (isCollaborativeAttribute(attribute)) {
-        return toolFail(`Collaborative attribute is not supported in attributes: ${attr.key}`, 'invalid_attribute')
-      }
-      data[attr.key] = attr.value
-    }
+    const prepared = await prepareCardAttributes(toolCtx, allAttributes, attributes, 'invalid_attribute')
+    if (!prepared.ok) return prepared
+    Object.assign(data, prepared.output, { title })
 
     // Handle Tag mixin attributes
 
@@ -190,37 +222,83 @@ export const cardCreateTool = createTool({
       }
 
       const tagAttributes = hierarchy.getOwnAttributes(tagId)
-      const data: Record<string, unknown> = {}
-      for (const attr of tag.attributes ?? []) {
-        if (!tagAttributes.has(attr.key)) {
-          return toolFail(`Attribute not found for tag ${tagId}: ${attr.key}`, 'invalid_attribute')
-        }
-        const attribute = tagAttributes.get(attr.key)
-        if (attribute !== undefined && isCollaborativeAttribute(attribute)) {
-          return toolFail(`Collaborative attribute is not supported for tag ${tagId}: ${attr.key}`, 'invalid_attribute')
-        }
-        data[attr.key] = attr.value
-      }
-      tagMixins.set(tagId, data)
+      const prepared = await prepareCardAttributes(
+        toolCtx,
+        tagAttributes,
+        tag.attributes ?? [],
+        'invalid_attribute',
+        tagId
+      )
+      if (!prepared.ok) return prepared
+      tagMixins.set(tagId, prepared.output)
     }
 
+    const defaultedKeys = Array.from(allAttributes)
+      .filter(
+        ([key, attr]) =>
+          data[key] === undefined &&
+          attr.defaultValue != null &&
+          attr.hidden !== true &&
+          !isSystemAttribute(attr) &&
+          !isCollaborativeAttribute(attr)
+      )
+      .map(([key]) => key)
+    // fillDefaults mutates data in place.
+    const dataWithDefaults = fillDefaults<Card>(hierarchy, data, masterTagId)
+    const appliedDefaults = defaultedKeys.flatMap((key) => (data[key] === undefined ? [] : [{ key, value: data[key] }]))
+
+    const cardId = generateId<Card>()
     try {
-      data.content = await createCardContentRef(toolCtx, masterTagId, cardId, args.content)
+      dataWithDefaults.content = await createCardContentRef(toolCtx, masterTagId, cardId, args.content)
     } catch {
       return toolFail('Could not create card collaborative content', 'collaborative_content_failed')
     }
 
-    const dataWithDefaults = fillDefaults(hierarchy, data, masterTagId)
     await client.createDoc(masterTagId, spaceId, dataWithDefaults, cardId)
 
     for (const [tagId, tagData] of tagMixins) {
       await client.createMixin(cardId, masterTagId, spaceId, tagId, tagData)
     }
 
-    const result = { id: cardId }
+    const result = { id: cardId, ...(appliedDefaults.length > 0 ? { appliedDefaults } : {}) }
     return toolOk(result)
   }
 })
+
+interface MissingCreateField {
+  key: string
+  label: string
+}
+
+async function findMissingCreateFields (
+  hierarchy: Hierarchy,
+  masterTagId: Ref<MasterTag>,
+  title: string,
+  attributes: AttributeUpdate[]
+): Promise<MissingCreateField[]> {
+  const values = new Map(attributes.map(({ key, value }) => [key, value]))
+  const missing = Array.from(getRequiredCardCreateAttributes(hierarchy, masterTagId)).filter(([key, attr]) => {
+    const value: unknown = values.get(key)
+    return !isCreateFieldFilled(hierarchy, attr, value === undefined ? attr.defaultValue : value)
+  })
+
+  const fields = await Promise.all(
+    missing.map(async ([key, attr]) => ({ key, label: await translate(attr.label, {}) }))
+  )
+  return title.trim() === '' ? [{ key: 'title', label: 'Title' }, ...fields] : fields
+}
+
+function isCreateFieldFilled (hierarchy: Hierarchy, attr: AnyAttribute, value: unknown): boolean {
+  // Match the presence checks in CreateCardFields.svelte.
+  if (value == null) return false
+  if (hierarchy.isDerived(attr.type._class, core.class.TypeMarkup)) {
+    return typeof value === 'string' && !isEmptyMarkup(value)
+  }
+  if (typeof value === 'string') return value.trim().length > 0
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (Array.isArray(value)) return value.length > 0
+  return true
+}
 
 function isPossibleMixin (
   hierarchy: Hierarchy,

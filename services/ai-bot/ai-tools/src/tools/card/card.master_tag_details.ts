@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -20,7 +21,7 @@ import { translate } from '@hcengineering/platform'
 import { Type } from 'typebox'
 import { cardCreateToolId, cardListMasterTagsToolId, cardMasterTagDetailsToolId, cardUpdateToolId } from './tool-ids'
 import { AttributeDetailsSchema, buildAttributeDetails } from '../shared'
-import { isCollaborativeAttribute } from './utils'
+import { getRequiredCardCreateAttributes, isCollaborativeAttribute } from './utils'
 
 export const MasterTagDetailsInputSchema = Type.Object(
   {
@@ -61,7 +62,7 @@ export const MasterTagDetailsOutputSchema = Type.Object(
     ),
     attributes: Type.Array(AttributeDetailsSchema, {
       description:
-        'Own and inherited attributes of the selected card type. Use these keys in top-level card attributes. Collaborative attributes are omitted; card content is exposed as top-level HTML content.'
+        'Own and inherited attributes, including custom collaborative fields, creation requirements, and configured defaults. Use top-level title and content for the card title and built-in HTML content.'
     }),
     tags: Type.Array(
       Type.Object(
@@ -82,7 +83,7 @@ export const MasterTagDetailsOutputSchema = Type.Object(
           }),
           attributes: Type.Array(AttributeDetailsSchema, {
             description:
-              'Attributes owned by this tag. Use these ids inside the matching tag attributes. Collaborative attributes are omitted; exposed collaborative content values are HTML.'
+              'Fields declared by this tag, including custom collaborative fields. Configured tag defaults are metadata and are not applied by card creation.'
           })
         },
         {
@@ -103,7 +104,10 @@ export const cardMasterTagDetailsTool = createTool({
   name: cardMasterTagDetailsToolId,
   title: 'Get card type details',
   description:
-    'Returns master tag details, including master attributes and applicable tag mixins with their attributes. Collaborative attributes are omitted; card content is HTML in top-level content fields.',
+    'Read the selected card type before creating a card. Returns card type and tag fields with stable keys, owner IDs, ' +
+    'field types, allowed Select values, Reference targets, creation requirements, and configured defaults. ' +
+    'Custom collaborative fields are included. Card title is always required at creation. ' +
+    'Built-in card content is HTML in the top-level content field.',
   inputSchema: MasterTagDetailsInputSchema,
   outputSchema: MasterTagDetailsOutputSchema,
   annotations: {
@@ -123,6 +127,7 @@ export const cardMasterTagDetailsTool = createTool({
 
     const versionable = hierarchy.classHierarchyMixin(masterTag._id, core.mixin.VersionableClass)
     const attributes = hierarchy.getAllAttributes(masterTagId, core.class.Doc)
+    const requiredAttributes = getRequiredCardCreateAttributes(hierarchy, masterTagId)
     const tags = await getApplicableTags(client, hierarchy, masterTagId)
 
     const result = {
@@ -136,8 +141,12 @@ export const cardMasterTagDetailsTool = createTool({
       attributes: await Promise.all(
         attributes
           .entries()
-          .filter(([, attr]) => !isCollaborativeAttribute(attr))
-          .map(([, attr]) => buildAttributeDetails(toolCtx, attr))
+          .filter(([, attr]) => attr.isCustom === true || !isCollaborativeAttribute(attr))
+          .map(async ([key, attr]) => {
+            const isTitle = key === 'title'
+            const details = await buildAttributeDetails(toolCtx, attr, isTitle || requiredAttributes.has(key))
+            return isTitle ? { ...details, nullable: false } : details
+          })
           .toArray()
       ),
       tags: await Promise.all(
@@ -152,7 +161,7 @@ export const cardMasterTagDetailsTool = createTool({
               hierarchy
                 .getOwnAttributes(tag._id)
                 .entries()
-                .filter(([, attr]) => !isCollaborativeAttribute(attr))
+                .filter(([, attr]) => attr.isCustom === true || !isCollaborativeAttribute(attr))
                 .map(([, attr]) => buildAttributeDetails(toolCtx, attr))
                 .toArray()
             )

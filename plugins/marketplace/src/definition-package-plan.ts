@@ -20,6 +20,29 @@ import {
 import { compareDefinitionPackageDefinitions } from './definition-package-model'
 import type { DefinitionPackageRelease, DefinitionPackageUpgradePlan } from './definition-package-types'
 
+/** Validates the update identity and version after both snapshots have been verified. */
+export function validateDefinitionPackageUpgrade (
+  base: DefinitionPackageRelease,
+  next: DefinitionPackageRelease,
+  newerDraftRevision = false
+): number {
+  if (base.package.id !== next.package.id) {
+    throw new DefinitionPackageError('package.id', 'Cannot upgrade a different package')
+  }
+  if (base.package.author !== next.package.author) {
+    throw new DefinitionPackageError('package.author', 'A package update must retain its original author')
+  }
+  if (base.definition.kind !== next.definition.kind) {
+    throw new DefinitionPackageError('source.kind', 'Cannot change the installed definition kind')
+  }
+  const precedence = compareDefinitionPackageVersions(next.package.version, base.package.version)
+  if (precedence < 0) throw new DefinitionPackageError('package.version', 'Downgrades require a separate rollback plan')
+  if (precedence === 0 && base.contentHash !== next.contentHash && !newerDraftRevision) {
+    throw new DefinitionPackageError('package.version', 'Cannot replace release content at the same SemVer precedence')
+  }
+  return precedence
+}
+
 /** Performs read-only B/L/N comparison using logical package identities, not arbitrary workspace storage ids. */
 export async function planDefinitionPackageUpgrade (
   installed: DefinitionPackageRelease,
@@ -37,20 +60,7 @@ export async function planDefinitionPackageUpgrade (
         })
     )
   )
-  if (base.package.id !== next.package.id) {
-    throw new DefinitionPackageError('package.id', 'Cannot upgrade a different package')
-  }
-  if (base.package.author !== next.package.author) {
-    throw new DefinitionPackageError('package.author', 'A package update must retain its original author')
-  }
-  if (base.definition.kind !== next.definition.kind) {
-    throw new DefinitionPackageError('source.kind', 'Cannot change the installed definition kind')
-  }
-  const precedence = compareDefinitionPackageVersions(next.package.version, base.package.version)
-  if (precedence < 0) throw new DefinitionPackageError('package.version', 'Downgrades require a separate rollback plan')
-  if (precedence === 0 && base.contentHash !== next.contentHash) {
-    throw new DefinitionPackageError('package.version', 'Cannot replace release content at the same SemVer precedence')
-  }
+  validateDefinitionPackageUpgrade(base, next)
   const local =
     localSource === undefined ? base.definition : compileProcessYaml(parseDefinitionPackageSource(localSource).source)
   if (local.kind !== base.definition.kind) {

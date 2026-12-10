@@ -13,6 +13,7 @@
 -->
 <script lang="ts">
   import core, { type Doc, type Ref } from '@hcengineering/core'
+  import { TAG_PACKAGE_PARENT } from '@hcengineering/marketplace'
   import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
   import { getClient } from '@hcengineering/presentation'
   import type { AuthoringNativeDocument } from '@hcengineering/process'
@@ -26,6 +27,7 @@
 
   function label (id: unknown): IntlString {
     if (typeof id !== 'string') return getEmbeddedLabel('—')
+    if (id === TAG_PACKAGE_PARENT) return core.string.TargetClass
     const definition = documents.find((doc) => doc._id === id)
     const installed = getClient()
       .getModel()

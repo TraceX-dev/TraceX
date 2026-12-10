@@ -55,6 +55,11 @@ export function getInviteRoleLabel (role: AccountRole): IntlString {
   }
 }
 
+/** Shortens an invite id to its first and last digits, enough to match it with a link by eye. */
+export function formatInviteId (id: string): string {
+  return id.length > 8 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id
+}
+
 export function formatInviteDate (value: number): string {
   return new Date(value).toLocaleString(undefined, {
     day: 'numeric',

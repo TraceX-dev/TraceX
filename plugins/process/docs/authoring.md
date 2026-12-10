@@ -32,6 +32,7 @@ Turn the manager's business request into a validated private draft. Choose techn
 | Working independently for a manager | Manager-facing authoring |
 | Design defaults and reactive calculations | Design preferences |
 | YAML syntax and validation limits | YAML contract; Validation boundaries |
+| Card IDs with a prefix and an incrementing number | Card identifier prefixes |
 | Tasks, card selection and relations | Initiator and manual actions; Choosing and linking cards |
 | Actual child executions and cancellation | Repeating and stopping a child process |
 | Adding an existing Marketplace process to a card type | Reusing a Marketplace process |
@@ -54,6 +55,7 @@ Give the manager a concise account of the resulting behavior. Keep technical fie
 
 | Worked definition | Purpose |
 | --- | --- |
+| [`change-request.card.yaml`](./examples/change-request.card.yaml) | Card type with automatic IDs `CCR-1`, `CCR-2`, and so on |
 | [`risk-management-reactive.card.yaml`](./examples/risk-management-reactive.card.yaml) | Default risk example: text prefixes, three independent reactive processes and an asymmetric decision formula |
 | [`risk-management.card.yaml`](./examples/risk-management.card.yaml) | Multiplicative matrix policy and serialization example; equally valid for its own target matrix |
 | [`review-task.process.yaml`](./examples/review-task.process.yaml) | Standalone slots, task group and completion wait |
@@ -73,6 +75,8 @@ Approved managers can use the existing [TraceX MCP service](../../../services/mc
 Before creating new logic, use `package_search` to find reusable Marketplace packages, `package_releases` to list versions, and `package_inspect` to read a verified release and its process contracts. Use `package_installed` and `package_inspect_installed` to inspect actual local process identities and current graphs. Catalog member names are logical release identities. Use compatible installed processes as explicit process-slot bindings only when the business requirement needs a child execution; to add a process to a card type, follow Reusing a Marketplace process. Include original author, package ID, selected version and installation bindings in the review. Marketplace access uses the authenticated account and preserves private-package restrictions.
 
 The service compiles against the installed model, exports a portable definition with explicit outputs, assigns authenticated authorship and package metadata, and saves only a private draft. It never installs or publishes through MCP. Managers review drafts under **Settings → Package drafts**; existing UI flows handle installation and publication. Draft validation has the same limits described under [Validation boundaries](#validation-boundaries), and does not replace destination binding checks or manual execution.
+
+For a Select field on an installed card type or tag, get its ID with `card_master_tag_details` and use `card_type_add_field`. Pass `type: {"kind":"enum","name":"Priority","values":["Low","High"]}` to create the enum and field together. To reuse an enum, get its ID from `card_list_enums` and pass `type: {"kind":"enum","enumId":"<enum-id>"}`. Use `card_create_enum` to create a workspace enum on its own. For card module drafts, declare enums in the YAML `enums` map.
 
 ### Reusing a Marketplace process
 
@@ -96,9 +100,11 @@ dependencies:
           approvers: approvers
 ```
 
-Here `purchase` is the logical identity of a type declared in the immediate parent package. `$parent.<member>` is supported in dependency `masterTag` and binding values for model identities such as classes, associations or processes. Attribute slots use the actual stored field name (`approvers` in the example), not the field document's logical identity. Ordinary workspace IDs remain explicit literals. There are no implicit sibling, ancestor or transitive reference namespaces. Every process member of a process dependency needs a destination and all required external bindings; a card-module dependency has `destinations: {}` and creates its own types. Dependencies of that card module use its own `$parent` namespace. These references are resolved only by the Marketplace package layer; ordinary process/card YAML editors do not install packages or resolve dependencies.
+Here `purchase` is the logical identity of a type declared in the immediate parent package. `$parent.<member>` is supported in dependency `masterTag` and binding values for model identities such as classes, associations or processes. Attribute slots use the actual stored field name (`approvers` in the example), not the field document's logical identity. Ordinary workspace IDs remain explicit literals. There are no implicit sibling, ancestor or transitive reference namespaces. Every process member of a process dependency needs a destination and all required external bindings. A card-module dependency that creates all its destination types uses `destinations: {}`. Dependencies of that card module use its own `$parent` namespace. These references are resolved only by the Marketplace package layer; ordinary process/card YAML editors do not install packages or resolve dependencies.
 
-MCP resolves every dependency using the authenticated account's Marketplace permissions, verifies the exact author/ID/version/hash, checks installed operation contracts and rejects cycles, conflicting versions/hashes and oversized graphs (at most 100 package instances and 16 levels). For a card-module draft it also prepares the complete tree in memory to validate process destinations and field bindings against the new types. A standalone process draft may still need destination bindings at UI installation; compilation does not prove runtime behavior. No dependency graph is copied into the parent source.
+A standalone tag dependency with `extends: __MASTER_TAG__` uses the single destination `destinations: {__MASTER_TAG__: {masterTag: $parent.purchase, bindings: {}}}`. All root tags that declare this parent use the same destination.
+
+MCP resolves every dependency using the authenticated account's Marketplace permissions, verifies the exact author/ID/version/hash, checks installed operation contracts and rejects cycles, conflicting versions/hashes and oversized graphs (at most 100 package instances and 16 levels). For a card module that defines its own destination types, MCP also prepares the complete tree in memory to validate process destinations and field bindings. Standalone process and tag drafts may need a destination selected during UI installation. Compilation does not prove runtime behavior. No dependency graph is copied into the parent source.
 
 Review the result under **Settings → Package drafts → Package dependencies**. The UI shows pinned releases, destinations and available process graphs. Missing catalog access is shown explicitly; the draft and its source remain readable. A maintainer/owner installs the parent through the existing package installation dialog. The installer rechecks access, downloads the exact releases and prepares the whole tree before writing. Types are created before their dependent processes in one workspace batch, with a separate installation record per package instance. There is no partially successful installation if a dependency or binding is invalid. Different installations remain independent, even when the same release is used twice.
 
@@ -107,6 +113,8 @@ Parent updates review nested process changes and local conflicts together while 
 If a process is already installed on the intended workspace type, inspect it with `package_installed` / `package_inspect_installed` and avoid creating a duplicate. To attach an additional independent package to an existing type without changing a parent package draft, use **Processes → From Marketplace** in the UI. For a request to launch a child execution, use a compatible installed process ID in an explicit process slot and verify `RunSubProcess`, completion and data-exchange contracts separately. Dependency installation does not imply child execution, sequencing, result aggregation or runtime version pinning.
 
 ### Editing packages and creating versions
+
+When the user names a private draft and its ID is unknown, call `package_list_drafts` in the selected workspace with the exact display `name`, or omit `name` to browse. If several drafts match, ask the user to choose using their modification times. Use the selected `draftId` to read its current source and revision with `package_get_draft`.
 
 MCP supports two different edits. Do not confuse the private draft revision with the package release version:
 
@@ -511,6 +519,24 @@ Attribute slots bind to actual `Attribute.name` values, not attribute document i
 
 Standalone imports generate fresh graph/action/result/context identities. Card module file imports retain their declared native identities, like JSON. The card editor's Create new action clones the module with fresh identities and consistent references. Save current process retains the selected process id, owner and rank and replaces its graph; active executions are not migrated.
 
+### Card identifier prefixes
+
+For a request such as “ID = CCR- plus an incrementing number”, declare a card module with `kind: card`. In the card type's `fields`, use `type: {class: core.TypeIdentifier, of: change_request_sequence}`. The `of` value is the block name of the sequence declared in the top-level `sequences` map. That block represents a `CustomSequence` in `core:space:Workspace` with `attachedTo: core:class:CustomSequence`, `prefix: CCR`, and `sequence: 0`. The server adds the hyphen and fills the ID field when a new card is created without a supplied value. The card's internal `_id` is generated separately.
+
+Read [`change-request.card.yaml`](./examples/change-request.card.yaml) for a complete definition. Through MCP, request `example:change-request.card.yaml` from `package_authoring_guide`, then submit the adapted module to `package_validate`. Check the sequence's `prefix` and the field's `type.of` in the returned YAML before saving the private draft with `package_save_draft`. A new Marketplace installation starts its own counter at zero. After installation through the UI, create two cards and check that the ID field shows `CCR-1` and `CCR-2`.
+
+A standalone process (`kind: process`) can read the Identifier field configured on its destination card type. For an already installed type, use the Identifier field editor in TraceX to configure the prefix. The field types listed by `card_type_add_field` apply to direct workspace edits through that tool.
+
+### Calculated fields and compound identifiers
+
+In the card field editor, enable **Calculated field** on a text, number, or boolean field. Insert fields from the same card using their display labels, for example `[Quantity] * [Unit price]`. Use `+`, `-`, `*`, `/`, comparisons, `if(condition, yes, no)`, and `concat(...)`. The editor resolves labels to stored field names when saving. It shows the current labels when reopened, so renaming a field preserves its formula references. An asynchronous trigger recalculates ordinary formulas after card writes and stores the results. A missing input to the evaluated branch clears the result, and dependent formulas evaluate in order. A process that needs the new result can observe changes to the calculated field with `WhenFieldChanges`.
+
+Enable **Compound identifier** on an Identifier field to assemble its value from literal text, field labels in brackets, and one counter. In the editor, `REQ-[Region]-[counter:3]-[Department]` uses a minimum of three digits for the counter. The editor resolves labels to stored field names when saving. Select the fields that define a series under **Number separately by**. For example, a series grouped by Region shares numbering across departments within each region. Choose **Card type** to separate the series by the card's concrete type. An empty group uses one series for that Identifier field.
+
+The server assigns an ID when all its template and grouping fields have values. When an ID depends on a formula, the server evaluates its required formulas from the current inputs and saves their results with the ID. Later edits keep the assigned ID. Concurrent writes to a series receive distinct numbers. Failed writes and overlapping formats may leave gaps. Existing cards acquire generated values when the server next processes a card write.
+
+In a v2 card module, add `formula` to a field definition, or add `identifierFormat: {template: 'REQ-{region}-{counter:3}-{department}', groupBy: [region]}` to an Identifier field. For a compound Identifier use `type: {class: core.TypeIdentifier}`. Set `readonly: true` and `automationOnly: true` on generated fields. Use `_class` in `groupBy` to group by card type. Formula references, placeholders, and group keys use the field's stored `name`.
+
 ### Examples and manual import
 
 - [`risk-management-reactive.card.yaml`](./examples/risk-management-reactive.card.yaml): the default Risk management module. Import it, check all 25 cells in Worked risk management example and the same-sum change `1/5 ↔ 5/1`. Three independent processes exchange fields, not child calls.
@@ -524,7 +550,8 @@ Native JSON examples below document generated model shapes and existing import b
 ### Export and UI editor usage
 
 - **Card types:** The type settings export menu offers JSON and YAML. The YAML editor button in the type list starts a new module; the button beside a type's export opens its supported definition as a draft for a new type.
-- **Card module scope:** JSON, YAML and package exports include the selected types, their subtypes and tags, and their direct associations. For every connected card type or tag, export follows the same rules recursively. Subtype and association traversal stops at the platform base class `card:class:Card`. Ancestors, non-card association endpoints and types referenced only by fields or processes are included as individual definitions, with their fields and processes. Required field and process dependencies are followed transitively.
+- **Card module scope:** A full module export includes the selected types, their subtypes and tags, and their direct associations. For every connected card type or tag, export follows the same rules recursively. Subtype and association traversal stops at the platform base class `card:class:Card`. Ancestors, non-card association endpoints and types referenced only by fields or processes are included as individual definitions, with their fields and processes. Required field and process dependencies are followed transitively.
+- **Standalone tag package:** Use **Make package** in the tag settings. This export includes the tag, its nested tags, their own fields, processes and relations. The original parent is represented by `extends: __MASTER_TAG__` on the root tag. Choose an installed card type or tag as the parent during installation. Package updates reuse that destination. References to other workspace types remain explicit and must resolve in the destination workspace.
 - **Processes:** The export menu offers JSON with slots, JSON without slots, and YAML DSL. The process section's YAML editor button starts a new standalone draft. The button in an existing process opens its supported definition with detected field bindings.
 - **Editing:** The dialog adapts to the viewport, wraps footer actions and keeps the text area and diagnostics inside its available height. The monospace editor highlights YAML keys, strings, numbers and comments, and supports two-space Tab insertion. It validates YAML syntax and the complete DSL contract on each change. Parser errors include line/column; semantic errors identify the property path and the location of its nearest authored block. Invalid drafts cannot be applied, but can be downloaded for later editing. Open YAML file replaces the draft.
 - **Applying:** Create new definition routes through the existing card or process import flow. Processes request slot bindings. Save current process is available when opened from a process; it updates that process and replaces its graph in one apply operation. The slot dialog prefills previously detected bindings; changed slots can be rebound. Cancelling it keeps the draft open. Saving does not inspect or migrate active executions.

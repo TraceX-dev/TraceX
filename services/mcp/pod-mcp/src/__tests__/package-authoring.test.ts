@@ -14,6 +14,7 @@ import contact from '@hcengineering/contact'
 import type { MasterTag } from '@hcengineering/card'
 import core, {
   NoMetricsContext,
+  SortingOrder,
   type AccountUuid,
   type Hierarchy,
   type ModelDb,
@@ -74,6 +75,7 @@ function fixture (
   getConnection: jest.Mock
   createDoc: jest.Mock
   updateDoc: jest.Mock
+  findAll: jest.Mock
   findOne: jest.Mock
   apply: jest.Mock
   match: jest.Mock
@@ -105,6 +107,7 @@ function fixture (
   const match = jest.fn()
   const commit = jest.fn().mockResolvedValue({ result: true })
   const apply: jest.Mock = jest.fn(() => ({ createDoc, updateDoc, commit, match, notMatch: jest.fn() }))
+  const findAll = jest.fn().mockResolvedValue([])
   const findOne: jest.Mock = jest.fn(async (clazz: string) => {
     if (clazz === contact.class.Person) return { _id: 'person' }
     if (clazz === contact.class.PersonSpace) return { _id: 'private-space', private: true, members: [author] }
@@ -113,6 +116,7 @@ function fixture (
   const client: Partial<TxOperations> = {
     getModel: () => model as ModelDb,
     getHierarchy: () => hierarchy as Hierarchy,
+    findAll,
     findOne,
     apply
   }
@@ -144,7 +148,7 @@ function fixture (
     ) => Promise<CallToolResult>
     return await invokeTool({ workspace: 'workspace', ...args })
   }
-  return { call, getConnection, createDoc, updateDoc, findOne, apply, match, commit, operations, context }
+  return { call, getConnection, createDoc, updateDoc, findAll, findOne, apply, match, commit, operations, context }
 }
 
 function input (): Record<string, unknown> {
@@ -173,7 +177,7 @@ function draft (release: string): DefinitionPackageDraft {
 
 describe('MCP package authoring', () => {
   it.each(['package_authoring_guide', 'package_contracts', 'package_validate'])(
-    'reports the supported draft workflow and unavailable attachment operations in %s',
+    'reports the draft and workspace attachment capabilities in %s',
     async (name) => {
       const ws = fixture()
       const result = await ws.call(name, { source })
@@ -182,8 +186,8 @@ describe('MCP package authoring', () => {
         capabilities: {
           savePrivateDrafts: true,
           prepareInstalledProcessSlotBindings: true,
-          installPackages: false,
-          attachProcessesToCardTypes: false,
+          installPackages: true,
+          attachProcessesToCardTypes: true,
           declareExternalPackageDependencies: true,
           publishPackages: false,
           executeProcesses: false
@@ -218,6 +222,7 @@ describe('MCP package authoring', () => {
     'package_authoring_guide',
     'package_contracts',
     'package_validate',
+    'package_list_drafts',
     'package_get_draft',
     'package_save_draft',
     'package_create_version_draft',
@@ -230,6 +235,7 @@ describe('MCP package authoring', () => {
       expect.objectContaining({ text: expect.stringContaining('package_authoring_forbidden') })
     ])
     expect(ws.getConnection).not.toHaveBeenCalled()
+    expect(ws.findAll).not.toHaveBeenCalled()
     expect(ws.apply).not.toHaveBeenCalled()
   })
 
@@ -306,18 +312,88 @@ describe('MCP package authoring', () => {
     expect(JSON.stringify(result)).toContain('draft_not_found')
   })
 
-  it('retains package identity and uses an optimistic revision condition when editing a draft', async () => {
+  it('lists separate matches for duplicate names and paginates without returning source or review', async () => {
     const ws = fixture()
-    await ws.call('package_save_draft', input())
-    const current = draft(ws.createDoc.mock.calls[0][2].release)
+    const first = draft('release source')
+    const second: DefinitionPackageDraft = {
+      ...first,
+      _id: 'second-draft' as Ref<DefinitionPackageDraft>,
+      modifiedOn: 20
+    }
+    ws.findAll.mockResolvedValueOnce([first, second]).mockResolvedValueOnce([second])
+
+    const page = await ws.call('package_list_drafts', { name: ' Review ', limit: 1 })
+    expect(page.structuredContent).toEqual(
+      expect.objectContaining({
+        nextCursor: first._id,
+        items: [{ draftId: first._id, name: first.name, revision: first.revision, modifiedOn: first.modifiedOn }]
+      })
+    )
+    expect(ws.findAll).toHaveBeenNthCalledWith(
+      1,
+      marketplace.class.DefinitionPackageDraft,
+      { author, name: first.name },
+      {
+        sort: { _id: SortingOrder.Ascending },
+        limit: 2,
+        projection: { _id: 1, name: 1, revision: 1, modifiedOn: 1 }
+      }
+    )
+
+    const next = await ws.call('package_list_drafts', { name: first.name, after: first._id })
+    expect(next.structuredContent).toEqual(
+      expect.objectContaining({
+        items: [{ draftId: second._id, name: second.name, revision: second.revision, modifiedOn: second.modifiedOn }]
+      })
+    )
+    expect(next.structuredContent).not.toHaveProperty('nextCursor')
+    expect(ws.findAll).toHaveBeenNthCalledWith(
+      2,
+      marketplace.class.DefinitionPackageDraft,
+      { author, name: first.name, _id: { $gt: first._id } },
+      expect.objectContaining({ limit: 31 })
+    )
+    const empty = await ws.call('package_list_drafts')
+    expect(empty.structuredContent).toMatchObject({ items: [] })
+    expect(ws.findAll).toHaveBeenNthCalledWith(
+      3,
+      marketplace.class.DefinitionPackageDraft,
+      { author },
+      expect.anything()
+    )
+    expect(ws.apply).not.toHaveBeenCalled()
+  })
+
+  it('finds a saved draft by name in a new session and updates it at its current revision', async () => {
+    const initial = fixture()
+    await initial.call('package_save_draft', input())
+    const [, , data, id] = initial.createDoc.mock.calls[0]
+    const current: DefinitionPackageDraft = { ...draft(data.release), _id: id, name: data.name }
     const original = await parseDefinitionPackageRelease(current.release)
+
+    const ws = fixture()
+    ws.findAll.mockResolvedValue([current])
     ws.findOne.mockImplementation(async (clazz: string) => {
       if (clazz === marketplace.class.DefinitionPackageDraft) return current
       if (clazz === contact.class.Person) return { _id: 'person' }
       return { _id: 'private-space', private: true, members: [author] }
     })
-    ws.createDoc.mockClear()
-    const result = await ws.call('package_save_draft', { ...input(), draftId: current._id, expectedRevision: 1 })
+    const found = await ws.call('package_list_drafts', { name: current.name })
+    expect(found.structuredContent).toMatchObject({
+      items: [{ draftId: current._id, name: current.name, revision: 1, modifiedOn: 10 }]
+    })
+    const {
+      items: [selected]
+    } = found.structuredContent as { items: Array<{ draftId: string }> }
+    const read = await ws.call('package_get_draft', { draftId: selected.draftId })
+    expect(read.structuredContent).toMatchObject({ draftId: current._id, revision: 1, source: original.source })
+    const { draftId, revision } = read.structuredContent as { draftId: string, revision: number }
+    const result = await ws.call('package_save_draft', {
+      ...input(),
+      review: 'Updated acceptance scenarios.',
+      draftId,
+      expectedRevision: revision
+    })
     expect(result.structuredContent).toMatchObject({ revision: 2, package: { id: original.package.id, author } })
     expect(ws.match).toHaveBeenCalledWith(current._class, { _id: current._id, author, revision: 1, modifiedOn: 10 })
     expect(ws.createDoc).not.toHaveBeenCalled()

@@ -17,7 +17,10 @@
   import marketplace, {
     parseDefinitionPackageRelease,
     getDefinitionPackageProcessSlots,
+    hasDefinitionPackageTagDestination,
+    TAG_PACKAGE_PARENT,
     type DefinitionPackageDestination,
+    type DefinitionPackageDraft,
     type DefinitionPackageInstallation,
     type DefinitionPackageRelease,
     type ResolvedDefinitionPackage
@@ -36,11 +39,13 @@
 
   export let source: string
   export let masterTag: Ref<MasterTag> | undefined = undefined
+  export let draft: DefinitionPackageDraft | undefined = undefined
 
   const dispatch = createEventDispatcher<{ close: boolean }>()
   let release: DefinitionPackageRelease | undefined
   let resolved: ResolvedDefinitionPackage | undefined
   let members: Process[] = []
+  let tagParent = false
   let existing: DefinitionPackageInstallation[] = []
   let destinations: Record<string, DefinitionPackageDestination> = {}
   let busy = false
@@ -50,12 +55,15 @@
     void parseDefinitionPackageRelease(source)
       .then(async (value) => {
         release = value
+        tagParent = hasDefinitionPackageTagDestination(value.definition)
         members =
           value.definition.kind === 'process'
             ? (value.definition.docs.filter((doc) => doc._class === process.class.Process) as unknown as Process[])
             : []
         if (masterTag !== undefined && value.definition.kind === 'process') {
           destinations = Object.fromEntries(members.map((member) => [member._id, { masterTag, bindings: {} }]))
+        } else if (masterTag !== undefined && tagParent) {
+          destinations = { [TAG_PACKAGE_PARENT]: { masterTag, bindings: {} } }
         }
         existing = (await getClient().findAll(marketplace.class.DefinitionPackageInstallation, {})).filter(
           (installation) =>
@@ -73,7 +81,7 @@
     busy = true
     error = ''
     try {
-      await installDefinitionPackage(release, destinations)
+      await installDefinitionPackage(release, destinations, draft)
       dispatch('close', true)
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -85,6 +93,7 @@
   $: canInstall =
     release !== undefined &&
     resolved !== undefined &&
+    (!tagParent || destinations[TAG_PACKAGE_PARENT] !== undefined) &&
     members.every((member) => {
       const target = destinations[member._id]
       return (
@@ -124,7 +133,7 @@
               kind="secondary"
               disabled={busy}
               on:click={() =>
-                showPopup(DefinitionPackageUpdatePopup, { source, installation }, 'centered', (result) => {
+                showPopup(DefinitionPackageUpdatePopup, { source, installation, draft }, 'centered', (result) => {
                   if (result === true) dispatch('close', true)
                 })}
             />
@@ -132,14 +141,21 @@
         {/each}
       {/if}
       {#if release.definition.kind === 'card'}
-        <div class="flex-col flex-gap-2">
-          <span class="text-sm content-dark-color"><Label label={card.string.MasterTags} /></span>
-          {#each release.definition.docs.filter((doc) => doc._class === card.class.MasterTag || doc._class === card.class.Tag) as type (type._id)}
-            <span>{String(type.label ?? type._id).replace(/^embedded:embedded:/, '')}</span>
-          {/each}
-        </div>
+        {#each [card.class.MasterTag, card.class.Tag] as classId (classId)}
+          {@const types = release.definition.docs.filter((doc) => doc._class === classId)}
+          {#if types.length > 0}
+            <div class="flex-col flex-gap-2">
+              <span class="text-sm content-dark-color">
+                <Label label={classId === card.class.Tag ? card.string.Tags : card.string.MasterTags} />
+              </span>
+              {#each types as type (type._id)}
+                <span>{String(type.label ?? type._id).replace(/^embedded:embedded:/, '')}</span>
+              {/each}
+            </div>
+          {/if}
+        {/each}
       {/if}
-      <PackageProcessDestinations {members} bind:destinations {busy} />
+      <PackageProcessDestinations {members} {tagParent} bind:destinations {busy} />
       <PackageDependencies {release} {resolved} />
     {/if}
     {#if error}<div data-id="package-install-error"><Notice label={getEmbeddedLabel(error)} kind="error" /></div>{/if}

@@ -362,7 +362,7 @@ export async function OnToDoUpdate (txes: Tx[], control: TriggerControl): Promis
     const title = updTx.operations.title
     const description = updTx.operations.description
     const visibility = updTx.operations.visibility
-    if (doneOn != null) {
+    if (doneOn != null && updTx.operations.closedByExecution !== true) {
       const todo = (await control.findAll(control.ctx, time.class.ToDo, { _id: updTx.objectId }))[0]
       if (todo === undefined) {
         continue

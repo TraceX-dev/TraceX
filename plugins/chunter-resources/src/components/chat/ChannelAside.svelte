@@ -14,8 +14,15 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import core, { getCurrentAccount, Ref, notEmpty, AccountUuid, type UserGroup } from '@hcengineering/core'
-  import presentation, { createQuery } from '@hcengineering/presentation'
+  import core, {
+    getCurrentAccount,
+    Ref,
+    notEmpty,
+    AccountUuid,
+    supportsUserGroups,
+    type UserGroup
+  } from '@hcengineering/core'
+  import presentation, { createQuery, getClient } from '@hcengineering/presentation'
   import { Label, showPopup, tooltip } from '@hcengineering/ui'
 
   import { Channel, ChunterSpace, ObjectChatPanel } from '@hcengineering/chunter'
@@ -24,6 +31,7 @@
     EmployeeBox,
     employeeRefByAccountUuidStore,
     SelectUsersPopup,
+    SpaceUserGroupsEditor,
     employeeByIdStore,
     getPersonRefByPersonIdCb
   } from '@hcengineering/contact-resources'
@@ -37,6 +45,7 @@
   export let object: ChunterSpace
   export let objectChatPanel: ObjectChatPanel | undefined
 
+  const hierarchy = getClient().getHierarchy()
   const socialStrings = getCurrentAccount().socialIds
 
   let members = new Set<Ref<Person>>()
@@ -145,7 +154,8 @@
         disableDeselectFor: canRemoveMembers ? creatorRemoveDisabled : Array.from(directPersons),
         skipInactive: true,
         selected: directPersons,
-        showStatus: true
+        showStatus: true,
+        withSelectAll: true
       },
       'top',
       (result?: Ref<Person>[]) => {
@@ -157,6 +167,9 @@
   }
   $: canAddMembers = !(object?.archived ?? false) && $permissions.canAddMembers(object)
   $: canRemoveMembers = !(object?.archived ?? false) && $permissions.canRemoveMembers(object)
+  // Only maintainers bind groups, others see the bound ones.
+  $: canManageGroups = !(object?.archived ?? false) && $permissions.canManageWorkspace
+  $: showGroups = supportsUserGroups(hierarchy, object._class) && (canManageGroups || boundGroups.length > 0)
 </script>
 
 <DocAside {object} {objectChatPanel}>
@@ -181,6 +194,23 @@
           width={'100%'}
           showNavigate={false}
           readonly
+        />
+      </div>
+    </div>
+  {/if}
+
+  {#if showGroups}
+    <div class="popupPanel-body__aside-grid" style:margin-top="0">
+      <span class="labelOnPanel" use:tooltip={{ label: core.string.UserGroups }}>
+        <Label label={core.string.UserGroups} />
+      </span>
+      <div class="flex flex-grow min-w-0">
+        <SpaceUserGroupsEditor
+          space={object}
+          readonly={!canManageGroups}
+          kind={'link'}
+          size={'medium'}
+          dataId={'channel-aside-user-groups'}
         />
       </div>
     </div>
