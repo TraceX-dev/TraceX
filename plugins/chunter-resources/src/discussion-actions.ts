@@ -61,7 +61,7 @@ export async function canSetDiscussionWaitingAction (doc?: Doc | Doc[]): Promise
 }
 
 function isDiscussionStatus (value: unknown): value is DiscussionStatus {
-  return Object.values(DiscussionStatus).includes(value)
+  return Object.values(DiscussionStatus).some((status) => status === value)
 }
 
 /**
