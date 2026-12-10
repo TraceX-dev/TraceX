@@ -15,7 +15,13 @@
 -->
 <script lang="ts">
   import { Channel } from '@hcengineering/chunter'
-  import core, { AccountRole, setWorkspaceGuestAutoJoinRoles } from '@hcengineering/core'
+  import { SpaceUserGroupsEditor } from '@hcengineering/contact-resources'
+  import core, {
+    AccountRole,
+    getCurrentAccount,
+    hasAccountRole,
+    setWorkspaceGuestAutoJoinRoles
+  } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import { Button, Label, Toggle } from '@hcengineering/ui'
   import { permissions } from '@hcengineering/view-resources'
@@ -28,6 +34,11 @@
 
   $: readonly = !$permissions.canEditSpace(channel)
   $: canArchive = $permissions.canArchiveSpace(channel)
+  // Only maintainers bind groups, the server rejects others. Guests do not see groups at all.
+  $: canManageGroups = $permissions.canManageWorkspace && !channel.archived
+  $: showGroups =
+    $permissions.canManageWorkspace ||
+    ((channel.groups ?? []).length > 0 && hasAccountRole(getCurrentAccount(), AccountRole.User))
 
   const dispatch = createEventDispatcher()
   const client = getClient()
@@ -57,6 +68,12 @@
 
 {#if channel}
   <div class="flex-col gap-4 p-2">
+    {#if showGroups}
+      <div class="flex-row-center gap-2">
+        <Label label={core.string.UserGroups} />
+        <SpaceUserGroupsEditor space={channel} readonly={!canManageGroups} dataId={'channel-user-groups'} />
+      </div>
+    {/if}
     <div class="flex-col gap-1">
       <div class="flex-row-center gap-2">
         <Label label={core.string.AutoJoin} />
