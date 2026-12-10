@@ -22,7 +22,7 @@ import core, {
   TxFactory,
   WorkspaceEvent
 } from '@hcengineering/core'
-import { ClientSession, getInviteGroups } from '../client'
+import { ClientSession, getInviteAccess } from '../client'
 
 jest.mock('@hcengineering/server-core', () => ({
   ...jest.requireActual('@hcengineering/server-core'),
@@ -195,26 +195,27 @@ describe('ClientSession upload and clean access control', () => {
   })
 })
 
-describe('ClientSession invite groups', () => {
-  it('reads the user groups of the invite from the token', () => {
-    expect(getInviteGroups({ extra: { inviteGroups: 'g1,g2' } })).toEqual(['g1', 'g2'])
-    expect(getInviteGroups({ extra: { inviteGroups: '' } })).toBeUndefined()
-    expect(getInviteGroups({ extra: {} })).toBeUndefined()
-    expect(getInviteGroups({})).toBeUndefined()
+describe('ClientSession invite access', () => {
+  it('reads the access of the invite from the token', () => {
+    expect(getInviteAccess({ extra: { inviteAccess: 'access-1' } })).toBe('access-1')
+    expect(getInviteAccess({ extra: { inviteAccess: '' } })).toBeUndefined()
+    expect(getInviteAccess({ extra: { inviteAccess: ['access-1'] } })).toBeUndefined()
+    expect(getInviteAccess({ extra: {} })).toBeUndefined()
+    expect(getInviteAccess({})).toBeUndefined()
   })
 
-  it('passes the groups to the session context as a grant', () => {
-    const token: any = { account: 'user-1', workspace: 'ws-1', extra: { inviteGroups: 'g1' } }
+  it('passes the access to the session context as a grant', () => {
+    const token: any = { account: 'user-1', workspace: 'ws-1', extra: { inviteAccess: 'access-1' } }
     const account: any = { uuid: 'user-1', role: 'GUEST', primarySocialId: 'social-1', socialIds: ['social-1'] }
     const session = new ClientSession(token, { uuid: 'ws-1', url: 'ws' } as any, account, {} as any, true)
     const { ctx } = makeCtx({})
 
     session.includeSessionContext(ctx)
 
-    expect(ctx.ctx.contextData.grant).toEqual({ spaces: undefined, grantedBy: undefined, groups: ['g1'] })
+    expect(ctx.ctx.contextData.grant).toEqual({ spaces: undefined, grantedBy: undefined, inviteAccess: 'access-1' })
   })
 
-  it('leaves the grant empty without an access grant or invite groups', () => {
+  it('leaves the grant empty without an access link grant or invite access', () => {
     const { ctx } = makeCtx({})
 
     makeSession().includeSessionContext(ctx)

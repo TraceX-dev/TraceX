@@ -16,7 +16,7 @@
 <script lang="ts">
   import core, { AccountRole, getCurrentAccount, hasAccountRole, type Ref, type UserGroup } from '@hcengineering/core'
   import { getResource } from '@hcengineering/platform'
-  import { copyTextToClipboard, createQuery } from '@hcengineering/presentation'
+  import { copyTextToClipboard, createQuery, getClient } from '@hcengineering/presentation'
   import setting, { RoleCapability, settingId } from '@hcengineering/setting'
   import {
     getDefaultInviteRole,
@@ -116,7 +116,12 @@
     creating = true
     linkError = false
     try {
-      const url = await getInviteLink(expHours, emailMask, limit, selectedRole, undefined, groups)
+      // Groups are a workspace matter: they are kept in a workspace document, the invite only refers to it
+      const accessRef =
+        groups.length > 0
+          ? await getClient().createDoc(core.class.InviteAccess, core.space.UserGroups, { groups })
+          : undefined
+      const url = await getInviteLink(expHours, emailMask, limit, selectedRole, undefined, accessRef)
       created = { url, expHours, limit, role: selectedRole, groups, createdOn: Date.now() }
     } catch {
       linkError = true

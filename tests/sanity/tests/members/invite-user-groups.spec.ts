@@ -19,6 +19,7 @@ import core, {
   type AttachedDoc,
   type Class,
   type Data,
+  type InviteAccess,
   type Ref,
   type Space,
   type UserGroup
@@ -32,6 +33,7 @@ import { SignInJoinPage } from '../model/signin-page'
 import { generateId, generateUser, PlatformURI, PlatformUser, PlatformWs } from '../utils'
 import {
   connectOwnerRest,
+  FORBIDDEN,
   connectRest,
   createWorkspaceMember,
   loginAs,
@@ -62,6 +64,8 @@ test.describe('Invite with user groups', () => {
 
   interface Fixture {
     group: Ref<UserGroup>
+    /** Invite access with the group, for invites created through the API. */
+    access: Ref<InviteAccess>
     groupName: string
     channel: Ref<Space>
     message: string
@@ -108,7 +112,19 @@ test.describe('Invite with user groups', () => {
     )
     expect(await owner.tx(post), `post to ${channelName}`).toMatchObject({ ok: true })
 
-    return { group: createGroup.objectId, groupName, channel: createChannel.objectId, message }
+    // What the invite dialog creates when groups are chosen; the invite refers to it
+    const createAccess = owner.factory.createTxCreateDoc(core.class.InviteAccess, core.space.UserGroups, {
+      groups: [createGroup.objectId]
+    })
+    expect(await owner.tx(createAccess), `create invite access for ${groupName}`).toMatchObject({ ok: true })
+
+    return {
+      group: createGroup.objectId,
+      access: createAccess.objectId,
+      groupName,
+      channel: createChannel.objectId,
+      message
+    }
   }
 
   async function groupMembers (owner: WorkspaceRestClient, group: Ref<UserGroup>): Promise<string[]> {
@@ -207,9 +223,13 @@ test.describe('Invite with user groups', () => {
     await withRequest(playwright, async (request) => {
       const api = new ApiEndpoint(request)
       await api.createAccount(guest.email, guest.password, guest.firstName, guest.lastName)
-      const inviteId = await api.createWorkspaceInvite(PlatformUser, OWNER_PASSWORD, PlatformWs, AccountRole.Guest, [
-        fixture.group
-      ])
+      const inviteId = await api.createWorkspaceInvite(
+        PlatformUser,
+        OWNER_PASSWORD,
+        PlatformWs,
+        AccountRole.Guest,
+        fixture.access
+      )
       await api.joinWorkspace(guest.email, guest.password, inviteId, PlatformWs)
     })
 
@@ -241,8 +261,16 @@ test.describe('Invite with user groups', () => {
     await withRequest(playwright, async (request) => {
       const api = new ApiEndpoint(request)
       await expect(
-        api.createWorkspaceInvite(member.email, member.password, PlatformWs, AccountRole.Guest, [fixture.group])
+        api.createWorkspaceInvite(member.email, member.password, PlatformWs, AccountRole.Guest, fixture.access)
       ).rejects.toThrow(/Forbidden/)
+
+      // Nor can the member create the access document itself
+      const client = await connectRest(request, member)
+      const create = client.factory.createTxCreateDoc(core.class.InviteAccess, core.space.UserGroups, {
+        groups: [fixture.group]
+      })
+      expect((await client.tx(create)).error).toContain(FORBIDDEN)
+
       // The same member may still invite without groups
       await expect(
         api.createWorkspaceInvite(member.email, member.password, PlatformWs, AccountRole.Guest)

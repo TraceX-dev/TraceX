@@ -68,6 +68,7 @@ import type {
   TypeAny,
   TypedSpace,
   UserGroup,
+  InviteAccess,
   UserStatus,
   Version
 } from './classes'
@@ -188,6 +189,7 @@ export default plugin(coreId, {
     ClassCollaborators: '' as Ref<Class<ClassCollaborators<Doc>>>,
     Collaborator: '' as Ref<Class<Collaborator>>,
     UserGroup: '' as Ref<Class<UserGroup>>,
+    InviteAccess: '' as Ref<Class<InviteAccess>>,
     ModulePermissionGroup: '' as Ref<Class<ModulePermissionGroup>>
   },
   icon: {

@@ -891,13 +891,13 @@ function getV35Migration (ns: string): [string, string] {
 
 function getV36Migration (ns: string): [string, string] {
   return [
-    'account_db_v36_invite_groups',
+    'account_db_v36_invite_access_ref',
     `
-    -- User groups a member joining by the invite is added to
+    -- Opaque reference to the workspace access given to members joining by the invite; owned by the workspace
     ALTER TABLE ${ns}.invite
-    ADD COLUMN IF NOT EXISTS user_groups TEXT[];
+    ADD COLUMN IF NOT EXISTS access_ref ${types.string};
 
-    -- Invite a member joined by: its groups are applied when the member's employee is activated
+    -- Invite a member joined by: its access is applied when the member's employee is activated
     ALTER TABLE ${ns}.workspace_members
     ADD COLUMN IF NOT EXISTS joined_by_invite ${types.int8};
     `

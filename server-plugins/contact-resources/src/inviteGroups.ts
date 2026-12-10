@@ -23,8 +23,8 @@ import core, {
 import { type TriggerControl } from '@hcengineering/server-core'
 
 /**
- * User groups of the invite the account joined by (`grant.groups`). Missing groups are skipped: the account service
- * can not check them when the invite is created, and a group may be removed after that.
+ * Adds the account to the user groups of the invite it joined by (`grant.inviteAccess`). A removed access
+ * document or group is skipped: the invite outlives them.
  */
 export async function getGrantGroupTxes (
   control: TriggerControl,
@@ -32,8 +32,12 @@ export async function getGrantGroupTxes (
   txFactory: TxFactory,
   grant?: PermissionsGrant
 ): Promise<Tx[]> {
-  const refs = grant?.groups
-  if (refs == null || refs.length === 0) return []
+  const accessRef = grant?.inviteAccess
+  if (accessRef === undefined) return []
+
+  const access = (await control.findAll(control.ctx, core.class.InviteAccess, { _id: accessRef }, { limit: 1 }))[0]
+  const refs = access?.groups ?? []
+  if (refs.length === 0) return []
 
   const groups = await control.findAll(control.ctx, core.class.UserGroup, { _id: { $in: refs } })
   return groups

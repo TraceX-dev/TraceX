@@ -39,7 +39,8 @@ import {
   type Tx,
   type TxAccessLevel,
   type TypedSpace,
-  type UserGroup
+  type UserGroup,
+  type InviteAccess
 } from '@hcengineering/core'
 import {
   ArrOf,
@@ -116,6 +117,12 @@ export class TUserGroup extends TDoc implements UserGroup {
   @Prop(ArrOf(TypeAccountUuid()), core.string.Members)
   @Index(IndexKind.Indexed)
     members!: AccountUuid[]
+}
+
+@Model(core.class.InviteAccess, core.class.Doc, DOMAIN_USER_GROUP)
+export class TInviteAccess extends TDoc implements InviteAccess {
+  @Prop(ArrOf(TypeRef(core.class.UserGroup)), core.string.UserGroups)
+    groups!: Ref<UserGroup>[]
 }
 
 @Model(core.class.SystemSpace, core.class.Space)

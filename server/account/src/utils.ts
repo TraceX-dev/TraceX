@@ -121,29 +121,20 @@ export async function getAccountDB (
 
 export const assignableRoles = [AccountRole.Guest, AccountRole.User, AccountRole.Maintainer, AccountRole.Owner]
 
-/** Most user groups one invite may add a member to. */
-export const maxInviteGroups = 50
-const inviteGroupIdPattern = /^[A-Za-z0-9_:-]{1,128}$/
+const inviteAccessRefPattern = /^[A-Za-z0-9_:-]{1,128}$/
 
 /**
- * Validates the user groups of an invite: unique `core.class.UserGroup` ids. The account service can not check that
- * the groups exist: the workspace skips missing ones when it applies them. Returns `undefined` for no groups.
+ * Validates the workspace access reference of an invite. The reference is opaque to the account service: the
+ * workspace owns what it means (a `core.class.InviteAccess` document) and applies it to members joining by the
+ * invite. Returns `undefined` for no reference.
  */
-export function normalizeInviteGroups (groups: unknown): string[] | undefined {
-  if (groups == null) return undefined
-  if (
-    !Array.isArray(groups) ||
-    groups.length > maxInviteGroups ||
-    groups.some((group) => typeof group !== 'string' || !inviteGroupIdPattern.test(group))
-  ) {
+export function normalizeInviteAccessRef (accessRef: unknown): string | undefined {
+  if (accessRef == null || accessRef === '') return undefined
+  if (typeof accessRef !== 'string' || !inviteAccessRefPattern.test(accessRef)) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
-  const unique = Array.from(new Set(groups as string[]))
-  return unique.length > 0 ? unique : undefined
+  return accessRef
 }
-
-/** Separator of group ids in the `inviteGroups` token claim. Group ids never contain it. */
-export const inviteGroupsSeparator = ','
 
 /**
  * Invite id is the secret part of an invite link, so only its keyed hash may appear in logs.
@@ -1017,16 +1008,16 @@ export async function selectWorkspace (
     extra.readonly = 'true'
   }
 
-  // User groups of the invite the member joined by. Computed for this workspace only: a claim carried over from the
-  // incoming token (another workspace, an older join) is dropped.
-  if (extra?.inviteGroups !== undefined) {
+  // Workspace access of the invite the member joined by. Computed for this workspace only: a claim carried over
+  // from the incoming token (another workspace, an older join) is dropped.
+  if (extra?.inviteAccess !== undefined) {
     extra = { ...extra }
-    delete extra.inviteGroups
+    delete extra.inviteAccess
   }
   if (accountUuid !== readOnlyGuestAccountUuid) {
-    const inviteGroups = await getInviteGroupsClaim(db, accountUuid, workspace.uuid)
-    if (inviteGroups !== undefined) {
-      extra = { ...extra, inviteGroups }
+    const inviteAccess = await getInviteAccessClaim(db, accountUuid, workspace.uuid)
+    if (inviteAccess !== undefined) {
+      extra = { ...extra, inviteAccess }
     }
   }
 
@@ -1662,39 +1653,38 @@ export async function getWorkspaceByDataId (
 }
 
 /**
- * Remembers the invite a new member joined by, so the workspace adds the member to the invite's user groups when
- * the member's employee is activated (see `getInviteGroupsClaim`). Groups apply only while the invite creator may
- * still manage them. An existing member joining again is not added to groups.
- * @returns the number of groups to apply
+ * Remembers the invite a new member joined by, so the workspace applies the invite's access to the member when
+ * the member's employee is activated (see `getInviteAccessClaim`). The access applies only while the invite
+ * creator is still a maintainer or owner. An existing member joining again gets nothing.
+ * @returns whether the access is to be applied
  */
-export async function rememberInviteGroups (
+export async function rememberInviteAccess (
   ctx: MeasureContext,
   db: AccountDB,
   account: AccountUuid,
   workspace: WorkspaceUuid,
   invite: WorkspaceInvite
-): Promise<number> {
-  const groups = invite.userGroups ?? []
-  if (groups.length === 0) return 0
+): Promise<boolean> {
+  if (invite.accessRef == null || invite.accessRef === '') return false
 
   const creatorRole = invite.createdBy != null ? await db.getWorkspaceRole(invite.createdBy, workspace) : null
   if (creatorRole == null || getRolePower(creatorRole) < getRolePower(AccountRole.Maintainer)) {
-    ctx.warn('Invite groups are not applied: the invite creator can not manage groups any more', {
+    ctx.warn('Invite access is not applied: the invite creator is not a maintainer any more', {
       workspace,
       creatorRole
     })
-    return 0
+    return false
   }
 
   await db.setWorkspaceMemberInvite(account, workspace, invite.id)
-  return groups.length
+  return true
 }
 
 /**
- * Value of the `inviteGroups` token claim for a member: user groups of the invite the member joined by, joined by
- * `inviteGroupsSeparator`. The workspace adds the member to them when the member's employee is activated.
+ * Value of the `inviteAccess` token claim for a member: the workspace access reference of the invite the member
+ * joined by. The workspace applies it when the member's employee is activated.
  */
-export async function getInviteGroupsClaim (
+export async function getInviteAccessClaim (
   db: AccountDB,
   account: AccountUuid,
   workspace: WorkspaceUuid
@@ -1703,8 +1693,7 @@ export async function getInviteGroupsClaim (
   if (inviteId == null) return undefined
   const invite = await db.invite.findOne({ id: inviteId })
   if (invite == null || invite.workspaceUuid !== workspace) return undefined
-  const groups = invite.userGroups ?? []
-  return groups.length > 0 ? groups.join(inviteGroupsSeparator) : undefined
+  return invite.accessRef != null && invite.accessRef !== '' ? invite.accessRef : undefined
 }
 
 export async function getWorkspaceInvite (db: AccountDB, id: string): Promise<WorkspaceInvite | null> {
@@ -1827,7 +1816,7 @@ export async function doJoinByInvite (
     // TODO: should we re-join kicked users? How are they marked as inactive?
     if (role == null) {
       await db.assignWorkspace(account, workspace.uuid, invite.role)
-      const groupCount = await rememberInviteGroups(ctx, db, account, workspace.uuid, invite)
+      const withAccess = await rememberInviteAccess(ctx, db, account, workspace.uuid, invite)
       await auditAccountEvent(
         ctx,
         {
@@ -1835,7 +1824,7 @@ export async function doJoinByInvite (
           workspaceUuid: workspace.uuid,
           targetAccountUuid: account,
           role: invite.role,
-          groupCount
+          withAccess
         },
         token
       )

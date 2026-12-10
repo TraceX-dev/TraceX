@@ -74,10 +74,9 @@ import {
   getLastPasswordChangeEvent,
   isPasswordChangedSince,
   setWorkspaceMemberUnread,
-  normalizeInviteGroups,
-  rememberInviteGroups,
-  getInviteGroupsClaim,
-  maxInviteGroups
+  normalizeInviteAccessRef,
+  rememberInviteAccess,
+  getInviteAccessClaim
 } from '../utils'
 import platform, { getMetadata, PlatformError, Severity, Status } from '@hcengineering/platform'
 import { decodeTokenVerbose, generateToken, TokenError } from '@hcengineering/server-token'
@@ -1573,7 +1572,7 @@ describe('account utils', () => {
         })
       })
 
-      test('adds the user groups of the invite the member joined by to the token', async () => {
+      test('adds the access of the invite the member joined by to the token', async () => {
         ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
         ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
         ;(mockDb.getWorkspaceRole as jest.Mock).mockResolvedValue(AccountRole.Guest)
@@ -1583,7 +1582,7 @@ describe('account utils', () => {
         ;(mockDb.invite.findOne as jest.Mock).mockResolvedValueOnce({
           id: 'invite-1',
           workspaceUuid: mockWorkspace.uuid,
-          userGroups: ['group-1', 'group-2']
+          accessRef: 'access-1'
         })
 
         await selectWorkspace(mockCtx, mockDb, mockBranding, userToken, { workspaceUrl, kind: 'external' })
@@ -1592,17 +1591,17 @@ describe('account utils', () => {
         expect(generateToken).toHaveBeenCalledWith(
           mockAccount.uuid,
           mockWorkspace.uuid,
-          { inviteGroups: 'group-1,group-2' },
+          { inviteAccess: 'access-1' },
           undefined,
           expect.anything()
         )
       })
 
-      test('drops an invite groups claim carried over from the incoming token', async () => {
+      test('drops an invite access claim carried over from the incoming token', async () => {
         ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
           account: mockAccount.uuid,
           workspace: 'other-workspace',
-          extra: { inviteGroups: 'other-group', mode: 'test' }
+          extra: { inviteAccess: 'other-access', mode: 'test' }
         })
         ;(mockDb.workspace.findOne as jest.Mock).mockResolvedValue(mockWorkspace)
         ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(mockAccount)
@@ -2858,7 +2857,7 @@ describe('doJoinByInvite with the anonymous account', () => {
   })
 })
 
-describe('invite user groups', () => {
+describe('invite workspace access', () => {
   const workspace = 'workspace-uuid' as WorkspaceUuid
   const member = 'member-uuid' as AccountUuid
   const creator = 'creator-uuid' as AccountUuid
@@ -2873,84 +2872,80 @@ describe('invite user groups', () => {
     } as unknown as AccountDB
   }
 
-  const invite = (userGroups?: string[] | null): WorkspaceInvite => ({
-    id: 'invite-1',
-    workspaceUuid: workspace,
-    expiresOn: -1,
-    role: AccountRole.Guest,
-    createdBy: creator,
-    userGroups
-  })
+  const invite = (accessRef?: string | null): WorkspaceInvite =>
+    ({
+      id: 'invite-1',
+      workspaceUuid: workspace,
+      expiresOn: -1,
+      role: AccountRole.Guest,
+      createdBy: creator,
+      accessRef
+    }) as unknown as WorkspaceInvite
 
-  describe('normalizeInviteGroups', () => {
-    test('treats missing and empty groups as no groups', () => {
-      expect(normalizeInviteGroups(undefined)).toBeUndefined()
-      expect(normalizeInviteGroups(null)).toBeUndefined()
-      expect(normalizeInviteGroups([])).toBeUndefined()
+  describe('normalizeInviteAccessRef', () => {
+    test('treats a missing or empty reference as no access', () => {
+      expect(normalizeInviteAccessRef(undefined)).toBeUndefined()
+      expect(normalizeInviteAccessRef(null)).toBeUndefined()
+      expect(normalizeInviteAccessRef('')).toBeUndefined()
     })
 
-    test('removes duplicates', () => {
-      expect(normalizeInviteGroups(['a1', 'b2', 'a1'])).toEqual(['a1', 'b2'])
+    test('keeps a document id', () => {
+      expect(normalizeInviteAccessRef('6751a0c2f4b1e2a3d4c5b6a7')).toBe('6751a0c2f4b1e2a3d4c5b6a7')
     })
 
-    test.each([['not-an-array'], [[1]], [['with,comma']], [['']], [['with space']]])(
-      'rejects invalid groups %j',
-      (groups) => {
-        expect(() => normalizeInviteGroups(groups)).toThrow(PlatformError)
+    test.each([[1], [['a']], ['with space'], ['with,comma'], ['x'.repeat(129)]])(
+      'rejects an invalid reference %j',
+      (accessRef) => {
+        expect(() => normalizeInviteAccessRef(accessRef)).toThrow(PlatformError)
       }
     )
-
-    test('limits the number of groups', () => {
-      const groups = Array.from({ length: maxInviteGroups + 1 }, (_, i) => `group-${i}`)
-      expect(() => normalizeInviteGroups(groups)).toThrow(PlatformError)
-    })
   })
 
-  describe('rememberInviteGroups', () => {
-    test('remembers the invite while its creator may manage groups', async () => {
+  describe('rememberInviteAccess', () => {
+    test('remembers the invite while its creator is a maintainer', async () => {
       const db = makeDb(AccountRole.Maintainer)
 
-      await expect(rememberInviteGroups(ctx, db, member, workspace, invite(['g1', 'g2']))).resolves.toBe(2)
+      await expect(rememberInviteAccess(ctx, db, member, workspace, invite('access-1'))).resolves.toBe(true)
 
       expect(db.getWorkspaceRole).toHaveBeenCalledWith(creator, workspace)
       expect(db.setWorkspaceMemberInvite).toHaveBeenCalledWith(member, workspace, 'invite-1')
     })
 
     test.each([[AccountRole.User], [AccountRole.Guest], [null]])(
-      'does not apply groups when the creator role is %s',
+      'does not apply the access when the creator role is %s',
       async (role) => {
         const db = makeDb(role)
 
-        await expect(rememberInviteGroups(ctx, db, member, workspace, invite(['g1']))).resolves.toBe(0)
+        await expect(rememberInviteAccess(ctx, db, member, workspace, invite('access-1'))).resolves.toBe(false)
 
         expect(db.setWorkspaceMemberInvite).not.toHaveBeenCalled()
       }
     )
 
-    test('does nothing for an invite without groups', async () => {
+    test('does nothing for an invite without access', async () => {
       const db = makeDb(AccountRole.Owner)
 
-      await expect(rememberInviteGroups(ctx, db, member, workspace, invite(null))).resolves.toBe(0)
+      await expect(rememberInviteAccess(ctx, db, member, workspace, invite(null))).resolves.toBe(false)
 
       expect(db.getWorkspaceRole).not.toHaveBeenCalled()
       expect(db.setWorkspaceMemberInvite).not.toHaveBeenCalled()
     })
   })
 
-  describe('getInviteGroupsClaim', () => {
-    test('returns the groups of the invite the member joined by', async () => {
+  describe('getInviteAccessClaim', () => {
+    test('returns the access reference of the invite the member joined by', async () => {
       const db = makeDb(null)
       ;(db.getWorkspaceMemberInvite as jest.Mock).mockResolvedValueOnce('invite-1')
-      ;(db.invite.findOne as jest.Mock).mockResolvedValueOnce(invite(['g1', 'g2']))
+      ;(db.invite.findOne as jest.Mock).mockResolvedValueOnce(invite('access-1'))
 
-      await expect(getInviteGroupsClaim(db, member, workspace)).resolves.toBe('g1,g2')
+      await expect(getInviteAccessClaim(db, member, workspace)).resolves.toBe('access-1')
       expect(db.invite.findOne).toHaveBeenCalledWith({ id: 'invite-1' })
     })
 
-    test('returns nothing for a member who joined without groups', async () => {
+    test('returns nothing for a member who joined without access', async () => {
       const db = makeDb(null)
 
-      await expect(getInviteGroupsClaim(db, member, workspace)).resolves.toBeUndefined()
+      await expect(getInviteAccessClaim(db, member, workspace)).resolves.toBeUndefined()
       expect(db.invite.findOne).not.toHaveBeenCalled()
     })
 
@@ -2958,11 +2953,11 @@ describe('invite user groups', () => {
       const db = makeDb(null)
       ;(db.getWorkspaceMemberInvite as jest.Mock).mockResolvedValueOnce('invite-1')
       ;(db.invite.findOne as jest.Mock).mockResolvedValueOnce({
-        ...invite(['g1']),
+        ...invite('access-1'),
         workspaceUuid: 'other-workspace'
       })
 
-      await expect(getInviteGroupsClaim(db, member, workspace)).resolves.toBeUndefined()
+      await expect(getInviteAccessClaim(db, member, workspace)).resolves.toBeUndefined()
     })
   })
 })

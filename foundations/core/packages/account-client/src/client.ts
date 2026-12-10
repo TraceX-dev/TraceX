@@ -88,8 +88,8 @@ export interface AccountClient {
   restorePassword: (password: string) => Promise<LoginInfo>
   confirm: () => Promise<LoginInfo>
   requestPasswordReset: (email: string) => Promise<void>
-  /** `groups`: user groups the invited member is added to. Requires Maintainer or Owner. */
-  sendInvite: (email: string, role: AccountRole, groups?: string[]) => Promise<void>
+  /** `accessRef`: workspace access (`core.class.InviteAccess`) given to the member. Requires Maintainer or Owner. */
+  sendInvite: (email: string, role: AccountRole, accessRef?: string) => Promise<void>
   resendInvite: (email: string, role: AccountRole) => Promise<void>
   createInviteLink: (
     email: string,
@@ -99,7 +99,7 @@ export interface AccountClient {
     lastName: string,
     navigateUrl?: string,
     expHours?: number,
-    groups?: string[]
+    accessRef?: string
   ) => Promise<string>
   leaveWorkspace: (account: AccountUuid) => Promise<LoginInfo | null>
   changeUsername: (first: string, last: string) => Promise<void>
@@ -115,8 +115,14 @@ export interface AccountClient {
     workspaceUrl: string
   ) => Promise<WorkspaceLoginInfo>
   join: (email: string, password: string, inviteId: string, workspaceUrl: string) => Promise<WorkspaceLoginInfo>
-  /** `groups`: user groups members joining by the link are added to. Requires Maintainer or Owner. */
-  createInvite: (exp: number, emailMask: string, limit: number, role: AccountRole, groups?: string[]) => Promise<string>
+  /** `accessRef`: workspace access (`core.class.InviteAccess`) given to members. Requires Maintainer or Owner. */
+  createInvite: (
+    exp: number,
+    emailMask: string,
+    limit: number,
+    role: AccountRole,
+    accessRef?: string
+  ) => Promise<string>
   getActiveInviteLinks: () => Promise<ManagedInviteLink[]>
   revokeInviteLink: (id: string) => Promise<void>
   /**
@@ -472,10 +478,10 @@ class AccountClientImpl implements AccountClient {
     await this.rpc(request)
   }
 
-  async sendInvite (email: string, role: AccountRole, groups?: string[]): Promise<void> {
+  async sendInvite (email: string, role: AccountRole, accessRef?: string): Promise<void> {
     const request = {
       method: 'sendInvite' as const,
-      params: { email, role, ...(groups !== undefined ? { groups } : {}) }
+      params: { email, role, ...(accessRef !== undefined ? { accessRef } : {}) }
     }
 
     await this.rpc(request)
@@ -498,11 +504,11 @@ class AccountClientImpl implements AccountClient {
     lastName: string,
     navigateUrl?: string,
     expHours?: number,
-    groups?: string[]
+    accessRef?: string
   ): Promise<string> {
     const request = {
       method: 'createInviteLink' as const,
-      params: { email, role, autoJoin, firstName, lastName, navigateUrl, expHours, groups }
+      params: { email, role, autoJoin, firstName, lastName, navigateUrl, expHours, accessRef }
     }
 
     return await this.rpc(request)
@@ -627,11 +633,11 @@ class AccountClientImpl implements AccountClient {
     emailMask: string,
     limit: number,
     role: AccountRole,
-    groups?: string[]
+    accessRef?: string
   ): Promise<string> {
     const request = {
       method: 'createInvite' as const,
-      params: { exp, emailMask, limit, role, isShareLink: true, ...(groups !== undefined ? { groups } : {}) }
+      params: { exp, emailMask, limit, role, isShareLink: true, ...(accessRef !== undefined ? { accessRef } : {}) }
     }
 
     return await this.rpc(request)

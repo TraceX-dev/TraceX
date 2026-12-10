@@ -192,18 +192,21 @@ export class ApiEndpoint {
 
   /**
    * Creates a single-use invite valid for 24 hours with the given role and returns its id.
-   * `groups`: user groups a member joining by the invite is added to.
+   * `accessRef`: a `core.class.InviteAccess` document with the user groups a member joining by the invite gets.
    */
   async createWorkspaceInvite (
     email: string,
     password: string,
     workspaceUrl: string,
     role: AccountRole,
-    groups?: string[]
+    accessRef?: string
   ): Promise<string> {
     const wsToken = await this.getWorkspaceToken(email, password, workspaceUrl)
     const response = await this.request.post(this.baseUrl, {
-      data: { method: 'createInvite', params: { exp: 24 * 60 * 60 * 1000, emailMask: '', limit: 1, role, groups } },
+      data: {
+        method: 'createInvite',
+        params: { exp: 24 * 60 * 60 * 1000, emailMask: '', limit: 1, role, accessRef }
+      },
       headers: this.getDefaultHeaders(wsToken)
     })
     const body = await response.json()

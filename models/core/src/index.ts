@@ -93,7 +93,8 @@ import {
   TSpaceTypeDescriptor,
   TSystemSpace,
   TTypedSpace,
-  TUserGroup
+  TUserGroup,
+  TInviteAccess
 } from './security'
 import { defineSpaceType } from './spaceType'
 import { TDomainStatusPlaceholder, TStatus, TStatusCategory } from './status'
@@ -139,6 +140,7 @@ export function createModel (builder: Builder): void {
     TSystemSpace,
     TTypedSpace,
     TUserGroup,
+    TInviteAccess,
     TSpaceType,
     TSpaceTypeDescriptor,
     TRole,

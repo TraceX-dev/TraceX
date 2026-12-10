@@ -626,9 +626,9 @@ export async function getInviteLink (
   limit: number | undefined,
   role: AccountRole,
   navigateUrl?: string,
-  groups: string[] = []
+  accessRef?: string
 ): Promise<string> {
-  const inviteId = await getInviteLinkId(expHours, mask, limit ?? -1, role, groups)
+  const inviteId = await getInviteLinkId(expHours, mask, limit ?? -1, role, accessRef)
   return getInviteLinkUrl(inviteId, navigateUrl)
 }
 
@@ -637,7 +637,7 @@ export async function getInviteLinkId (
   emailMask: string,
   limit: number,
   role: AccountRole = AccountRole.User,
-  groups: string[] = []
+  accessRef?: string
 ): Promise<string> {
   const exp = expHours < 0 ? -1 : expHours * 1000 * 60 * 60
   const token = getMetadata(presentation.metadata.Token)
@@ -651,13 +651,7 @@ export async function getInviteLinkId (
     return ''
   }
 
-  const inviteLink = await getAccountClient(token).createInvite(
-    exp,
-    emailMask,
-    limit,
-    role,
-    groups.length > 0 ? groups : undefined
-  )
+  const inviteLink = await getAccountClient(token).createInvite(exp, emailMask, limit, role, accessRef)
 
   Analytics.handleEvent('Get invite link', { invite_id: inviteLink })
 
