@@ -27,6 +27,8 @@ import { StorageConfig } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 import { v4 as uuid } from 'uuid'
 
+import serviceConfig from './config'
+
 export interface S3UploadParams {
   filepath: string
   endpoint: string
@@ -110,7 +112,8 @@ async function getS3UploadParamsDatalake (
 ): Promise<S3UploadParams> {
   const token = generateToken(systemAccountUuid, undefined, { service: 'love' })
   const client = createDatalakeClient(config, token)
-  const { bucket } = await client.getS3UploadParams(ctx, workspaceId)
+  // Recordings could be stored in a dedicated datalake location, see STORAGE_LOCATION
+  const { bucket } = await client.getS3UploadParams(ctx, workspaceId, serviceConfig.StorageLocation)
 
   const endpoint = s3config.endpoint
   const accessKey = s3config.accessKey
@@ -156,7 +159,8 @@ async function saveFileToDatalake (
   const prefix = rootPrefix(s3config, wsIds.uuid)
   const uuid = stripPrefix(prefix, filename)
 
-  await client.createFromS3(ctx, wsIds.uuid, uuid, { filename: uuid })
+  // Must be the same location the upload params were requested for
+  await client.createFromS3(ctx, wsIds.uuid, uuid, { filename: uuid, location: serviceConfig.StorageLocation })
 
   return await storageAdapter.stat(ctx, wsIds, uuid)
 }

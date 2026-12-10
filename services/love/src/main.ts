@@ -91,6 +91,18 @@ export const main = async (): Promise<void> => {
   const storageConfig = storageConfigs.storages.find((it) => ['datalake', 's3'].includes(it.kind))
   const s3storageConfig = s3StorageConfigs?.storages.findLast((p) => p.kind === 's3')
 
+  if (config.StorageLocation !== undefined) {
+    if (storageConfig?.kind !== 'datalake' || s3storageConfig === undefined) {
+      ctx.error('STORAGE_LOCATION requires datalake STORAGE_CONFIG and matching S3_STORAGE_CONFIG', {
+        location: config.StorageLocation,
+        storageConfig: storageConfig?.kind,
+        s3storageConfig: s3storageConfig?.kind
+      })
+    } else {
+      ctx.info('Recordings storage location', { location: config.StorageLocation })
+    }
+  }
+
   const port = config.Port
 
   const app = express()

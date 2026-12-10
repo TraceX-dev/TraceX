@@ -260,9 +260,10 @@ export class DatalakeImpl implements Datalake {
     ctx: MeasureContext,
     workspace: WorkspaceUuid,
     name: string,
-    filename: string
+    filename: string,
+    requestedLocation?: Location
   ): Promise<BlobHead | null> {
-    const { location, bucket } = await this.selectStorage(ctx, workspace)
+    const { location, bucket } = await this.selectStorage(ctx, workspace, requestedLocation)
 
     const head = await bucket.head(ctx, filename)
     if (head == null) {
@@ -318,6 +319,10 @@ export class DatalakeImpl implements Datalake {
 
   async getWorkspaceStats (ctx: MeasureContext, workspace: string): Promise<WorkspaceStatsResult> {
     return await this.db.getWorkspaceStats(ctx, workspace)
+  }
+
+  supportsLocation (location: Location): boolean {
+    return this.buckets.some((b) => b.location === location)
   }
 
   selectLocation (workspace: string): Location {

@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { type Location } from './types'
+
 export function unwrapETag (etag: string): string {
   // Remove weak validator prefix 'W/'
   if (etag.startsWith('W/')) {
@@ -36,4 +38,10 @@ export function wrapETag (etag: string, weak: boolean = false): string {
 
   // Add weak prefix if requested
   return weak ? `W/${quoted}` : quoted
+}
+
+const LOCATIONS: readonly Location[] = ['eu', 'weur', 'eeur', 'wnam', 'enam', 'apac']
+
+export function isLocation (value: unknown): value is Location {
+  return typeof value === 'string' && (LOCATIONS as readonly string[]).includes(value)
 }

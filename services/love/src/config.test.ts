@@ -15,7 +15,7 @@
 
 const originalEnv = { ...process.env }
 
-function loadConfig (): { RecordingEnabled: boolean, TranscriptionEnabled: boolean } {
+function loadConfig (): { RecordingEnabled: boolean, TranscriptionEnabled: boolean, StorageLocation?: string } {
   return require('./config').default
 }
 
@@ -32,6 +32,7 @@ beforeEach(() => {
   }
   delete process.env.RECORDING_ENABLED
   delete process.env.TRANSCRIPTION_ENABLED
+  delete process.env.STORAGE_LOCATION
 })
 
 afterEach(() => {
@@ -55,5 +56,21 @@ describe('love feature switches', () => {
 
     expect(config.RecordingEnabled).toBe(false)
     expect(config.TranscriptionEnabled).toBe(true)
+  })
+})
+
+describe('love storage location', () => {
+  it('uses default datalake location when not set', () => {
+    const config = loadConfig()
+
+    expect(config.StorageLocation).toBeUndefined()
+  })
+
+  it('reads storage location from env', () => {
+    process.env.STORAGE_LOCATION = 'weur'
+
+    const config = loadConfig()
+
+    expect(config.StorageLocation).toBe('weur')
   })
 })
