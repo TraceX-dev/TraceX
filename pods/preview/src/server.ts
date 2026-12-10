@@ -166,7 +166,10 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
   const tempDir = new TemporaryDir(ctx, 'preview-')
 
   const cache = createCache(ctx, config.Cache)
-  const service = createPreviewService(storageAdapter, cache, tempDir)
+  const service = createPreviewService(storageAdapter, cache, tempDir, 10, {
+    concurrency: config.LibreOffice.concurrency,
+    timeoutMs: config.LibreOffice.timeout
+  })
 
   const app = express()
   app.disable('x-powered-by')

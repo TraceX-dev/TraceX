@@ -33,6 +33,10 @@ export interface PreviewMetadata {
 }
 
 export interface PreviewProvider {
+  // When true the provider limits its own concurrency,
+  // so the service must not hold a shared limiter slot while calling it.
+  readonly selfLimited?: boolean
+
   supports: (contentType: string) => boolean
 
   metadata: (

@@ -25,6 +25,7 @@ import { type PreviewFile, type PreviewMetadata, type PreviewProvider } from './
 import { transformImage } from './utils/sharp'
 import { SingleFlight } from './singleflight'
 import { OctetStreamProvider } from './providers/octet'
+import { type DocProviderOptions } from './providers/doc'
 
 // Blobs under fixed keys that are replaced in place, so they must not be cached as immutable.
 const mutableBlobNames = new Set(['logo'])
@@ -54,12 +55,13 @@ export function createPreviewService (
   storage: StorageAdapter,
   cache: Cache,
   tempDir: TemporaryDir,
-  concurrency: number = 10
+  concurrency: number = 10,
+  docOptions: DocProviderOptions = {}
 ): PreviewService {
   const imageProvider = new ImageProvider(storage, tempDir)
   const providers: PreviewProvider[] = [
     imageProvider,
-    new DocProvider(storage, tempDir),
+    new DocProvider(storage, tempDir, docOptions),
     new PdfProvider(storage, tempDir),
     new VideoProvider(storage, tempDir),
     new OctetStreamProvider(storage, tempDir),
@@ -71,6 +73,8 @@ export function createPreviewService (
 class PreviewServiceImpl implements PreviewService {
   private readonly limiter: RateLimiter
   private readonly single: SingleFlight<PreviewFile | undefined>
+  // Deduplicates source image generation shared by thumbnails of different sizes/formats
+  private readonly imageSingle: SingleFlight<PreviewFile>
 
   constructor (
     private readonly storage: StorageAdapter,
@@ -80,6 +84,7 @@ class PreviewServiceImpl implements PreviewService {
     concurrency: number = 10
   ) {
     this.single = new SingleFlight<PreviewFile | undefined>()
+    this.imageSingle = new SingleFlight<PreviewFile>()
     this.limiter = new RateLimiter(concurrency)
   }
 
@@ -125,13 +130,19 @@ class PreviewServiceImpl implements PreviewService {
         }
         const provider = this.findProvider(ctx, stat.contentType)
 
-        const image = await withCache(ctx, this.cache, imageKey, () => {
-          return ctx.with(
-            'thumbnail',
-            { contentType: stat.contentType },
-            (ctx) => this.limiter.exec(() => provider.image(ctx, workspace, name, stat.contentType)),
-            { workspace }
-          )
+        const image = await this.imageSingle.execute(imageKey, () => {
+          return withCache(ctx, this.cache, imageKey, () => {
+            return ctx.with(
+              'thumbnail',
+              { contentType: stat.contentType },
+              (ctx) => {
+                const generate = (): Promise<PreviewFile> => provider.image(ctx, workspace, name, stat.contentType)
+                // self-limited providers must not occupy shared slots while waiting in their own queue
+                return provider.selfLimited === true ? generate() : this.limiter.exec(generate)
+              },
+              { workspace }
+            )
+          })
         })
 
         const thumbPath = this.tempDir.tmpFile()

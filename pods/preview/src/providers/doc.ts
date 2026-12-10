@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
+import { type MeasureContext, type WorkspaceUuid, RateLimiter } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
 
 import { createWriteStream } from 'fs'
@@ -23,7 +23,7 @@ import { getImageMetadata } from '../metadata'
 import { TemporaryDir } from '../tempdir'
 import { type PreviewFile, type PreviewMetadata, type PreviewProvider } from '../types'
 import { pdfToImage } from '../utils/pdf'
-import { docToPdf } from '../utils/libreoffice'
+import { docToPdf, type DocToPdfOptions } from '../utils/libreoffice'
 
 // MS Office
 const DOCX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -64,11 +64,22 @@ function getFileExtension (contentType: string): string {
   return extensions[mimeType] ?? ''
 }
 
+export interface DocProviderOptions extends DocToPdfOptions {
+  // maximum number of LibreOffice processes running at the same time
+  concurrency?: number
+}
+
 export class DocProvider implements PreviewProvider {
+  readonly selfLimited = true
+  private readonly limiter: RateLimiter
+
   constructor (
     private readonly storage: StorageAdapter,
-    private readonly tempDir: TemporaryDir
-  ) {}
+    private readonly tempDir: TemporaryDir,
+    private readonly options: DocProviderOptions = {}
+  ) {
+    this.limiter = new RateLimiter(options.concurrency ?? 2)
+  }
 
   supports (contentType: string): boolean {
     const mimeType = contentType.split(';')[0].trim().toLowerCase()
@@ -76,6 +87,16 @@ export class DocProvider implements PreviewProvider {
   }
 
   async image (ctx: MeasureContext, workspace: WorkspaceUuid, name: string, contentType: string): Promise<PreviewFile> {
+    // The whole pipeline runs under the limiter, so queued documents are neither downloaded nor converted
+    return await this.limiter.exec(() => this.doImage(ctx, workspace, name, contentType))
+  }
+
+  private async doImage (
+    ctx: MeasureContext,
+    workspace: WorkspaceUuid,
+    name: string,
+    contentType: string
+  ): Promise<PreviewFile> {
     const tmpFile = this.tempDir.tmpFile()
     const docFile = tmpFile + getFileExtension(contentType)
     let pdfFile = tmpFile + '.pdf'
@@ -88,7 +109,7 @@ export class DocProvider implements PreviewProvider {
       })
 
       pdfFile = await ctx.with('doc-to-pdf', {}, (ctx) => {
-        return docToPdf(ctx, docFile)
+        return docToPdf(ctx, docFile, { timeoutMs: this.options.timeoutMs })
       })
 
       pngFile = await ctx.with('pdf-to-png', {}, (ctx) => {

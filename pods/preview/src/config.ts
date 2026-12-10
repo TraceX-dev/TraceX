@@ -23,11 +23,22 @@ export interface CacheConfig {
   gcInterval: number | undefined // interval in seconds to run garbage collection
 }
 
+export interface LibreOfficeConfig {
+  concurrency: number // maximum number of LibreOffice processes running at the same time
+  timeout: number // conversion timeout in milliseconds
+}
+
 export interface Config {
   Port: number
   Secret: string
   ServiceID: string
   Cache: CacheConfig
+  LibreOffice: LibreOfficeConfig
+}
+
+function parsePositiveInt (value: string | undefined, defaultValue: number): number {
+  const parsed = parseInt(value ?? '')
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : defaultValue
 }
 
 const config: Config = (() => {
@@ -40,6 +51,10 @@ const config: Config = (() => {
       cachePath: process.env.CACHE_PATH,
       cacheSize: parseInt(process.env.CACHE_SIZE ?? '1024') * 1024 * 1024,
       gcInterval: parseInt(process.env.CACHE_GC_INTERVAL ?? '300') * 1000
+    },
+    LibreOffice: {
+      concurrency: parsePositiveInt(process.env.LIBREOFFICE_CONCURRENCY, 2),
+      timeout: parsePositiveInt(process.env.LIBREOFFICE_TIMEOUT, 60) * 1000
     }
   }
 
