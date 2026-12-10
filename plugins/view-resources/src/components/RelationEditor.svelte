@@ -96,7 +96,7 @@
   async function add (): Promise<void> {
     const create = getCreate()
     const excludedIds = await getExcludedIds()
-    const docQuery = await buildRelationCandidatesQuery(association, direction, excludedIds)
+    const docQuery = await buildRelationCandidatesQuery(association, direction, excludedIds, 'all')
 
     showPopup(
       ObjectBoxPopup,

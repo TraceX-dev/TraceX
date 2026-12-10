@@ -15,7 +15,7 @@
 
 // Keep the svelte-heavy `@hcengineering/ui` and the live-query presentation layer out of the
 // unit under test; only `getClient` and `getResource` are exercised by `filtersToQuery`.
-import type { Class, Doc, Ref } from '@hcengineering/core'
+import type { Class, Doc, DocumentQuery, Ref } from '@hcengineering/core'
 import type { FilterMode } from '@hcengineering/view'
 import { getResource } from '@hcengineering/platform'
 import { getClient } from '@hcengineering/presentation'
@@ -210,7 +210,7 @@ describe('filtersToQuery', () => {
     })
   })
 
-  it('unions independent mixins before picker result limits', async () => {
+  it('unions independent mixins across requested versions before picker result limits', async () => {
     const hierarchy = makeHierarchy()
     hierarchy.hasClass = () => true
     hierarchy.getDescendants = (id: string) => [id]
@@ -233,13 +233,10 @@ describe('filtersToQuery', () => {
     ;(getResource as jest.Mock).mockResolvedValue(async () => ({ $in: [] }))
     const filter = makeFilter('_class', ['test:mixin:A', 'test:mixin:B'])
     filter.mode = view.filter.FilterObjectIn
-    expect(await filtersToQuery([filter], {}, true)).toEqual({ _id: { $in: ['a', 'b'] } })
-    expect(findAll).toHaveBeenCalledWith(
-      filter.key._class,
-      {},
-      {
-        projection: { _id: 1, _class: 1, 'test:mixin:A': 1, 'test:mixin:B': 1 }
-      }
-    )
+    const versionQuery: DocumentQuery<Doc> = { isLatest: { $in: [true, false] } }
+    expect(await filtersToQuery([filter], versionQuery, true)).toEqual({ ...versionQuery, _id: { $in: ['a', 'b'] } })
+    expect(findAll).toHaveBeenCalledWith(filter.key._class, versionQuery, {
+      projection: { _id: 1, _class: 1, 'test:mixin:A': 1, 'test:mixin:B': 1 }
+    })
   })
 })
