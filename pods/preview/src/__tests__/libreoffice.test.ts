@@ -18,7 +18,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-import { docToPdf, LibreOfficeTimeoutError } from '../utils/libreoffice'
+import { docToPdf, firstPageConvertTo, LibreOfficeTimeoutError } from '../utils/libreoffice'
 
 // The real binary is replaced with a shell script, everything else (spawn, process groups, signals) is real
 let mockCommand = 'libreoffice'
@@ -65,7 +65,7 @@ describe('docToPdf', () => {
 
   function fakeLibreOffice (body: string): void {
     const script = join(dir, 'libreoffice.sh')
-    writeFileSync(script, `#!/bin/sh\necho "$@" > "${argsFile}"\n${body}`)
+    writeFileSync(script, `#!/bin/sh\necho "$@" >> "${argsFile}"\n${body}`)
     chmodSync(script, 0o755)
     mockCommand = script
   }
@@ -183,5 +183,86 @@ describe('docToPdf', () => {
     fakeLibreOffice(`sleep 0.2\n${CONVERT}`)
 
     await expect(docToPdf(ctx, docFile, { timeoutMs: 5000 })).resolves.toBe(pdfFile)
+  })
+
+  describe('first page only', () => {
+    const FIRST_PAGE = 'pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"1"}}'
+
+    function runs (): string[] {
+      return readFileSync(argsFile, 'utf8').trim().split('\n')
+    }
+
+    it('should export only the first page', async () => {
+      fakeLibreOffice(CONVERT)
+
+      await expect(docToPdf(ctx, docFile, { firstPageOnly: true })).resolves.toBe(pdfFile)
+
+      expect(runs()).toHaveLength(1)
+      expect(runs()[0]).toContain(`--convert-to ${FIRST_PAGE} --outdir`)
+    })
+
+    it('should convert the whole document by default', async () => {
+      fakeLibreOffice(CONVERT)
+
+      await docToPdf(ctx, docFile)
+
+      expect(runs()[0]).toContain('--convert-to pdf --outdir')
+    })
+
+    it('should convert the whole document when its kind is not known', async () => {
+      const textFile = join(dir, 'document.yaml')
+      writeFileSync(textFile, 'test')
+      fakeLibreOffice(CONVERT)
+
+      await docToPdf(ctx, textFile, { firstPageOnly: true })
+
+      expect(runs()[0]).toContain('--convert-to pdf --outdir')
+    })
+
+    it('should fall back to the whole document when first page export fails', async () => {
+      // behaves like LibreOffice that does not support export filter options
+      fakeLibreOffice(`case "$*" in *PageRange*) exit 1;; esac\n${CONVERT}`)
+
+      await expect(docToPdf(ctx, docFile, { firstPageOnly: true })).resolves.toBe(pdfFile)
+
+      expect(runs()).toHaveLength(2)
+      expect(runs()[0]).toContain(FIRST_PAGE)
+      expect(runs()[1]).toContain('--convert-to pdf --outdir')
+    })
+
+    it('should fall back when first page export does not produce pdf', async () => {
+      fakeLibreOffice(`case "$*" in *PageRange*) exit 0;; esac\n${CONVERT}`)
+
+      await expect(docToPdf(ctx, docFile, { firstPageOnly: true })).resolves.toBe(pdfFile)
+      expect(runs()).toHaveLength(2)
+    })
+
+    it('should not retry when first page export times out', async () => {
+      fakeLibreOffice('sleep 30\n')
+
+      await expect(docToPdf(ctx, docFile, { firstPageOnly: true, timeoutMs: 300 })).rejects.toBeInstanceOf(
+        LibreOfficeTimeoutError
+      )
+      expect(runs()).toHaveLength(1)
+    })
+
+    it.each([
+      ['a.docx', 'writer_pdf_Export'],
+      ['a.DOC', 'writer_pdf_Export'],
+      ['a.odt', 'writer_pdf_Export'],
+      ['a.rtf', 'writer_pdf_Export'],
+      ['a.xlsx', 'calc_pdf_Export'],
+      ['a.xls', 'calc_pdf_Export'],
+      ['a.ods', 'calc_pdf_Export'],
+      ['a.pptx', 'impress_pdf_Export'],
+      ['a.ppt', 'impress_pdf_Export'],
+      ['a.odp', 'impress_pdf_Export']
+    ])('should use matching export filter for %s', (file, filter) => {
+      expect(firstPageConvertTo(file)).toBe(`pdf:${filter}:{"PageRange":{"type":"string","value":"1"}}`)
+    })
+
+    it.each(['a.json', 'a.yaml', 'a.csv', 'a.html', 'a'])('should not limit pages for %s', (file) => {
+      expect(firstPageConvertTo(file)).toBeUndefined()
+    })
   })
 })

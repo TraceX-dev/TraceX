@@ -14,7 +14,22 @@
 //
 import { type Config } from '../config'
 
-const ENV_KEYS = ['SECRET', 'LIBREOFFICE_TIMEOUT', 'LIBREOFFICE_CONCURRENCY'] as const
+const ENV_KEYS = [
+  'SECRET',
+  'LIBREOFFICE_TIMEOUT',
+  'LIBREOFFICE_CONCURRENCY',
+  'LIBREOFFICE_FIRST_PAGE_ONLY',
+  'LIBREOFFICE_EMBEDDED_THUMBNAILS',
+  'LIBREOFFICE_MAX_FILE_SIZE'
+] as const
+
+const DEFAULTS = {
+  concurrency: 2,
+  timeout: 60 * 1000,
+  firstPageOnly: true,
+  embeddedThumbnails: true,
+  maxFileSize: 50 * 1024 * 1024
+}
 
 function loadConfig (env: Partial<Record<(typeof ENV_KEYS)[number], string>>): Config {
   for (const key of ENV_KEYS) {
@@ -42,19 +57,35 @@ describe('config', () => {
 
   describe('LibreOffice', () => {
     it('should use defaults', () => {
-      expect(loadConfig({}).LibreOffice).toEqual({ concurrency: 2, timeout: 60 * 1000 })
+      expect(loadConfig({}).LibreOffice).toEqual(DEFAULTS)
     })
 
     it('should read values from environment', () => {
-      const config = loadConfig({ LIBREOFFICE_TIMEOUT: '30', LIBREOFFICE_CONCURRENCY: '4' })
+      const config = loadConfig({
+        LIBREOFFICE_TIMEOUT: '30',
+        LIBREOFFICE_CONCURRENCY: '4',
+        LIBREOFFICE_FIRST_PAGE_ONLY: 'false',
+        LIBREOFFICE_EMBEDDED_THUMBNAILS: 'false',
+        LIBREOFFICE_MAX_FILE_SIZE: '10'
+      })
 
-      expect(config.LibreOffice).toEqual({ concurrency: 4, timeout: 30 * 1000 })
+      expect(config.LibreOffice).toEqual({
+        concurrency: 4,
+        timeout: 30 * 1000,
+        firstPageOnly: false,
+        embeddedThumbnails: false,
+        maxFileSize: 10 * 1024 * 1024
+      })
     })
 
     it.each(['abc', '', '0', '-5', 'NaN'])('should fall back to defaults for invalid value "%s"', (value) => {
-      const config = loadConfig({ LIBREOFFICE_TIMEOUT: value, LIBREOFFICE_CONCURRENCY: value })
+      const config = loadConfig({
+        LIBREOFFICE_TIMEOUT: value,
+        LIBREOFFICE_CONCURRENCY: value,
+        LIBREOFFICE_MAX_FILE_SIZE: value
+      })
 
-      expect(config.LibreOffice).toEqual({ concurrency: 2, timeout: 60 * 1000 })
+      expect(config.LibreOffice).toEqual(DEFAULTS)
     })
   })
 })

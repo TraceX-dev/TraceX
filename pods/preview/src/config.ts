@@ -26,6 +26,9 @@ export interface CacheConfig {
 export interface LibreOfficeConfig {
   concurrency: number // maximum number of LibreOffice processes running at the same time
   timeout: number // conversion timeout in milliseconds
+  firstPageOnly: boolean // export only the first page of the document (requires LibreOffice 7.4+)
+  embeddedThumbnails: boolean // use thumbnails stored inside of documents for small previews
+  maxFileSize: number // documents larger than this size in bytes are not converted
 }
 
 export interface Config {
@@ -54,7 +57,10 @@ const config: Config = (() => {
     },
     LibreOffice: {
       concurrency: parsePositiveInt(process.env.LIBREOFFICE_CONCURRENCY, 2),
-      timeout: parsePositiveInt(process.env.LIBREOFFICE_TIMEOUT, 60) * 1000
+      timeout: parsePositiveInt(process.env.LIBREOFFICE_TIMEOUT, 60) * 1000,
+      firstPageOnly: process.env.LIBREOFFICE_FIRST_PAGE_ONLY !== 'false',
+      embeddedThumbnails: process.env.LIBREOFFICE_EMBEDDED_THUMBNAILS !== 'false',
+      maxFileSize: parsePositiveInt(process.env.LIBREOFFICE_MAX_FILE_SIZE, 50) * 1024 * 1024
     }
   }
 

@@ -17,7 +17,7 @@ import { type MeasureContext } from '@hcengineering/core'
 
 import { type ChildProcess, spawn } from 'child_process'
 import { access, mkdtemp, rm } from 'fs/promises'
-import { dirname, join } from 'path'
+import { dirname, extname, join } from 'path'
 import { tmpdir } from 'os'
 
 import { replaceExt } from './utils'
@@ -28,6 +28,34 @@ const MAX_OUTPUT_LENGTH = 64 * 1024
 export interface DocToPdfOptions {
   // Maximum time the conversion may take before LibreOffice is killed
   timeoutMs?: number
+  // Export only the first page instead of the whole document, enough for a preview
+  firstPageOnly?: boolean
+}
+
+// PDF export filters by document kind. Others are converted as a whole,
+// since the document kind (and so the filter name) is not known in advance.
+const pdfExportFilters: Record<string, string> = {
+  '.doc': 'writer_pdf_Export',
+  '.docx': 'writer_pdf_Export',
+  '.odt': 'writer_pdf_Export',
+  '.rtf': 'writer_pdf_Export',
+  '.xls': 'calc_pdf_Export',
+  '.xlsx': 'calc_pdf_Export',
+  '.ods': 'calc_pdf_Export',
+  '.ppt': 'impress_pdf_Export',
+  '.pptx': 'impress_pdf_Export',
+  '.odp': 'impress_pdf_Export'
+}
+
+const FIRST_PAGE_FILTER_OPTIONS = JSON.stringify({ PageRange: { type: 'string', value: '1' } })
+
+/**
+ * Returns --convert-to argument that makes LibreOffice export the first page only (requires LibreOffice 7.4+),
+ * so that it does not have to lay out and render thousands of pages for a preview.
+ */
+export function firstPageConvertTo (docFile: string): string | undefined {
+  const filter = pdfExportFilters[extname(docFile).toLowerCase()]
+  return filter !== undefined ? `pdf:${filter}:${FIRST_PAGE_FILTER_OPTIONS}` : undefined
 }
 
 export class LibreOfficeTimeoutError extends Error {
@@ -72,8 +100,36 @@ function killProcessGroup (proc: ChildProcess): void {
 
 export async function docToPdf (ctx: MeasureContext, docFile: string, options: DocToPdfOptions = {}): Promise<string> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const pdfDir = dirname(docFile)
   const pdfFile = replaceExt(docFile, '.pdf')
+
+  const firstPage = options.firstPageOnly === true ? firstPageConvertTo(docFile) : undefined
+  if (firstPage !== undefined) {
+    try {
+      await convert(ctx, docFile, pdfFile, firstPage, timeoutMs)
+      return pdfFile
+    } catch (err: any) {
+      // A hung conversion will not get better, while failures may be caused
+      // by filter options not supported by the installed LibreOffice version
+      if (err instanceof LibreOfficeTimeoutError) {
+        throw err
+      }
+      ctx.warn('LibreOffice first page export failed, converting the whole document', { docFile, error: err.message })
+      await rm(pdfFile, { force: true })
+    }
+  }
+
+  await convert(ctx, docFile, pdfFile, 'pdf', timeoutMs)
+  return pdfFile
+}
+
+async function convert (
+  ctx: MeasureContext,
+  docFile: string,
+  pdfFile: string,
+  convertTo: string,
+  timeoutMs: number
+): Promise<void> {
+  const pdfDir = dirname(docFile)
 
   const profileDir = await ctx.with('mkdtemp', {}, () => {
     return mkdtemp(join(tmpdir(), 'libreoffice-'))
@@ -90,7 +146,7 @@ export async function docToPdf (ctx: MeasureContext, docFile: string, options: D
         '--norestore',
         `-env:UserInstallation=file://${profileDir}`,
         '--convert-to',
-        'pdf',
+        convertTo,
         '--outdir',
         pdfDir,
         docFile
@@ -123,7 +179,15 @@ export async function docToPdf (ctx: MeasureContext, docFile: string, options: D
       const timer = setTimeout(() => {
         if (settled) return
         settled = true
-        ctx.error('LibreOffice failed', { reason: 'timeout', pid: proc.pid, timeoutMs, stdout, stderr, docFile, pdfFile })
+        ctx.error('LibreOffice failed', {
+          reason: 'timeout',
+          pid: proc.pid,
+          timeoutMs,
+          stdout,
+          stderr,
+          docFile,
+          pdfFile
+        })
         killProcessGroup(proc)
         proc.stdout?.destroy()
         proc.stderr?.destroy()
@@ -175,6 +239,4 @@ export async function docToPdf (ctx: MeasureContext, docFile: string, options: D
   } catch (err: any) {
     throw new Error(`Failed to create PDF: ${err.message}`)
   }
-
-  return pdfFile
 }

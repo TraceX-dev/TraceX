@@ -19,6 +19,7 @@ import { type Cache } from '../cache'
 import { createPreviewService, type PreviewService, type ThumbnailParams } from '../service'
 import { type TemporaryDir } from '../tempdir'
 import { type PreviewFile } from '../types'
+import { transformImage } from '../utils/sharp'
 
 const IMAGE = 'image/png'
 const DOC = 'application/msword'
@@ -27,6 +28,10 @@ const DOC = 'application/msword'
 const mockGenerate = jest.fn()
 
 jest.mock('../utils/sharp', () => ({ transformImage: jest.fn(async () => ({ contentType: 'image/webp' })) }))
+
+// Embedded thumbnails and size limit of the fake document provider, controlled by tests
+const mockEmbedded = jest.fn()
+const mockDocLimits: { maxBlobSize?: number } = {}
 
 jest.mock('../providers', () => {
   class FakeProvider {
@@ -49,6 +54,14 @@ jest.mock('../providers', () => {
   class DocProvider extends FakeProvider {
     readonly prefix = 'application/msword'
     readonly selfLimited = true
+
+    get maxBlobSize (): number | undefined {
+      return mockDocLimits.maxBlobSize
+    }
+
+    async embeddedThumbnail (_ctx: unknown, _workspace: string, name: string): Promise<PreviewFile | undefined> {
+      return await mockEmbedded(name)
+    }
   }
   return {
     ImageProvider,
@@ -87,6 +100,7 @@ describe('PreviewService', () => {
 
   let generations: Generation[]
   let blobs: Map<string, string>
+  let sizes: Map<string, number>
   let counter: number
 
   const noCache: Cache = {
@@ -97,17 +111,19 @@ describe('PreviewService', () => {
     close: async () => {}
   }
 
-  function createService (concurrency: number): PreviewService {
+  function createService (concurrency: number, cache: Cache = noCache): PreviewService {
     const storage = {
       stat: jest.fn(async (_ctx: unknown, _ws: unknown, name: string) => {
         const contentType = blobs.get(name)
-        return contentType !== undefined ? { contentType, etag: `etag-${name}` } : undefined
+        return contentType !== undefined
+          ? { contentType, etag: `etag-${name}`, size: sizes.get(name) ?? 1024 }
+          : undefined
       })
     }
     const tempDir = { tmpFile: () => `/tmp/thumb-${counter++}`, rm: jest.fn() }
     return createPreviewService(
       storage as unknown as StorageAdapter,
-      noCache,
+      cache,
       tempDir as unknown as TemporaryDir,
       concurrency
     )
@@ -127,6 +143,10 @@ describe('PreviewService', () => {
     generations = []
     counter = 0
     blobs = new Map()
+    sizes = new Map()
+    mockDocLimits.maxBlobSize = undefined
+    mockEmbedded.mockReset()
+    mockEmbedded.mockResolvedValue(undefined)
 
     mockGenerate.mockReset()
     mockGenerate.mockImplementation(async (name: string) => {
@@ -259,5 +279,172 @@ describe('PreviewService', () => {
 
     docs.forEach(complete)
     await Promise.all(pending)
+  })
+
+  describe('embedded thumbnails', () => {
+    const embedded: PreviewFile = { mimeType: 'image/jpeg', filePath: '/tmp/embedded', width: 256, height: 181 }
+    const transform = transformImage as jest.MockedFunction<typeof transformImage>
+
+    beforeEach(() => {
+      blobs.set('doc', DOC)
+      transform.mockClear()
+    })
+
+    it('should make small thumbnails from the embedded one without conversion', async () => {
+      mockEmbedded.mockResolvedValue(embedded)
+      const service = createService(10)
+
+      await expect(service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))).resolves.toBeDefined()
+
+      expect(mockGenerate).not.toHaveBeenCalled()
+      expect(transform).toHaveBeenCalledWith('/tmp/embedded', expect.anything(), expect.anything())
+    })
+
+    it('should convert the document for large previews', async () => {
+      mockEmbedded.mockResolvedValue(embedded)
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', thumbnailParams(1200))
+      await flush()
+      expect(mockEmbedded).not.toHaveBeenCalled()
+      complete('doc')
+
+      await promise
+      expect(transform).toHaveBeenCalledWith('/tmp/source-doc', expect.anything(), expect.anything())
+    })
+
+    it('should convert the document when size is not limited', async () => {
+      mockEmbedded.mockResolvedValue(embedded)
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', {
+        fit: 'contain',
+        format: 'webp',
+        width: 100,
+        height: undefined
+      })
+      await flush()
+      complete('doc')
+
+      await promise
+      expect(mockEmbedded).not.toHaveBeenCalled()
+    })
+
+    it('should convert the document when embedded thumbnail is smaller than requested', async () => {
+      mockEmbedded.mockResolvedValue({ ...embedded, width: 96, height: 64 })
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))
+      await flush()
+      complete('doc')
+
+      await promise
+      expect(transform).toHaveBeenCalledWith('/tmp/source-doc', expect.anything(), expect.anything())
+    })
+
+    it('should convert the document when there is no embedded thumbnail', async () => {
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))
+      await flush()
+      expect(mockEmbedded).toHaveBeenCalledTimes(1)
+      complete('doc')
+
+      await expect(promise).resolves.toBeDefined()
+    })
+
+    it('should read embedded thumbnail once for concurrent requests', async () => {
+      mockEmbedded.mockImplementation(async () => {
+        await flush()
+        return embedded
+      })
+      const service = createService(10)
+
+      await Promise.all([
+        service.thumbnail(ctx, workspace, 'doc', thumbnailParams(72)),
+        service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144)),
+        service.thumbnail(ctx, workspace, 'doc', thumbnailParams(216))
+      ])
+
+      expect(mockEmbedded).toHaveBeenCalledTimes(1)
+      expect(mockGenerate).not.toHaveBeenCalled()
+    })
+
+    it('should prefer already generated full size image', async () => {
+      mockEmbedded.mockResolvedValue(embedded)
+      const entries = new Map<string, PreviewFile>()
+      // keeps source images only, so every thumbnail is made again
+      const cache: Cache = {
+        ...noCache,
+        get: (key) => entries.get(key),
+        put: async (key, value) => {
+          if (key.startsWith('image/')) entries.set(key, value)
+          return value
+        }
+      }
+      const service = createService(10, cache)
+      // the cached file has to exist
+      entries.set('image/workspace/doc', { mimeType: 'image/png', filePath: __filename })
+
+      await service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))
+
+      expect(mockEmbedded).not.toHaveBeenCalled()
+      expect(mockGenerate).not.toHaveBeenCalled()
+      expect(transform).toHaveBeenCalledWith(__filename, expect.anything(), expect.anything())
+    })
+  })
+
+  describe('too large blobs', () => {
+    beforeEach(() => {
+      blobs.set('doc', DOC)
+      sizes.set('doc', 10 * 1024)
+      mockDocLimits.maxBlobSize = 1024
+    })
+
+    it('should not generate thumbnail', async () => {
+      const service = createService(10)
+
+      await expect(service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))).resolves.toBeUndefined()
+      await expect(service.thumbnail(ctx, workspace, 'doc', thumbnailParams(1200))).resolves.toBeUndefined()
+      expect(mockGenerate).not.toHaveBeenCalled()
+    })
+
+    it('should use embedded thumbnail for any size', async () => {
+      mockEmbedded.mockResolvedValue({ mimeType: 'image/jpeg', filePath: '/tmp/embedded', width: 256, height: 181 })
+      const service = createService(10)
+
+      await expect(service.thumbnail(ctx, workspace, 'doc', thumbnailParams(144))).resolves.toBeDefined()
+      await expect(service.thumbnail(ctx, workspace, 'doc', thumbnailParams(1200))).resolves.toBeDefined()
+      expect(mockGenerate).not.toHaveBeenCalled()
+    })
+
+    it('should return empty metadata', async () => {
+      const service = createService(10)
+
+      await expect(service.metadata(ctx, workspace, 'doc')).resolves.toEqual({})
+    })
+
+    it('should generate thumbnail for blobs within the limit', async () => {
+      sizes.set('doc', 1024)
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'doc', thumbnailParams(1200))
+      await flush()
+      complete('doc')
+
+      await expect(promise).resolves.toBeDefined()
+    })
+
+    it('should not limit providers without maximum size', async () => {
+      blobs.set('image', IMAGE)
+      sizes.set('image', 100 * 1024 * 1024)
+      const service = createService(10)
+
+      const promise = service.thumbnail(ctx, workspace, 'image', thumbnailParams(72))
+      await flush()
+      complete('image')
+
+      await expect(promise).resolves.toBeDefined()
+    })
   })
 })

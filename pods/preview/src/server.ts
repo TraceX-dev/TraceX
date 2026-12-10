@@ -168,7 +168,10 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
   const cache = createCache(ctx, config.Cache)
   const service = createPreviewService(storageAdapter, cache, tempDir, 10, {
     concurrency: config.LibreOffice.concurrency,
-    timeoutMs: config.LibreOffice.timeout
+    timeoutMs: config.LibreOffice.timeout,
+    firstPageOnly: config.LibreOffice.firstPageOnly,
+    embeddedThumbnails: config.LibreOffice.embeddedThumbnails,
+    maxBlobSize: config.LibreOffice.maxFileSize
   })
 
   const app = express()
