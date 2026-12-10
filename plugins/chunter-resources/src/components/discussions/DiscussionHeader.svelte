@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type Discussion, getDiscussionTitle } from '@hcengineering/chunter'
+  import { type Discussion, DiscussionStatus, getDiscussionTitle } from '@hcengineering/chunter'
   import { AccountArrayEditor } from '@hcengineering/contact-resources'
   import { type AccountUuid, getCurrentAccount, type ObjectVisibility } from '@hcengineering/core'
   import { getClient, MessageBox } from '@hcengineering/presentation'
@@ -37,9 +37,11 @@
     canChangeDiscussionVisibility,
     canEditDiscussionMembers,
     canRenameDiscussion,
+    canSetDiscussionWaiting,
     getDiscussionVisibility,
     getDiscussionVisibilityLevels,
     normalizeDiscussionMembers,
+    setDiscussionStatus,
     setDiscussionVisibility
   } from '../../utils'
   import DiscussionVisibilityMenu from './DiscussionVisibilityMenu.svelte'
@@ -61,7 +63,13 @@
 
   $: displayTitle = getDiscussionTitle(discussion)
 
-  $: resolved = discussion.resolved
+  $: resolved = discussion.status === DiscussionStatus.Resolved
+  $: waiting = discussion.status === DiscussionStatus.Waiting
+  $: canClearWaiting = canSetDiscussionWaiting()
+
+  async function clearWaiting (): Promise<void> {
+    await setDiscussionStatus(discussion, DiscussionStatus.Open)
+  }
 
   // Opens the standard action menu, so the panel offers the same actions as the discussion list.
   function openMenu (ev: MouseEvent): void {
@@ -136,6 +144,17 @@
     <span class="resolved" use:tooltip={{ label: chunter.string.Resolved }}>
       <Icon icon={IconCheckCircle} size="small" />
     </span>
+  {:else if waiting}
+    <!-- The label explains the status mark; a click clears the status. -->
+    <button
+      class="waiting font-medium-12"
+      disabled={!canClearWaiting}
+      use:tooltip={canClearWaiting ? { label: chunter.string.ClearWaitingStatus } : undefined}
+      on:click={clearWaiting}
+    >
+      <span class="waiting-icon"><Icon icon={chunter.icon.Waiting} size="small" /></span>
+      <Label label={chunter.string.WaitingForFeedback} />
+    </button>
   {/if}
   <DiscussionVisibilityMenu
     value={visibility}
@@ -188,6 +207,37 @@
     display: flex;
     flex-shrink: 0;
     color: var(--global-online-color);
+  }
+
+  .waiting {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--spacing-0_5);
+    height: var(--global-extra-small-Size);
+    padding: 0 var(--spacing-1);
+    border: none;
+    border-radius: var(--extra-small-BorderRadius);
+    background-color: var(--theme-button-hovered);
+    color: var(--theme-content-color);
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background-color: var(--theme-button-pressed);
+    }
+    &:disabled {
+      cursor: default;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--global-focus-BorderColor);
+      outline-offset: 2px;
+    }
+  }
+
+  .waiting-icon {
+    display: flex;
+    color: var(--theme-warning-color);
   }
 
   .members {

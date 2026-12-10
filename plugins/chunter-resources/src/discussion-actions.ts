@@ -13,12 +13,12 @@
 // limitations under the License.
 //
 
-import chunter, { type Discussion } from '@hcengineering/chunter'
+import chunter, { type Discussion, DiscussionStatus } from '@hcengineering/chunter'
 import { type Doc, type DocumentQuery } from '@hcengineering/core'
 import { getClient } from '@hcengineering/presentation'
 import { canDeleteObject } from '@hcengineering/view-resources'
 
-import { canDeleteDiscussion, canManageDiscussion, setDiscussionResolved } from './utils'
+import { canDeleteDiscussion, canManageDiscussion, canSetDiscussionWaiting, setDiscussionStatus } from './utils'
 
 function getDiscussionActionTargets (doc?: Doc | Doc[]): Discussion[] {
   if (doc === undefined) return []
@@ -53,17 +53,29 @@ export async function canDeleteDiscussionAction (doc?: Doc | Doc[]): Promise<boo
 }
 
 /**
- * Resolves or reopens the selected discussions through the standard action system.
+ * Marking as waiting and clearing it need no management access.
  * @public
  */
-export async function setDiscussionResolvedAction (
+export async function canSetDiscussionWaitingAction (doc?: Doc | Doc[]): Promise<boolean> {
+  return getDiscussionActionTargets(doc).length > 0 && canSetDiscussionWaiting()
+}
+
+function isDiscussionStatus (value: unknown): value is DiscussionStatus {
+  return Object.values(DiscussionStatus).includes(value)
+}
+
+/**
+ * Sets the status of the selected discussions through the standard action system.
+ * @public
+ */
+export async function setDiscussionStatusAction (
   doc: Doc | Doc[] | undefined,
   _event?: Event,
   props?: Record<string, unknown>
 ): Promise<void> {
-  const resolved = props?.resolved
-  if (typeof resolved !== 'boolean' || !(await canManageDiscussionAction(doc))) return
-  await Promise.all(getDiscussionActionTargets(doc).map((discussion) => setDiscussionResolved(discussion, resolved)))
+  const status = props?.status
+  if (!isDiscussionStatus(status)) return
+  await Promise.all(getDiscussionActionTargets(doc).map((discussion) => setDiscussionStatus(discussion, status)))
 }
 
 /**
@@ -71,5 +83,5 @@ export async function setDiscussionResolvedAction (
  * @public
  */
 export function hideResolvedDiscussions (value: boolean, query: DocumentQuery<Doc>): DocumentQuery<Doc> {
-  return value ? { ...query, resolved: false } : query
+  return value ? { ...query, status: { $ne: DiscussionStatus.Resolved } } : query
 }

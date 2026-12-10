@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type Discussion } from '@hcengineering/chunter'
+  import { type Discussion, DiscussionStatus } from '@hcengineering/chunter'
   import { Icon, IconCheckCircle, tooltip } from '@hcengineering/ui'
 
   import chunter from '../../plugin'
@@ -22,27 +22,37 @@
 
   export let value: Discussion | undefined = undefined
 
-  $: resolved = value?.resolved === true
+  $: status = value?.status ?? DiscussionStatus.Open
   $: visibility = value !== undefined ? getDiscussionVisibility(value) : 'public'
 
-  // A resolved discussion shows the resolved mark, an active one shows its visibility level.
-  $: icon = resolved
-    ? IconCheckCircle
-    : visibility === 'private'
-      ? chunter.icon.Lock
-      : visibility === 'participants'
-        ? chunter.icon.Collaborators
-        : chunter.icon.Globe
-  $: label = resolved
-    ? chunter.string.Resolved
-    : visibility === 'private'
-      ? chunter.string.VisibilityMembersDescription
-      : visibility === 'participants'
-        ? chunter.string.VisibilityParticipantsDescription
-        : chunter.string.VisibilitySpaceDescription
+  // A resolved or waiting discussion shows its status mark, an open one shows its visibility level.
+  $: icon =
+    status === DiscussionStatus.Resolved
+      ? IconCheckCircle
+      : status === DiscussionStatus.Waiting
+        ? chunter.icon.Waiting
+        : visibility === 'private'
+          ? chunter.icon.Lock
+          : visibility === 'participants'
+            ? chunter.icon.Collaborators
+            : chunter.icon.Globe
+  $: label =
+    status === DiscussionStatus.Resolved
+      ? chunter.string.Resolved
+      : status === DiscussionStatus.Waiting
+        ? chunter.string.WaitingForFeedback
+        : visibility === 'private'
+          ? chunter.string.VisibilityMembersDescription
+          : visibility === 'participants'
+            ? chunter.string.VisibilityParticipantsDescription
+            : chunter.string.VisibilitySpaceDescription
 </script>
 
-<span class="status flex-center caption-color" class:resolved>
+<span
+  class="status flex-center caption-color"
+  class:resolved={status === DiscussionStatus.Resolved}
+  class:waiting={status === DiscussionStatus.Waiting}
+>
   <span class="flex-center" use:tooltip={{ label }}>
     <Icon {icon} size="small" />
   </span>
@@ -56,5 +66,9 @@
 
   .resolved {
     color: var(--positive-button-default);
+  }
+
+  .waiting {
+    color: var(--theme-warning-color);
   }
 </style>

@@ -15,7 +15,7 @@
 
 import activity from '@hcengineering/activity'
 import view from '@hcengineering/view'
-import chunter, { type DefaultDiscussion, type Discussion } from '@hcengineering/chunter'
+import chunter, { type DefaultDiscussion, type Discussion, DiscussionStatus } from '@hcengineering/chunter'
 import core, {
   type AccountUuid,
   type Class,
@@ -36,7 +36,7 @@ import {
   OnDefaultDiscussionUpdated,
   OnDiscussionOwnerClassChanged,
   OnDiscussionOwnerCreated,
-  OnDiscussionResolvedChanged
+  OnDiscussionStatusChanged
 } from '../index'
 
 const Task = 'card:class:Task' as Ref<Class<Doc>>
@@ -85,13 +85,17 @@ function discussion (
     attachedToClass,
     collection: 'discussions',
     name,
-    resolved: false,
+    status: DiscussionStatus.Open,
     members: [],
     ...(defaultDiscussion !== undefined ? { defaultDiscussion: defaultDiscussion as Ref<DefaultDiscussion> } : {})
   }
 }
 
-function createControl (discussions: Discussion[], configs: DefaultDiscussion[]): TriggerControl {
+function createControl (
+  discussions: Discussion[],
+  configs: DefaultDiscussion[],
+  infoMessages: Array<Record<string, any>> = []
+): TriggerControl {
   return {
     ctx: {
       contextData: {
@@ -100,8 +104,14 @@ function createControl (discussions: Discussion[], configs: DefaultDiscussion[])
       }
     },
     txFactory: new TxFactory(ownerIdentity, true),
-    findAll: async (_ctx: any, _class: Ref<Class<Doc>>, query: Record<string, any>) =>
-      _class === chunter.class.Discussion ? discussions.filter((it) => matches(it, query)) : [],
+    findAll: async (_ctx: any, _class: Ref<Class<Doc>>, query: Record<string, any>) => {
+      if (_class === chunter.class.Discussion) return discussions.filter((it) => matches(it, query))
+      // Newest first, as the status trigger asks.
+      if (_class === activity.class.ActivityInfoMessage) {
+        return infoMessages.filter((it) => matches(it, query)).reverse()
+      }
+      return []
+    },
     modelDb: {
       findAllSync: (_class: Ref<Class<Doc>>, query: Record<string, any>) =>
         _class === chunter.class.DefaultDiscussion ? configs.filter((it) => matches(it, query)) : []
@@ -147,7 +157,7 @@ describe('OnDiscussionOwnerCreated', () => {
         attachedToClass: Task,
         collection: 'discussions',
         name: 'General',
-        resolved: false,
+        status: DiscussionStatus.Open,
         members: [],
         defaultDiscussion: 'public',
         createdBy: ownerIdentity,
@@ -343,17 +353,33 @@ describe('OnDiscussionOwnerClassChanged', () => {
   })
 })
 
-describe('OnDiscussionResolvedChanged', () => {
-  const setResolved = (resolved: boolean): TxUpdateDoc<Discussion> =>
+describe('OnDiscussionStatusChanged', () => {
+  const setStatus = (status: DiscussionStatus): TxUpdateDoc<Discussion> =>
     ownerFactory.createTxUpdateDoc(chunter.class.Discussion, 'space' as Ref<Space>, 'd1' as Ref<Discussion>, {
-      resolved
+      status
     })
 
+  const info = (message: string): Record<string, any> => ({ attachedTo: 'd1', message })
+
   it.each([
-    [true, chunter.string.DiscussionResolvedMessage, view.icon.CheckCircle],
-    [false, chunter.string.DiscussionReopenedMessage, view.icon.Undo]
-  ])('records resolved=%s in the discussion channel', async (resolved, message, contentIcon) => {
-    const result = await OnDiscussionResolvedChanged([setResolved(resolved)], createControl([], []))
+    [DiscussionStatus.Resolved, [], chunter.string.DiscussionResolvedMessage, view.icon.CheckCircle],
+    [DiscussionStatus.Waiting, [], chunter.string.DiscussionWaitingMessage, chunter.icon.Waiting],
+    [
+      DiscussionStatus.Open,
+      [info(chunter.string.DiscussionResolvedMessage)],
+      chunter.string.DiscussionReopenedMessage,
+      view.icon.Undo
+    ],
+    [
+      DiscussionStatus.Open,
+      [info(chunter.string.DiscussionResolvedMessage), info(chunter.string.DiscussionWaitingMessage)],
+      chunter.string.DiscussionWaitingClearedMessage,
+      view.icon.Undo
+    ],
+    // Discussions resolved before the history was recorded.
+    [DiscussionStatus.Open, [], chunter.string.DiscussionReopenedMessage, view.icon.Undo]
+  ])('records status=%s in the discussion channel', async (status, history, message, contentIcon) => {
+    const result = await OnDiscussionStatusChanged([setStatus(status)], createControl([], [], history))
     expect(result.map((tx) => TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc>))).toEqual([
       expect.objectContaining({
         _class: activity.class.ActivityInfoMessage,
@@ -368,7 +394,7 @@ describe('OnDiscussionResolvedChanged', () => {
     ])
   })
 
-  it('ignores updates that do not change the resolve flag', async () => {
+  it('ignores updates that do not change the status', async () => {
     const tx = ownerFactory.createTxUpdateDoc(
       chunter.class.Discussion,
       'space' as Ref<Space>,
@@ -377,6 +403,6 @@ describe('OnDiscussionResolvedChanged', () => {
         name: 'x'
       }
     )
-    expect(await OnDiscussionResolvedChanged([tx], createControl([], []))).toEqual([])
+    expect(await OnDiscussionStatusChanged([tx], createControl([], []))).toEqual([])
   })
 })

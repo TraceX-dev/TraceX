@@ -15,6 +15,7 @@
 
 import core from '@hcengineering/core'
 
+import { DiscussionStatus } from '..'
 import { getDefaultDiscussionVisibility, withDiscussionVisibility } from '../utils'
 
 describe('getDefaultDiscussionVisibility', () => {
@@ -26,7 +27,7 @@ describe('getDefaultDiscussionVisibility', () => {
 })
 
 describe('withDiscussionVisibility', () => {
-  const data = { name: 'General', resolved: false, members: [] }
+  const data = { name: 'General', status: DiscussionStatus.Open, members: [] }
 
   it('adds no policy for a public discussion', () => {
     expect(withDiscussionVisibility(data, 'public')).toEqual(data)
