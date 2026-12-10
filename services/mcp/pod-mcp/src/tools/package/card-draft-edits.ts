@@ -110,8 +110,9 @@ function createType (
   edit: Extract<CardDraftEdit, { operation: 'createType' }>,
   path: string
 ): void {
-  if (documents.has(edit.memberId))
-    {throw new DefinitionPackageError(`${path}.memberId`, 'This block name is already used.')}
+  if (documents.has(edit.memberId)) {
+    throw new DefinitionPackageError(`${path}.memberId`, 'This block name is already used.')
+  }
   const parent = edit.parentId === undefined ? undefined : draftOwner(documents, edit.parentId, `${path}.parentId`)
   if (parent !== undefined && parent._class !== card.class.MasterTag) {
     throw new DefinitionPackageError(`${path}.parentId`, 'Use a card type block as the parent.')
@@ -140,8 +141,9 @@ function tagRoot (
   let id = start
   const visited = new Set<string>()
   while (true) {
-    if (id === moving || visited.has(id))
-      {throw new DefinitionPackageError(path, 'The tag hierarchy would contain a cycle.')}
+    if (id === moving || visited.has(id)) {
+      throw new DefinitionPackageError(path, 'The tag hierarchy would contain a cycle.')
+    }
     const node = documents.get(id)
     if (node === undefined || (node._class === card.class.MasterTag && node.removed !== true)) return id
     if (node._class !== card.class.Tag || node.removed === true || typeof node.extends !== 'string') {
@@ -214,8 +216,9 @@ export async function editCardDraftSource (
       (doc) => doc._class === core.class.Attribute && doc.attributeOf === owner._id
     )
     const field = fields.find((doc) => doc.name === edit.key)
-    if (field === undefined)
-      {throw new DefinitionPackageError(`${path}.key`, 'Use a stored field name owned by this block.')}
+    if (field === undefined) {
+      throw new DefinitionPackageError(`${path}.key`, 'Use a stored field name owned by this block.')
+    }
     if (edit.operation === 'moveField') {
       moveField(fields, field, edit, path)
     } else {
