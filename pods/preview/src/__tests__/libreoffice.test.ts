@@ -54,7 +54,13 @@ async function waitFor (condition: () => boolean, timeoutMs = 2000): Promise<voi
   }
 }
 
+// Long enough for the fake script to start even on a busy machine: the conversion
+// is killed on timeout, and tests inspect what the script has written before that
+const HANG_TIMEOUT_MS = 2000
+
 describe('docToPdf', () => {
+  jest.setTimeout(20000)
+
   const ctx = new MeasureMetricsContext('test', {})
   let dir: string
   let docFile: string
@@ -72,6 +78,7 @@ describe('docToPdf', () => {
 
   function readPid (): number {
     const pid = parseInt(readFileSync(pidFile, 'utf8').trim())
+    expect(Number.isInteger(pid)).toBe(true)
     spawned.push(pid)
     return pid
   }
@@ -151,9 +158,9 @@ describe('docToPdf', () => {
     fakeLibreOffice('sleep 30\n')
 
     const started = Date.now()
-    await expect(docToPdf(ctx, docFile, { timeoutMs: 300 })).rejects.toBeInstanceOf(LibreOfficeTimeoutError)
+    await expect(docToPdf(ctx, docFile, { timeoutMs: HANG_TIMEOUT_MS })).rejects.toBeInstanceOf(LibreOfficeTimeoutError)
 
-    expect(Date.now() - started).toBeLessThan(5000)
+    expect(Date.now() - started).toBeLessThan(HANG_TIMEOUT_MS + 5000)
     expect(existsSync(profileDir())).toBe(false)
   })
 
@@ -161,7 +168,7 @@ describe('docToPdf', () => {
     // the wrapper script starts the actual binary as a child process, like libreoffice starts soffice.bin
     fakeLibreOffice(`sleep 30 &\necho $! > "${pidFile}"\nwait\n`)
 
-    await expect(docToPdf(ctx, docFile, { timeoutMs: 500 })).rejects.toBeInstanceOf(LibreOfficeTimeoutError)
+    await expect(docToPdf(ctx, docFile, { timeoutMs: HANG_TIMEOUT_MS })).rejects.toBeInstanceOf(LibreOfficeTimeoutError)
 
     const pid = readPid()
     await waitFor(() => !isAlive(pid))
@@ -173,9 +180,9 @@ describe('docToPdf', () => {
     fakeLibreOffice(`"${process.execPath}" -e "console.log(${escape})" > "${pidFile}"\nsleep 30\n`)
 
     const started = Date.now()
-    await expect(docToPdf(ctx, docFile, { timeoutMs: 500 })).rejects.toBeInstanceOf(LibreOfficeTimeoutError)
+    await expect(docToPdf(ctx, docFile, { timeoutMs: HANG_TIMEOUT_MS })).rejects.toBeInstanceOf(LibreOfficeTimeoutError)
 
-    expect(Date.now() - started).toBeLessThan(5000)
+    expect(Date.now() - started).toBeLessThan(HANG_TIMEOUT_MS + 5000)
     readPid() // registered for cleanup
   })
 
@@ -240,7 +247,7 @@ describe('docToPdf', () => {
     it('should not retry when first page export times out', async () => {
       fakeLibreOffice('sleep 30\n')
 
-      await expect(docToPdf(ctx, docFile, { firstPageOnly: true, timeoutMs: 300 })).rejects.toBeInstanceOf(
+      await expect(docToPdf(ctx, docFile, { firstPageOnly: true, timeoutMs: HANG_TIMEOUT_MS })).rejects.toBeInstanceOf(
         LibreOfficeTimeoutError
       )
       expect(runs()).toHaveLength(1)

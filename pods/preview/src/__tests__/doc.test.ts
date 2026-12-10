@@ -44,8 +44,8 @@ interface Conversion {
   reject: (err: Error) => void
 }
 
-async function flush (): Promise<void> {
-  // lets pending stream pipelines and promise chains settle
+// Gives conversions that must not start a chance to start
+async function settle (): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 50))
 }
 
@@ -61,6 +61,16 @@ describe('DocProvider', () => {
   let dir: string
 
   const tmp = (name: string): string => join(dir, name)
+
+  // Waits until the given number of conversions has been started. Blobs are written to real files
+  // before the conversion, so there is no fixed delay after which it is guaranteed to start.
+  async function started (count: number): Promise<void> {
+    const deadline = Date.now() + 4000
+    while (conversions.length < count && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    expect(conversions).toHaveLength(count)
+  }
 
   function createProvider (options?: DocProviderOptions): DocProvider {
     return new DocProvider(storage as unknown as StorageAdapter, tempDir as unknown as TemporaryDir, options)
@@ -100,8 +110,7 @@ describe('DocProvider', () => {
     const provider = createProvider()
 
     const promise = provider.image(ctx, workspace, 'blob', XLSX)
-    await flush()
-    expect(conversions).toHaveLength(1)
+    await started(1)
     expect(conversions[0].docFile).toBe(tmp('tmp-0.xlsx'))
     conversions[0].resolve()
 
@@ -115,7 +124,7 @@ describe('DocProvider', () => {
     const provider = createProvider({ timeoutMs: 1234 })
 
     const promise = provider.image(ctx, workspace, 'blob', XLSX)
-    await flush()
+    await started(1)
     expect(conversions[0].options).toEqual({ timeoutMs: 1234, firstPageOnly: undefined })
     conversions[0].resolve()
     await promise
@@ -125,26 +134,24 @@ describe('DocProvider', () => {
     const provider = createProvider({ concurrency: 2 })
 
     const promises = [1, 2, 3, 4, 5].map((i) => provider.image(ctx, workspace, `blob-${i}`, XLSX))
-    await flush()
+    await started(2)
+    await settle()
 
     expect(conversions).toHaveLength(2)
     // queued documents are not even downloaded
     expect(storage.get).toHaveBeenCalledTimes(2)
 
     conversions[0].resolve()
-    await flush()
+    await started(3)
+    await settle()
     expect(conversions).toHaveLength(3)
     expect(storage.get).toHaveBeenCalledTimes(3)
 
-    while (conversions.length < 5) {
-      conversions.forEach((it) => {
-        it.resolve()
-      })
-      await flush()
+    for (let count = 3; count <= 5; count++) {
+      await started(count)
+      conversions[count - 1].resolve()
     }
-    conversions.forEach((it) => {
-      it.resolve()
-    })
+    conversions[1].resolve()
 
     await expect(Promise.all(promises)).resolves.toHaveLength(5)
   })
@@ -154,7 +161,8 @@ describe('DocProvider', () => {
 
     const failed = provider.image(ctx, workspace, 'blob-1', XLSX)
     const next = provider.image(ctx, workspace, 'blob-2', XLSX)
-    await flush()
+    await started(1)
+    await settle()
     expect(conversions).toHaveLength(1)
 
     conversions[0].reject(new Error('LibreOffice timed out'))
@@ -164,8 +172,7 @@ describe('DocProvider', () => {
       expect.arrayContaining([tmp('tmp-0.xlsx'), tmp('tmp-0.pdf'), tmp('tmp-0.png')])
     )
 
-    await flush()
-    expect(conversions).toHaveLength(2)
+    await started(2)
     conversions[1].resolve()
     await expect(next).resolves.toMatchObject({ mimeType: 'image/png' })
   })
@@ -175,13 +182,13 @@ describe('DocProvider', () => {
 
     const image = provider.image(ctx, workspace, 'blob-1', XLSX)
     const metadata = provider.metadata(ctx, workspace, 'blob-2', XLSX)
-    await flush()
+    await started(1)
+    await settle()
     expect(conversions).toHaveLength(1)
 
     conversions[0].resolve()
     await image
-    await flush()
-    expect(conversions).toHaveLength(2)
+    await started(2)
     conversions[1].resolve()
 
     await expect(metadata).resolves.toEqual({ thumbnail: { width: 100, height: 200 } })
@@ -191,7 +198,7 @@ describe('DocProvider', () => {
     const provider = createProvider({ firstPageOnly: true })
 
     const promise = provider.image(ctx, workspace, 'blob', XLSX)
-    await flush()
+    await started(1)
     expect(conversions[0].options).toMatchObject({ firstPageOnly: true })
     conversions[0].resolve()
     await promise
