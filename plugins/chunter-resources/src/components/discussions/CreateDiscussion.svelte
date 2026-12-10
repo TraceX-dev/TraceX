@@ -46,7 +46,7 @@
 
   let name = ''
   let members: AccountUuid[] = [me]
-  let visibility: ObjectVisibility = isGuest ? 'participants' : 'public'
+  let visibility: ObjectVisibility = 'participants'
   // StyledTextArea updates its bound content only on blur.
   let draftMessage: Markup = EmptyMarkup
   let collaborators: AccountUuid[] = []

@@ -1473,7 +1473,9 @@ export function devTool (
             ...(reference === undefined ? { readonly: 'true' } : {})
           })
           const endpoint = await getTransactorEndpoint(token, 'external')
-          const client = await createRestTxOperations(endpoint, info.uuid, token, true)
+          const rest = await createRestTxOperations(endpoint, info.uuid, token, true)
+          // The system account has no social IDs, so the REST client would send transactions without modifiedBy.
+          const client = new TxOperations(rest.client, core.account.System)
           if (reference !== undefined) {
             const result = await applyChannelCleanupPlan(client, info.uuid, reference, {
               maintenanceConfirmed: cmd.maintenanceConfirmed,
