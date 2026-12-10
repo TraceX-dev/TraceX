@@ -112,7 +112,6 @@ async function getS3UploadParamsDatalake (
 ): Promise<S3UploadParams> {
   const token = generateToken(systemAccountUuid, undefined, { service: 'love' })
   const client = createDatalakeClient(config, token)
-  // Recordings could be stored in a dedicated datalake location, see STORAGE_LOCATION
   const { bucket } = await client.getS3UploadParams(ctx, workspaceId, serviceConfig.StorageLocation)
 
   const endpoint = s3config.endpoint

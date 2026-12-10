@@ -19,10 +19,7 @@ import { type Request, type Response } from 'express'
 
 import { type Datalake, type Location, isLocation } from '../datalake'
 
-/**
- * Resolves optional storage location requested by the client.
- * Returns `null` and sends 400 response when the location is unknown or has no configured bucket.
- */
+// Returns `null` after sending 400 when the location is unknown or not configured
 function resolveLocation (value: unknown, res: Response, datalake: Datalake): Location | undefined | null {
   if (value === undefined || value === null || value === '') {
     return undefined

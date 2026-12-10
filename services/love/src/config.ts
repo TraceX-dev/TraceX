@@ -28,7 +28,7 @@ interface Config {
 
   StorageConfig: string
   S3StorageConfig: string
-  // Datalake storage location to store recordings in, default datalake location is used when not set
+  // Datalake location for recordings, default one when not set
   StorageLocation: string
   Secret: string
 

@@ -358,7 +358,6 @@ export class DatalakeClient {
     const path = `/upload/s3/${workspace}`
     const url = new URL(concatLink(this.endpoint, path))
     if (location !== undefined && location !== '') {
-      // Ask datalake for a bucket in the specific storage location instead of the default one
       url.searchParams.set('location', location)
     }
 
