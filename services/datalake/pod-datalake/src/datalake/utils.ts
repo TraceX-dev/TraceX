@@ -45,3 +45,14 @@ const LOCATIONS: readonly Location[] = ['eu', 'weur', 'eeur', 'wnam', 'enam', 'a
 export function isLocation (value: unknown): value is Location {
   return typeof value === 'string' && (LOCATIONS as readonly string[]).includes(value)
 }
+
+// Buckets are selected by location, a bucket with a repeated location would never be used
+export function assertUniqueLocations (buckets: ReadonlyArray<{ location: string }>): void {
+  const seen = new Set<string>()
+  for (const { location } of buckets) {
+    if (seen.has(location)) {
+      throw new Error(`Duplicate bucket location "${location}": every bucket must have a unique location`)
+    }
+    seen.add(location)
+  }
+}

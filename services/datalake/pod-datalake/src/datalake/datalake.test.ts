@@ -22,7 +22,7 @@ import { DatalakeImpl } from './datalake'
 import { type BlobDataRecord, type BlobDB } from './db'
 import { stringToUUID } from './encodings'
 import { type Location } from './types'
-import { isLocation } from './utils'
+import { assertUniqueLocations, isLocation } from './utils'
 
 describe('isLocation', () => {
   it.each(['eu', 'weur', 'eeur', 'wnam', 'enam', 'apac'])('accepts %s', (value) => {
@@ -31,6 +31,20 @@ describe('isLocation', () => {
 
   it.each([undefined, null, '', 'EU', 'mars', 42, ['eu'], { location: 'eu' }])('rejects %p', (value) => {
     expect(isLocation(value)).toBe(false)
+  })
+})
+
+describe('assertUniqueLocations', () => {
+  it('accepts buckets with different locations', () => {
+    expect(() => {
+      assertUniqueLocations([{ location: 'eu' }, { location: 'weur' }])
+    }).not.toThrow()
+  })
+
+  it('rejects buckets sharing a location', () => {
+    expect(() => {
+      assertUniqueLocations([{ location: 'eu' }, { location: 'weur' }, { location: 'eu' }])
+    }).toThrow('Duplicate bucket location "eu"')
   })
 })
 
