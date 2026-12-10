@@ -40,6 +40,11 @@ export interface HLSMeta {
   source?: string
 }
 
+/** Recognizes self-contained raster images carried by portable definitions. */
+export function isEmbeddedRasterImage (value: string): boolean {
+  return value.length <= 700000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
+}
+
 export async function getBlobRef (
   file: Ref<Blob>,
   name?: string,
@@ -49,6 +54,7 @@ export async function getBlobRef (
   src: string
   srcset: string
 }> {
+  if (isEmbeddedRasterImage(file)) return { src: file, srcset: '' }
   return {
     src: getFileUrl(file, name),
     srcset: getSrcSet(file, width, height)

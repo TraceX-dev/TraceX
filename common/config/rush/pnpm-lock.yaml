@@ -23249,6 +23249,9 @@ importers:
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui
+      '@hcengineering/view':
+        specifier: workspace:^0.7.0
+        version: link:../view
       diff:
         specifier: ^5.1.0
         version: 5.2.2
@@ -39714,6 +39717,9 @@ importers:
       '@hcengineering/process':
         specifier: workspace:^0.7.0
         version: link:../../../plugins/process
+      '@hcengineering/rank':
+        specifier: workspace:^0.7.18
+        version: link:../../../foundations/core/packages/rank
       '@hcengineering/server-client':
         specifier: workspace:^0.7.16
         version: link:../../../foundations/server/packages/client
@@ -39729,6 +39735,9 @@ importers:
       '@hcengineering/server-token':
         specifier: workspace:^0.7.18
         version: link:../../../foundations/core/packages/token
+      '@hcengineering/view':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/view
       '@modelcontextprotocol/express':
         specifier: ^2.0.2
         version: 2.0.2(@modelcontextprotocol/server@2.4.0)(express@4.22.3)
