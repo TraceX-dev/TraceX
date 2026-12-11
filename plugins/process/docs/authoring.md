@@ -262,6 +262,8 @@ Card modules use the same `processes` grammar plus named `cardTypes`, `tags`, `e
 
 The section implies the document class and each block name is its reference identity. Model space is implicit; a non-model `space` remains explicit. A root `fields` section is used when the attribute owner is outside the module; earlier flat declarations remain importable, and local fields are nested on export. New document classes use `documents: {"plugin:class:NewClass": {named_document: {...}}}`. All additional model properties are retained. If an extension property collides with a DSL name (for example a native process property named `states`, or a native card-type property named `fields`), the exporter places it under `native` on that block. This escape is for extension data, not ordinary process authoring. Earlier v2 `model` document lists remain importable but are no longer exported.
 
+Set a field's optional `visibleIf` to a platform `DocumentQuery` over stored card field names, such as `{amount: {$gte: 100000}, decision: {$in: [Rejected, Needs changes]}}`. The card evaluates the query against its current data. Linked ToDo results overlay the current form entries on the card for this check. Conditions on different fields must all match. A hidden field is skipped during required-field checks and leaves an empty table or export cell. Its stored value is available again when the query matches.
+
 Card module files and Marketplace packages include the default discussion settings declared on each exported card type. YAML stores them under `documents` → `chunter:class:DefaultDiscussion`. Each setting has an `ofClass` reference to its declaring card type, a `name` and a `visibility` of `public` or `participants`. Copying a module or installing a package rebinds `ofClass` to the new type. Subtypes inherit their ancestors' settings through the class hierarchy. Existing threads and messages are card data.
 
 Write ordinary localized display labels as text: `label: Estimator`. In v2, slot labels and the labels of card types, tags, fields and permissions are converted to native `embedded:embedded:Estimator` on import and shortened back to text on export. Existing resource ids such as `plugin:string:Label` and explicit embedded ids remain valid. Embedded text that itself resembles a resource id retains its explicit prefix to avoid ambiguity. Native escapes and earlier `model` lists preserve their exact values. Process/state names and action output/result labels are ordinary strings and are not converted.
@@ -422,17 +424,18 @@ expr:
   pipe: [ArraySum]
 ```
 
-#### Finding references in the current card space
+#### Finding references in a space
 
-The `FindObjects` context function searches the referenced document type using a native `DocumentQuery` and optional `SortingQuery`. In the visual context selector, **Find objects** is available for `Ref` and `Arr<Ref>` fields. Clicking it opens a separate popup that stays open when the pointer leaves it. The target type comes from the field; filters reuse the process criteria editor, and sorting can contain several fields in priority order. The saved context configuration can be reopened to edit the filters and ordering.
+The `FindObjects` context function searches the referenced document type using a native `DocumentQuery` and optional `SortingQuery`. In the visual context selector, **Find objects** is available for `Ref` and `Arr<Ref>` fields. Clicking it opens a separate popup that stays open when the pointer leaves it. The target type comes from the field. Use **Space** to select where to search, and leave it empty to search the execution card's current space. The saved context configuration can be reopened to edit the space, filters and ordering.
 
 Function properties:
 
 - `_class`: required target class or mixin id, including a bound type slot.
+- `selectionSpace`: optional space id or a value expression that resolves to a single space. An empty or invalid result from a configured expression fails the action.
 - `query`: optional native filter, default `{}`. Values may read card fields or process context, including inside operators and arrays. The criteria editor's wildcard-wrapped `$like` context values are resolved too. Field keys resolve process bindings and mixin ownership. Storage-supported operators are accepted; top-level `$or` is unsupported.
 - `$sort`: optional native sorting map. Its key order defines priority; `1` means ascending and `-1` descending. Field keys resolve bindings and mixin ownership.
 
-The server always restricts the query to the execution card's current `space`, loaded from the card rather than the execution document. A supplied `query.space` cannot change this scope. The query uses the target class/mixin and its normal storage inheritance behavior.
+The server searches a single space. Set it with `selectionSpace`, or leave that property unset to use the execution card's current `space`. The query uses the target class/mixin and its normal storage inheritance behavior.
 
 The function returns an ordered array of document ids. An `Arr<Ref>` field receives that array, including `[]` when nothing matches. A `Ref` field uses the existing `FirstValue` source reduction to take the first id; no matches raise the normal empty-function-result error unless a literal fallback is configured. Without `$sort`, storage order is used.
 
@@ -548,7 +551,7 @@ In the card field editor, enable **Calculated field** on a text, number, or bool
 
 Enable **Compound identifier** on an Identifier field to assemble its value from literal text, field labels in brackets, and one counter. In the editor, `REQ-[Region]-[counter:3]-[Department]` uses a minimum of three digits for the counter. The editor resolves labels to stored field names when saving. Select the fields that define a series under **Number separately by**. For example, a series grouped by Region shares numbering across departments within each region. Choose **Card type** to separate the series by the card's concrete type. An empty group uses one series for that Identifier field.
 
-The server assigns an ID when all its template and grouping fields have values. When an ID depends on a formula, the server evaluates its required formulas from the current inputs and saves their results with the ID. Later edits keep the assigned ID. Concurrent writes to a series receive distinct numbers. Failed writes and overlapping formats may leave gaps. Existing cards acquire generated values when the server next processes a card write.
+The server assigns an ID when all its template and grouping fields have values. When an ID depends on a formula, the server evaluates its required formulas from the current inputs and saves their results with the ID. Later edits keep the assigned ID. A new version inherits any assigned Identifier from the previous version without advancing its series. Concurrent writes to a series receive distinct numbers. Failed writes and overlapping formats may leave gaps. Existing cards acquire generated values when the server next processes a card write.
 
 In a v2 card module, add `formula` to a field definition, or add `identifierFormat: {template: 'REQ-{region}-{counter:3}-{department}', groupBy: [region]}` to an Identifier field. For a compound Identifier use `type: {class: core.TypeIdentifier}`. Set `readonly: true` and `automationOnly: true` on generated fields. Use `_class` in `groupBy` to group by card type. Formula references, placeholders, and group keys use the field's stored `name`.
 

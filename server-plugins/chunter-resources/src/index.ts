@@ -14,7 +14,7 @@
 // limitations under the License.
 //
 
-import activity, { ActivityMessage, ActivityReference } from '@hcengineering/activity'
+import activity, { ActivityInfoMessage, ActivityMessage, ActivityReference } from '@hcengineering/activity'
 import chunter, {
   Channel,
   ChatMessage,
@@ -22,6 +22,7 @@ import chunter, {
   ChunterSpace,
   type DefaultDiscussion,
   type Discussion,
+  DiscussionStatus,
   getDefaultDiscussionVisibility,
   getEffectiveDefaultDiscussions,
   getDiscussionTitle,
@@ -43,6 +44,7 @@ import core, {
   PersonId,
   RateLimiter,
   Ref,
+  SortingOrder,
   Timestamp,
   Tx,
   TxCreateDoc,
@@ -55,7 +57,7 @@ import core, {
   type MeasureContext
 } from '@hcengineering/core'
 import notification, { DocNotifyContext, NotificationContent } from '@hcengineering/notification'
-import { getMetadata, IntlString, translate } from '@hcengineering/platform'
+import { Asset, getMetadata, IntlString, translate } from '@hcengineering/platform'
 import { getAccountBySocialId, getPerson } from '@hcengineering/server-contact'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import {
@@ -468,7 +470,7 @@ export async function OnDiscussionOwnerCreated (txes: Tx[], control: TriggerCont
       if (linked.has(config._id)) continue
       const discussionTx = control.txFactory.createTxCreateDoc(chunter.class.Discussion, createTx.objectSpace, {
         name: config.name,
-        resolved: false,
+        status: DiscussionStatus.Open,
         members: [],
         defaultDiscussion: config._id,
         attachedTo: createTx.objectId,
@@ -567,26 +569,60 @@ export async function OnDefaultDiscussionRenamed (txes: Tx[], control: TriggerCo
 }
 
 /**
- * Records resolving and reopening in the discussion channel, so the history shows who changed it and when.
+ * The history messages of status changes. The previous status is read from them,
+ * as the update carries only the new one.
+ */
+const discussionStatusMessages: IntlString[] = [
+  chunter.string.DiscussionResolvedMessage,
+  chunter.string.DiscussionReopenedMessage,
+  chunter.string.DiscussionWaitingMessage,
+  chunter.string.DiscussionWaitingClearedMessage
+]
+
+async function getDiscussionStatusMessage (
+  control: TriggerControl,
+  discussion: Ref<Discussion>,
+  status: DiscussionStatus
+): Promise<{ message: IntlString, contentIcon: Asset }> {
+  // The icons of the status actions.
+  if (status === DiscussionStatus.Resolved) {
+    return { message: chunter.string.DiscussionResolvedMessage, contentIcon: view.icon.CheckCircle }
+  }
+  if (status === DiscussionStatus.Waiting) {
+    return { message: chunter.string.DiscussionWaitingMessage, contentIcon: chunter.icon.Waiting }
+  }
+  const last = await control.findAll(
+    control.ctx,
+    activity.class.ActivityInfoMessage,
+    { attachedTo: discussion, message: { $in: discussionStatusMessages } },
+    { sort: { createdOn: SortingOrder.Descending }, limit: 1 }
+  )
+  const wasWaiting = last[0]?.message === chunter.string.DiscussionWaitingMessage
+  return {
+    message: wasWaiting ? chunter.string.DiscussionWaitingClearedMessage : chunter.string.DiscussionReopenedMessage,
+    contentIcon: view.icon.Undo
+  }
+}
+
+/**
+ * Records status changes in the discussion channel, so the history shows who changed it and when.
  * @public
  */
-export async function OnDiscussionResolvedChanged (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
+export async function OnDiscussionStatusChanged (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
   const res: Tx[] = []
   for (const tx of txes) {
     if (tx._class !== core.class.TxUpdateDoc) continue
     const updateTx = tx as TxUpdateDoc<Discussion>
-    const resolved = updateTx.operations.resolved
-    if (typeof resolved !== 'boolean') continue
-    res.push(
-      control.txFactory.createTxCreateDoc(activity.class.ActivityInfoMessage, updateTx.objectSpace, {
+    const status = updateTx.operations.status
+    if (status === undefined) continue
+    const data: Pick<ActivityInfoMessage, 'attachedTo' | 'attachedToClass' | 'collection' | 'message' | 'contentIcon'> =
+      {
         attachedTo: updateTx.objectId,
         attachedToClass: updateTx.objectClass,
         collection: 'activity',
-        message: resolved ? chunter.string.DiscussionResolvedMessage : chunter.string.DiscussionReopenedMessage,
-        // The icons of the resolve/reopen actions.
-        contentIcon: resolved ? view.icon.CheckCircle : view.icon.Undo
-      })
-    )
+        ...(await getDiscussionStatusMessage(control, updateTx.objectId, status))
+      }
+    res.push(control.txFactory.createTxCreateDoc(activity.class.ActivityInfoMessage, updateTx.objectSpace, data))
   }
   return res
 }
@@ -799,7 +835,7 @@ export default async () => ({
     OnDiscussionOwnerCreated,
     OnDefaultDiscussionUpdated,
     OnDefaultDiscussionRenamed,
-    OnDiscussionResolvedChanged,
+    OnDiscussionStatusChanged,
     OnDiscussionOwnerClassChanged
   },
   function: {

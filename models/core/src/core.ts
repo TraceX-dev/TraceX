@@ -35,6 +35,7 @@ import {
   type ConfigurationElement,
   type CustomSequence,
   type Doc,
+  type DocumentQuery,
   type Domain,
   DOMAIN_BLOB,
   DOMAIN_COLLABORATOR,
@@ -270,6 +271,7 @@ export class TAttribute extends TDoc implements AnyAttribute {
   required?: boolean
   showInForm?: boolean
   showInCreate?: boolean
+  visibleIf?: DocumentQuery<Doc>
   formula?: string | null
   identifierFormat?: IdentifierFormat | null
 }

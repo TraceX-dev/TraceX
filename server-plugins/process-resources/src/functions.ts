@@ -31,6 +31,7 @@ import core, {
   generateId,
   getGuestReadCollaboratorTargets,
   getObjectValue,
+  isAttributeVisible,
   isSpaceReadableByGuest,
   makeDocCollabId,
   matchQuery,
@@ -470,7 +471,10 @@ export function RequiredFieldsFilledCheck (
     card = hierarchy.as(card, _process.masterTag)
   }
 
-  const missing = attributes.filter(([key, attr]) => !isRequiredValueFilled(getObjectValue(key, card), attr))
+  const missing = attributes.filter(
+    ([key, attr]) =>
+      isAttributeVisible(hierarchy, attr, card) && !isRequiredValueFilled(getObjectValue(key, card), attr)
+  )
   if (missing.length > 0) {
     reportProcessDiagnostic(control, {
       code: 'required-fields',

@@ -104,8 +104,9 @@ import {
 import {
   canDeleteDiscussionAction,
   canManageDiscussionAction,
+  canSetDiscussionWaitingAction,
   hideResolvedDiscussions,
-  setDiscussionResolvedAction
+  setDiscussionStatusAction
 } from './discussion-actions'
 
 export { default as ChannelEmbeddedContent } from './components/ChannelEmbeddedContent.svelte'
@@ -224,6 +225,7 @@ export default async (): Promise<Resources> => ({
     HideResolvedDiscussions: hideResolvedDiscussions,
     CanDeleteDiscussion: canDeleteDiscussionAction,
     CanManageDiscussion: canManageDiscussionAction,
+    CanSetDiscussionWaiting: canSetDiscussionWaitingAction,
     GetChunterNotificationStore: getChunterNotificationStore,
     GetDmName: getDmName,
     GetFragment: getTitle,
@@ -249,7 +251,7 @@ export default async (): Promise<Resources> => ({
     LocationDataResolver: locationDataResolver
   },
   actionImpl: {
-    SetDiscussionResolved: setDiscussionResolvedAction,
+    SetDiscussionStatus: setDiscussionStatusAction,
     ArchiveChannel,
     UnarchiveChannel,
     ConvertDmToPrivateChannel,

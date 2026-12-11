@@ -102,7 +102,8 @@ export async function filtersToQuery (
         let query = inclusion.query
         if (query === undefined) {
           // DocumentQuery has no OR operator; resolve mixed class/mixin unions before picker limits.
-          const docs = await client.findAll(filter.key._class, {}, { projection: inclusion.projection })
+          const versionQuery: DocumentQuery<Doc> = base.isLatest !== undefined ? { isLatest: base.isLatest } : {}
+          const docs = await client.findAll(filter.key._class, versionQuery, { projection: inclusion.projection })
           query = { _id: { $in: docs.filter(inclusion.matches).map((doc) => doc._id) } }
         }
         Object.assign(newQuery, mergeQueries(newQuery, query))

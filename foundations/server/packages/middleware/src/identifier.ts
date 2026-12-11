@@ -23,6 +23,7 @@ import core, {
   type Tx,
   type TxCreateDoc,
   type TxUpdateDoc,
+  getObjectValue,
   TxFactory,
   type TypeIdentifier,
   type TxMixin
@@ -33,6 +34,7 @@ import {
   type PipelineContext,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
+import { getVersionSources } from './versioning'
 
 /**
  * @public
@@ -51,12 +53,14 @@ export class IdentifierMiddleware extends BaseMiddleware implements Middleware {
   }
 
   async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
+    const versions = getVersionSources(txes)
     for (const tx of txes) {
       if (isTargetTx(tx)) {
         if (tx._class === core.class.TxUpdateDoc) {
           await this.setIdentifiersInUpdate(ctx, tx as TxUpdateDoc<Doc>)
         } else {
-          await this.setIdentifiers(ctx, tx as TxCreateDoc<Doc>)
+          const write = tx as TxCreateDoc<Doc> | TxMixin<Doc, Doc>
+          await this.setIdentifiers(ctx, write, versions.get(write.objectId))
         }
       }
     }
@@ -65,22 +69,27 @@ export class IdentifierMiddleware extends BaseMiddleware implements Middleware {
 
   private async setIdentifiers (
     ctx: MeasureContext<SessionData>,
-    tx: TxCreateDoc<Doc> | TxMixin<Doc, Doc>
+    tx: TxCreateDoc<Doc> | TxMixin<Doc, Doc>,
+    versionSource: Doc | undefined
   ): Promise<void> {
+    const mixin = tx._class === core.class.TxMixin ? (tx as TxMixin<Doc, Doc>).mixin : undefined
     const attributes =
-      tx._class === core.class.TxCreateDoc
+      mixin === undefined
         ? this.context.hierarchy.getAllAttributes(tx.objectClass)
-        : this.context.hierarchy.getOwnAttributes((tx as TxMixin<Doc, Doc>).mixin)
-    for (const attr of attributes) {
-      if (attr[1].type._class === core.class.TypeIdentifier) {
-        if (attr[1].identifierFormat != null) continue
-        const value = (tx.attributes as any)[attr[1].name]
-        if ((value == null && tx._class === core.class.TxCreateDoc) || Object.keys(tx.attributes).length === 0) {
-          const idValue = await this.generateIdentifier(ctx, tx, attr[1].type as TypeIdentifier)
-          if (idValue != null) {
-            ;(tx.attributes as any)[attr[1].name] = idValue
-          }
+        : this.context.hierarchy.getOwnAttributes(mixin)
+    const values = tx.attributes as Record<string, unknown>
+    for (const { name, type, identifierFormat } of attributes.values()) {
+      if (type._class !== core.class.TypeIdentifier || identifierFormat != null) continue
+      if (versionSource !== undefined) {
+        const inherited = getObjectValue(mixin === undefined ? name : `${mixin}.${name}`, versionSource)
+        if (typeof inherited === 'string' && inherited.length > 0) {
+          values[name] = inherited
+          continue
         }
+      }
+      if ((values[name] == null && tx._class === core.class.TxCreateDoc) || Object.keys(values).length === 0) {
+        const idValue = await this.generateIdentifier(ctx, tx, type as TypeIdentifier)
+        if (idValue != null) values[name] = idValue
       }
     }
   }
