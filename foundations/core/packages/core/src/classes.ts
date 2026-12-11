@@ -561,6 +561,16 @@ export interface UserGroup extends Doc {
 }
 
 /**
+ * Workspace access given by an invite: a member who joined by the invite is added to the groups on the first
+ * sign-in. The account service keeps only an opaque reference to this document on the invite.
+ * Lives in `core.space.UserGroups`; managed by workspace maintainers and owners; not readable by guests.
+ * @public
+ */
+export interface InviteAccess extends Doc {
+  groups: Ref<UserGroup>[]
+}
+
+/**
  * @public
  */
 export interface SystemSpace extends Space {}

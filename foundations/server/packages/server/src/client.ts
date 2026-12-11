@@ -29,6 +29,7 @@ import {
   type DomainResult,
   type FindOptions,
   type FindResult,
+  type InviteAccess,
   type LoadModelResponse,
   type MeasureContext,
   type OperationDomain,
@@ -63,6 +64,16 @@ import {
 import { type Token } from '@hcengineering/server-token'
 
 const useReserveContext = (process.env.USE_RESERVE_CTX ?? 'true') === 'true'
+
+/**
+ * Access of the invite the account joined the workspace by: a reference to a `core.class.InviteAccess` document.
+ * The account service keeps it opaque and puts it into the workspace token (`extra.inviteAccess`); the workspace
+ * applies it on employee activation.
+ */
+export function getInviteAccess (token: Pick<Token, 'extra'>): Ref<InviteAccess> | undefined {
+  const value = token.extra?.inviteAccess
+  return typeof value === 'string' && value !== '' ? (value as Ref<InviteAccess>) : undefined
+}
 
 /**
  * @public
@@ -150,13 +161,15 @@ export class ClientSession implements Session {
   }
 
   private getPermissionsGrant (): PermissionsGrant | undefined {
-    if (this.token.grant == null) {
+    const inviteAccess = getInviteAccess(this.token)
+    if (this.token.grant == null && inviteAccess === undefined) {
       return
     }
 
     return {
       spaces: this.token.grant?.spaces as Ref<Space>[] | undefined,
-      grantedBy: this.token.grant?.grantedBy
+      grantedBy: this.token.grant?.grantedBy,
+      inviteAccess
     }
   }
 

@@ -111,6 +111,8 @@ export interface ManagedInviteLink {
   expiresOn: Timestamp
   remainingUses: number
   role: AccountRole
+  /** Reference to the workspace access (`core.class.InviteAccess`) given to members joining by the link. */
+  accessRef?: string
   createdBy?: AccountUuid
   createdOn?: Timestamp
 }

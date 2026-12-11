@@ -113,6 +113,7 @@
     "InviteLinkExpires": "{date} tarihinde sona erer",
     "InvitePeople": "Kişileri davet et",
     "JoinAs": "Katılım rolü",
+    "AddToGroups": "Gruplara ekle",
     "LinkExpires": "Son kullanma",
     "LimitUses": "Kullanım sınırı",
     "UsesLimit": "{count, plural, other {En fazla # kullanım}}",
