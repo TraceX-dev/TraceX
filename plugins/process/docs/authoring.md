@@ -422,17 +422,18 @@ expr:
   pipe: [ArraySum]
 ```
 
-#### Finding references in the current card space
+#### Finding references in a space
 
-The `FindObjects` context function searches the referenced document type using a native `DocumentQuery` and optional `SortingQuery`. In the visual context selector, **Find objects** is available for `Ref` and `Arr<Ref>` fields. Clicking it opens a separate popup that stays open when the pointer leaves it. The target type comes from the field; filters reuse the process criteria editor, and sorting can contain several fields in priority order. The saved context configuration can be reopened to edit the filters and ordering.
+The `FindObjects` context function searches the referenced document type using a native `DocumentQuery` and optional `SortingQuery`. In the visual context selector, **Find objects** is available for `Ref` and `Arr<Ref>` fields. Clicking it opens a separate popup that stays open when the pointer leaves it. The target type comes from the field. Use **Space** to select where to search, and leave it empty to search the execution card's current space. The saved context configuration can be reopened to edit the space, filters and ordering.
 
 Function properties:
 
 - `_class`: required target class or mixin id, including a bound type slot.
+- `selectionSpace`: optional space id or a value expression that resolves to a single space. An empty or invalid result from a configured expression fails the action.
 - `query`: optional native filter, default `{}`. Values may read card fields or process context, including inside operators and arrays. The criteria editor's wildcard-wrapped `$like` context values are resolved too. Field keys resolve process bindings and mixin ownership. Storage-supported operators are accepted; top-level `$or` is unsupported.
 - `$sort`: optional native sorting map. Its key order defines priority; `1` means ascending and `-1` descending. Field keys resolve bindings and mixin ownership.
 
-The server always restricts the query to the execution card's current `space`, loaded from the card rather than the execution document. A supplied `query.space` cannot change this scope. The query uses the target class/mixin and its normal storage inheritance behavior.
+The server searches a single space. Set it with `selectionSpace`, or leave that property unset to use the execution card's current `space`. The query uses the target class/mixin and its normal storage inheritance behavior.
 
 The function returns an ordered array of document ids. An `Arr<Ref>` field receives that array, including `[]` when nothing matches. A `Ref` field uses the existing `FirstValue` source reduction to take the first id; no matches raise the normal empty-function-result error unless a literal fallback is configured. Without `$sort`, storage order is used.
 
