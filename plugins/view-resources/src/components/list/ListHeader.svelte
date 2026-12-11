@@ -69,10 +69,11 @@
   let accentColor: ColorDefinition | undefined = undefined
 
   $: showColors = (viewOptions as any).shouldShowColors !== false
-  $: headerBGColor =
-    level === 0 && showColors
-      ? (accentColor?.background ?? defaultBackground($themeStore.dark))
-      : defaultBackground($themeStore.dark)
+  // Rows are transparent, so in the light theme the header needs a tint of its own instead of plain white
+  $: defaultHeaderBG = $themeStore.dark
+    ? defaultBackground(true)
+    : 'linear-gradient(90deg, var(--theme-table-header-color), var(--theme-panel-color))'
+  $: headerBGColor = level === 0 && showColors ? (accentColor?.background ?? defaultHeaderBG) : defaultHeaderBG
 
   $: headerTextColor = accentColor?.title ?? 'var(--theme-caption-color)'
 
@@ -225,8 +226,8 @@
     background: var(--theme-bg-color);
 
     &:not(.subLevel) {
-      border-top-left-radius: 0.25rem;
-      border-top-right-radius: 0.25rem;
+      border-top-left-radius: 0.5rem;
+      border-top-right-radius: 0.5rem;
     }
     .on-hover {
       visibility: hidden;
@@ -268,8 +269,8 @@
       left: 0;
       right: 0;
       bottom: 0;
-      border-top-left-radius: 0.25rem;
-      border-top-right-radius: 0.25rem;
+      border-top-left-radius: 0.5rem;
+      border-top-right-radius: 0.5rem;
       pointer-events: none;
     }
     &::after {
@@ -285,14 +286,14 @@
 
     /* Global styles in components.scss and there is an influence from the Scroller component */
     &.collapsed {
-      border-radius: 0.25rem;
+      border-radius: 0.5rem;
 
       .chevron {
         transform: rotate(0deg);
       }
       &::before,
       &::after {
-        border-radius: 0.25rem;
+        border-radius: 0.5rem;
       }
       &::after {
         border-bottom-color: var(--theme-list-border-color);
@@ -315,7 +316,7 @@
       }
       &.collapsed.lastCat {
         border-bottom: 1px solid var(--theme-list-border-color);
-        border-radius: 0 0 0.25rem 0.25rem;
+        border-radius: 0 0 0.5rem 0.5rem;
       }
     }
 

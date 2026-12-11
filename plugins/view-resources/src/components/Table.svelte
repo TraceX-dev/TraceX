@@ -80,6 +80,8 @@
   export let tableId: string | undefined = undefined
   export let readonly = false
   export let showFooter = false
+  // Draw the table as a bordered card, the way ListView draws its groups
+  export let card = false
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
   export let viewOptions: ViewOptions | undefined = undefined
 
@@ -447,230 +449,232 @@
 {#if !model || isBuildingModel}
   <Loading />
 {:else}
-  <table
-    id={tableId}
-    use:resizeObserver={(element) => {
-      width = element.clientWidth
-    }}
-    class="antiTable"
-    class:metaColumn={enableChecking || showNotification}
-    class:highlightRows
-  >
-    {#if !hiddenHeader}
-      <thead class="scroller-thead">
-        <tr class="scroller-thead__tr">
-          {#if enableChecking || showNotification}
-            <th on:contextmenu={showHeaderContextMenu}>
-              {#if enableChecking && objects?.length > 0}
-                <div class="antiTable-cells__checkCell" class:checkall={checkedSet.size > 0}>
-                  <CheckBox
-                    symbol={allItemsSelected ? 'check' : 'minus'}
-                    checked={checkedSet.size > 0}
-                    on:value={(event) => {
-                      check(objects, event.detail)
-                    }}
-                  />
-                </div>
-              {/if}
-            </th>
-          {/if}
-          {#each model.filter((m) => !m.displayProps?.grow) as attribute}
-            <th
-              class:w-full={attribute.displayProps?.grow === true}
-              class:sortable={attribute.sortingKey}
-              class:sorted={attribute.sortingKey === _sortKey}
-              class:align-left={attribute.displayProps?.align === 'left'}
-              class:align-center={attribute.displayProps?.align === 'center'}
-              class:align-right={attribute.displayProps?.align === 'right'}
-              on:click={() => {
-                changeSorting(attribute.sortingKey)
-              }}
-            >
-              <div class="antiTable-cells">
-                {#if attribute.label}
-                  <Label label={attribute.label} />
-                {/if}
-                {#if attribute.sortingKey === _sortKey}
-                  <div class="icon">
-                    <IconUpDown size={'small'} descending={sortOrder === SortingOrder.Descending} />
-                  </div>
-                {/if}
-              </div>
-            </th>
-          {/each}
-        </tr>
-      </thead>
-    {/if}
-    {#if objects.length > 0 || objectsRecieved}
-      <tbody>
-        {#each objects as object, row (object._id)}
-          <tr
-            class="antiTable-body__row"
-            class:checking={checkedSet.has(object._id)}
-            class:fixed={row === selection}
-            class:selected={row === selection}
-            on:mouseover={mouseAttractor(() => {
-              onRow(object)
-            })}
-            on:mouseenter={mouseAttractor(() => {
-              onRow(object)
-            })}
-            on:focus={() => {}}
-            bind:this={refs[row]}
-            on:contextmenu={contextHandler(object, row)}
-            use:lazyObserver={(val) => {
-              if (val && row >= rowLimit) {
-                rowLimit = row + 10
-              }
-            }}
-          >
+  <div class="antiTable-wrap" class:antiTable-card={card}>
+    <table
+      id={tableId}
+      use:resizeObserver={(element) => {
+        width = element.clientWidth
+      }}
+      class="antiTable"
+      class:metaColumn={enableChecking || showNotification}
+      class:highlightRows
+    >
+      {#if !hiddenHeader}
+        <thead class="scroller-thead">
+          <tr class="scroller-thead__tr">
             {#if enableChecking || showNotification}
-              <td class="relative">
-                {#if showNotification}
-                  <div class="antiTable-cells__notifyCell">
-                    {#if enableChecking}
-                      <div class="antiTable-cells__checkCell">
-                        <CheckBox
-                          checked={checkedSet.has(object._id)}
-                          on:value={(event) => {
-                            check([object], event.detail)
-                          }}
-                        />
-                      </div>
-                    {/if}
-                    <Component
-                      is={notification.component.NotificationPresenter}
-                      props={{ value: object, kind: enableChecking ? 'table' : 'block' }}
-                    />
-                  </div>
-                {:else}
-                  <div class="antiTable-cells__checkCell">
+              <th on:contextmenu={showHeaderContextMenu}>
+                {#if enableChecking && objects?.length > 0}
+                  <div class="antiTable-cells__checkCell" class:checkall={checkedSet.size > 0}>
                     <CheckBox
-                      checked={checkedSet.has(object._id)}
+                      symbol={allItemsSelected ? 'check' : 'minus'}
+                      checked={checkedSet.size > 0}
                       on:value={(event) => {
-                        check([object], event.detail)
+                        check(objects, event.detail)
                       }}
                     />
                   </div>
                 {/if}
-              </td>
+              </th>
             {/if}
-            {#await canEdit(object) then canEditObject}
-              {#if row < rowLimit}
-                {#each model.filter((m) => !m.displayProps?.grow) as attribute, cell}
-                  <td
-                    class:align-left={attribute.displayProps?.align === 'left'}
-                    class:align-center={attribute.displayProps?.align === 'center'}
-                    class:align-right={attribute.displayProps?.align === 'right'}
-                  >
-                    {#if !cell}
-                      <div class="antiTable-cells__firstCell">
-                        <!-- {getOnChange(object, attribute) !== undefined} -->
-                        <svelte:component
-                          this={attribute.presenter}
-                          value={getValue(attribute, object)}
-                          onChange={getOnChange(object, attribute)}
-                          label={attribute.label}
-                          attribute={attribute.attribute}
-                          {...joinProps(
-                            attribute,
-                            object,
-                            readonly ||
-                              $restrictionStore.readonly ||
-                              !canChangeAttr(object, attribute.attribute, $permissionsStore),
-                            canEditObject
-                          )}
-                        />
-                      </div>
-                    {:else}
-                      {@const relAttr = parseRelationAttributeKey(attribute.key)}
-                      {#if relAttr !== undefined}
-                        {@const relTargets = resolveRelationTargets(object, attribute.key)}
-                        {#if relTargets.length === 1}
+            {#each model.filter((m) => !m.displayProps?.grow) as attribute}
+              <th
+                class:w-full={attribute.displayProps?.grow === true}
+                class:sortable={attribute.sortingKey}
+                class:sorted={attribute.sortingKey === _sortKey}
+                class:align-left={attribute.displayProps?.align === 'left'}
+                class:align-center={attribute.displayProps?.align === 'center'}
+                class:align-right={attribute.displayProps?.align === 'right'}
+                on:click={() => {
+                  changeSorting(attribute.sortingKey)
+                }}
+              >
+                <div class="antiTable-cells">
+                  {#if attribute.label}
+                    <Label label={attribute.label} />
+                  {/if}
+                  {#if attribute.sortingKey === _sortKey}
+                    <div class="icon">
+                      <IconUpDown size={'small'} descending={sortOrder === SortingOrder.Descending} />
+                    </div>
+                  {/if}
+                </div>
+              </th>
+            {/each}
+          </tr>
+        </thead>
+      {/if}
+      {#if objects.length > 0 || objectsRecieved}
+        <tbody>
+          {#each objects as object, row (object._id)}
+            <tr
+              class="antiTable-body__row"
+              class:checking={checkedSet.has(object._id)}
+              class:fixed={row === selection}
+              class:selected={row === selection}
+              on:mouseover={mouseAttractor(() => {
+                onRow(object)
+              })}
+              on:mouseenter={mouseAttractor(() => {
+                onRow(object)
+              })}
+              on:focus={() => {}}
+              bind:this={refs[row]}
+              on:contextmenu={contextHandler(object, row)}
+              use:lazyObserver={(val) => {
+                if (val && row >= rowLimit) {
+                  rowLimit = row + 10
+                }
+              }}
+            >
+              {#if enableChecking || showNotification}
+                <td class="relative">
+                  {#if showNotification}
+                    <div class="antiTable-cells__notifyCell">
+                      {#if enableChecking}
+                        <div class="antiTable-cells__checkCell">
+                          <CheckBox
+                            checked={checkedSet.has(object._id)}
+                            on:value={(event) => {
+                              check([object], event.detail)
+                            }}
+                          />
+                        </div>
+                      {/if}
+                      <Component
+                        is={notification.component.NotificationPresenter}
+                        props={{ value: object, kind: enableChecking ? 'table' : 'block' }}
+                      />
+                    </div>
+                  {:else}
+                    <div class="antiTable-cells__checkCell">
+                      <CheckBox
+                        checked={checkedSet.has(object._id)}
+                        on:value={(event) => {
+                          check([object], event.detail)
+                        }}
+                      />
+                    </div>
+                  {/if}
+                </td>
+              {/if}
+              {#await canEdit(object) then canEditObject}
+                {#if row < rowLimit}
+                  {#each model.filter((m) => !m.displayProps?.grow) as attribute, cell}
+                    <td
+                      class:align-left={attribute.displayProps?.align === 'left'}
+                      class:align-center={attribute.displayProps?.align === 'center'}
+                      class:align-right={attribute.displayProps?.align === 'right'}
+                    >
+                      {#if !cell}
+                        <div class="antiTable-cells__firstCell">
+                          <!-- {getOnChange(object, attribute) !== undefined} -->
                           <svelte:component
                             this={attribute.presenter}
-                            value={getObjectValue(relAttr.attrName, relTargets[0])}
-                            onChange={getRelationOnChange(relTargets[0], relAttr.attrName, attribute)}
+                            value={getValue(attribute, object)}
+                            onChange={getOnChange(object, attribute)}
                             label={attribute.label}
                             attribute={attribute.attribute}
                             {...joinProps(
                               attribute,
-                              relTargets[0],
+                              object,
                               readonly ||
                                 $restrictionStore.readonly ||
-                                !canChangeAttr(relTargets[0], attribute.attribute, $permissionsStore),
+                                !canChangeAttr(object, attribute.attribute, $permissionsStore),
                               canEditObject
                             )}
                           />
-                        {:else if relTargets.length > 1}
-                          <div class="flex-col flex-gap-1">
-                            {#each relTargets as rel (rel._id)}
-                              <svelte:component
-                                this={attribute.presenter}
-                                value={getObjectValue(relAttr.attrName, rel)}
-                                onChange={getRelationOnChange(rel, relAttr.attrName, attribute)}
-                                label={attribute.label}
-                                attribute={attribute.attribute}
-                                {...joinProps(
-                                  attribute,
-                                  rel,
-                                  readonly ||
-                                    $restrictionStore.readonly ||
-                                    !canChangeAttr(rel, attribute.attribute, $permissionsStore),
-                                  canEditObject
-                                )}
-                              />
-                            {/each}
-                          </div>
-                        {/if}
+                        </div>
                       {:else}
-                        <svelte:component
-                          this={attribute.presenter}
-                          value={getValue(attribute, object)}
-                          onChange={getOnChange(object, attribute)}
-                          label={attribute.label}
-                          attribute={attribute.attribute}
-                          {...joinProps(
-                            attribute,
-                            object,
-                            readonly ||
-                              $restrictionStore.readonly ||
-                              !canChangeAttr(object, attribute.attribute, $permissionsStore),
-                            canEditObject
-                          )}
-                        />
+                        {@const relAttr = parseRelationAttributeKey(attribute.key)}
+                        {#if relAttr !== undefined}
+                          {@const relTargets = resolveRelationTargets(object, attribute.key)}
+                          {#if relTargets.length === 1}
+                            <svelte:component
+                              this={attribute.presenter}
+                              value={getObjectValue(relAttr.attrName, relTargets[0])}
+                              onChange={getRelationOnChange(relTargets[0], relAttr.attrName, attribute)}
+                              label={attribute.label}
+                              attribute={attribute.attribute}
+                              {...joinProps(
+                                attribute,
+                                relTargets[0],
+                                readonly ||
+                                  $restrictionStore.readonly ||
+                                  !canChangeAttr(relTargets[0], attribute.attribute, $permissionsStore),
+                                canEditObject
+                              )}
+                            />
+                          {:else if relTargets.length > 1}
+                            <div class="flex-col flex-gap-1">
+                              {#each relTargets as rel (rel._id)}
+                                <svelte:component
+                                  this={attribute.presenter}
+                                  value={getObjectValue(relAttr.attrName, rel)}
+                                  onChange={getRelationOnChange(rel, relAttr.attrName, attribute)}
+                                  label={attribute.label}
+                                  attribute={attribute.attribute}
+                                  {...joinProps(
+                                    attribute,
+                                    rel,
+                                    readonly ||
+                                      $restrictionStore.readonly ||
+                                      !canChangeAttr(rel, attribute.attribute, $permissionsStore),
+                                    canEditObject
+                                  )}
+                                />
+                              {/each}
+                            </div>
+                          {/if}
+                        {:else}
+                          <svelte:component
+                            this={attribute.presenter}
+                            value={getValue(attribute, object)}
+                            onChange={getOnChange(object, attribute)}
+                            label={attribute.label}
+                            attribute={attribute.attribute}
+                            {...joinProps(
+                              attribute,
+                              object,
+                              readonly ||
+                                $restrictionStore.readonly ||
+                                !canChangeAttr(object, attribute.attribute, $permissionsStore),
+                              canEditObject
+                            )}
+                          />
+                        {/if}
                       {/if}
-                    {/if}
-                  </td>
-                {/each}
-              {/if}
-            {/await}
-          </tr>
-        {/each}
-      </tbody>
-    {:else if loadingProps !== undefined}
-      <tbody>
-        {#each Array(getLoadingLength(loadingProps, options)) as i, row}
-          <tr class="antiTable-body__row" class:fixed={row === selection}>
-            {#each model.filter((m) => !m.displayProps?.grow) as attribute, cell}
-              {#if !cell}
-                {#if enableChecking}
-                  <td>
-                    <div class="antiTable-cells__checkCell">
-                      <CheckBox checked={false} />
-                    </div>
+                    </td>
+                  {/each}
+                {/if}
+              {/await}
+            </tr>
+          {/each}
+        </tbody>
+      {:else if loadingProps !== undefined}
+        <tbody>
+          {#each Array(getLoadingLength(loadingProps, options)) as i, row}
+            <tr class="antiTable-body__row" class:fixed={row === selection}>
+              {#each model.filter((m) => !m.displayProps?.grow) as attribute, cell}
+                {#if !cell}
+                  {#if enableChecking}
+                    <td>
+                      <div class="antiTable-cells__checkCell">
+                        <CheckBox checked={false} />
+                      </div>
+                    </td>
+                  {/if}
+                  <td id={`loader-${i}-${attribute.key}`}>
+                    <Spinner size="small" />
                   </td>
                 {/if}
-                <td id={`loader-${i}-${attribute.key}`}>
-                  <Spinner size="small" />
-                </td>
-              {/if}
-            {/each}
-          </tr>
-        {/each}
-      </tbody>
-    {/if}
-  </table>
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      {/if}
+    </table>
+  </div>
   {#if loading > 0}<Loading />{/if}
 {/if}
 {#if showFooter}

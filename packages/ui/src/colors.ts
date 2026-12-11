@@ -37,7 +37,10 @@ const define = (
     number: defineAlpha(dark, number, percents[0]),
     background:
       percents.length > 2
-        ? `linear-gradient(90deg, ${defineAlpha(dark, color, percents[1])}, ${defineAlpha(dark, color, percents[2])})`
+        ? `linear-gradient(90deg, ${defineAlpha(dark, color, percents[1])}, ${
+            // defineAlpha blends with the app background, which in the light theme differs from the panel the header lies on
+            percents[2] === 0 ? 'var(--theme-panel-color)' : defineAlpha(dark, color, percents[2])
+          })`
         : defineAlpha(dark, color, percents[1])
   }
 }
@@ -101,30 +104,30 @@ export enum PaletteColorIndexes {
  * @public
  */
 export const whitePalette = Object.freeze<ColorDefinition[]>([
-  define('Firework', 'D15045', 'D15045', 'C03B2F', 'C03B2F', 'C03B2F', [60, 20]),
-  define('Watermelon', 'DB877D', 'DB877D', 'D2685B', 'D2685B', 'D2685B', [60, 20]),
-  define('Pink', 'EF86AA', 'EF86AA', 'E9588A', 'E9588A', 'E9588A', [60, 20]),
-  define('Fuchsia', 'EB5181', 'EB5181', 'E62360', 'E62360', 'E62360', [60, 20]),
-  define('Lavander', 'DC85F5', 'DC85F5', 'CE55F1', 'CE55F1', 'CE55F1', [60, 20]),
-  define('Mauve', '925CB1', '925CB1', '784794', '784794', '784794', [60, 20]),
-  define('Heather', '7B86C6', '7B86C6', '5866B7', '5866B7', '5866B7', [60, 20]),
-  define('Orchid', '8458E3', '8458E3', '6A3ACF', '6A3ACF', '6A3ACF', [60, 20]),
-  define('Blueberry', '6260C2', '6260C2', '4542AD', '4542AD', '4542AD', [60, 20]),
-  define('Arctic', '8BB0F9', '8BB0F9', '5A8FF6', '5A8FF6', '5A8FF6', [60, 20]),
-  define('Sky', '4CA6EE', '4CA6EE', '1F90EA', '1F90EA', '1F90EA', [60, 20]),
-  define('Cerulean', '5195D7', '5195D7', '2E7CC7', '2E7CC7', '2E7CC7', [60, 20]),
-  define('Waterway', '1467B3', '1467B3', '0F4C85', '0F4C85', '0F4C85', [60, 20]),
-  define('Ocean', '167B82', '167B82', '0F5357', '0F5357', '0F5357', [60, 20]),
-  define('Turquoise', '58B99D', '58B99D', '429E84', '429E84', '429E84', [60, 20]),
-  define('Houseplant', '46A44F', '46A44F', '37813E', '37813E', '37813E', [60, 20]),
-  define('Crocodile', '709A3F', '709A3F', '577731', '577731', '577731', [60, 20]),
-  define('Grass', '83AF12', '83AF12', '719C40', '60810E', '60810E', [60, 20]),
-  define('Sunshine', 'D29840', 'D29840', 'C1811F', 'C1811F', 'C1811F', [60, 20]),
-  define('Orange', 'D27540', 'D27540', 'B65D2B', 'B65D2B', 'B65D2B', [60, 20]),
-  define('Pumpkin', 'BF5C24', 'BF5C24', '96481C', '96481C', '96481C', [60, 20]),
-  define('Cloud', 'A1A1A1', 'A1A1A1', '878787', '878787', '878787', [60, 20]),
-  define('Coin', '939395', '939395', '79797C', '79797C', '79797C', [60, 20]),
-  define('Porpoise', '758595', '758595', '5D6B79', '5D6B79', '5D6B79', [60, 20])
+  define('Firework', 'D15045', 'D15045', 'C03B2F', 'C03B2F', 'C03B2F', [60, 20, 0]),
+  define('Watermelon', 'DB877D', 'DB877D', 'D2685B', 'D2685B', 'D2685B', [60, 20, 0]),
+  define('Pink', 'EF86AA', 'EF86AA', 'E9588A', 'E9588A', 'E9588A', [60, 20, 0]),
+  define('Fuchsia', 'EB5181', 'EB5181', 'E62360', 'E62360', 'E62360', [60, 20, 0]),
+  define('Lavander', 'DC85F5', 'DC85F5', 'CE55F1', 'CE55F1', 'CE55F1', [60, 20, 0]),
+  define('Mauve', '925CB1', '925CB1', '784794', '784794', '784794', [60, 20, 0]),
+  define('Heather', '7B86C6', '7B86C6', '5866B7', '5866B7', '5866B7', [60, 20, 0]),
+  define('Orchid', '8458E3', '8458E3', '6A3ACF', '6A3ACF', '6A3ACF', [60, 20, 0]),
+  define('Blueberry', '6260C2', '6260C2', '4542AD', '4542AD', '4542AD', [60, 20, 0]),
+  define('Arctic', '8BB0F9', '8BB0F9', '5A8FF6', '5A8FF6', '5A8FF6', [60, 20, 0]),
+  define('Sky', '4CA6EE', '4CA6EE', '1F90EA', '1F90EA', '1F90EA', [60, 20, 0]),
+  define('Cerulean', '5195D7', '5195D7', '2E7CC7', '2E7CC7', '2E7CC7', [60, 20, 0]),
+  define('Waterway', '1467B3', '1467B3', '0F4C85', '0F4C85', '0F4C85', [60, 20, 0]),
+  define('Ocean', '167B82', '167B82', '0F5357', '0F5357', '0F5357', [60, 20, 0]),
+  define('Turquoise', '58B99D', '58B99D', '429E84', '429E84', '429E84', [60, 20, 0]),
+  define('Houseplant', '46A44F', '46A44F', '37813E', '37813E', '37813E', [60, 20, 0]),
+  define('Crocodile', '709A3F', '709A3F', '577731', '577731', '577731', [60, 20, 0]),
+  define('Grass', '83AF12', '83AF12', '719C40', '60810E', '60810E', [60, 20, 0]),
+  define('Sunshine', 'D29840', 'D29840', 'C1811F', 'C1811F', 'C1811F', [60, 20, 0]),
+  define('Orange', 'D27540', 'D27540', 'B65D2B', 'B65D2B', 'B65D2B', [60, 20, 0]),
+  define('Pumpkin', 'BF5C24', 'BF5C24', '96481C', '96481C', '96481C', [60, 20, 0]),
+  define('Cloud', 'A1A1A1', 'A1A1A1', '878787', '878787', '878787', [60, 20, 0]),
+  define('Coin', '939395', '939395', '79797C', '79797C', '79797C', [60, 20, 0]),
+  define('Porpoise', '758595', '758595', '5D6B79', '5D6B79', '5D6B79', [60, 20, 0])
 ])
 
 /**
