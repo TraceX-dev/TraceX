@@ -18,6 +18,7 @@ import chunter, {
   type ChatMessage,
   type ChunterSpace,
   type Discussion,
+  DiscussionStatus,
   getDiscussionTitle
 } from '@hcengineering/chunter'
 import contact, { getName } from '@hcengineering/contact'
@@ -150,7 +151,8 @@ export async function summarizeChat (ctx: PlatformContext, chat: ResolvedChat): 
     name,
     spaceId: chat.spaceId,
     members: doc.members,
-    resolved: discussion?.resolved,
+    resolved: discussion !== undefined ? discussion.status === DiscussionStatus.Resolved : undefined,
+    status: discussion?.status,
     parent: discussion !== undefined ? { class: discussion.attachedToClass, id: discussion.attachedTo } : undefined,
     parentTitle: discussion !== undefined ? await getDiscussionParentTitle(ctx, discussion) : undefined,
     linkedTo:

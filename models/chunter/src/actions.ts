@@ -22,6 +22,7 @@ import activity from '@hcengineering/activity'
 import workbench from '@hcengineering/model-workbench'
 import core from '@hcengineering/model-core'
 import contact from '@hcengineering/contact'
+import { DiscussionStatus } from '@hcengineering/chunter'
 
 import chunter from './plugin'
 
@@ -90,17 +91,52 @@ function defineDiscussionActions (builder: Builder): void {
     chunter.action.DeleteDiscussion
   )
 
+  // One implementation sets the status; each transition is a separate menu item shown only where it applies.
   createAction(
     builder,
     {
-      action: chunter.actionImpl.SetDiscussionResolved,
-      actionProps: { resolved: true },
+      action: chunter.actionImpl.SetDiscussionStatus,
+      actionProps: { status: DiscussionStatus.Waiting },
+      label: chunter.string.MarkAsWaitingForFeedback,
+      icon: chunter.icon.Waiting,
+      input: 'any',
+      category: chunter.category.Chunter,
+      target: chunter.class.Discussion,
+      query: { status: DiscussionStatus.Open },
+      visibilityTester: chunter.function.CanSetDiscussionWaiting,
+      context: { mode: ['context', 'browser'], group: 'edit' }
+    },
+    chunter.action.MarkDiscussionWaiting
+  )
+
+  createAction(
+    builder,
+    {
+      action: chunter.actionImpl.SetDiscussionStatus,
+      actionProps: { status: DiscussionStatus.Open },
+      label: chunter.string.ClearWaitingStatus,
+      icon: view.icon.Undo,
+      input: 'any',
+      category: chunter.category.Chunter,
+      target: chunter.class.Discussion,
+      query: { status: DiscussionStatus.Waiting },
+      visibilityTester: chunter.function.CanSetDiscussionWaiting,
+      context: { mode: ['context', 'browser'], group: 'edit' }
+    },
+    chunter.action.ClearDiscussionWaiting
+  )
+
+  createAction(
+    builder,
+    {
+      action: chunter.actionImpl.SetDiscussionStatus,
+      actionProps: { status: DiscussionStatus.Resolved },
       label: chunter.string.MarkAsResolved,
       icon: view.icon.CheckCircle,
       input: 'any',
       category: chunter.category.Chunter,
       target: chunter.class.Discussion,
-      query: { resolved: false },
+      query: { status: { $in: [DiscussionStatus.Open, DiscussionStatus.Waiting] } },
       visibilityTester: chunter.function.CanManageDiscussion,
       context: { mode: ['context', 'browser'], group: 'edit' }
     },
@@ -110,14 +146,14 @@ function defineDiscussionActions (builder: Builder): void {
   createAction(
     builder,
     {
-      action: chunter.actionImpl.SetDiscussionResolved,
-      actionProps: { resolved: false },
+      action: chunter.actionImpl.SetDiscussionStatus,
+      actionProps: { status: DiscussionStatus.Open },
       label: chunter.string.ReopenDiscussion,
       icon: view.icon.Undo,
       input: 'any',
       category: chunter.category.Chunter,
       target: chunter.class.Discussion,
-      query: { resolved: true },
+      query: { status: DiscussionStatus.Resolved },
       visibilityTester: chunter.function.CanManageDiscussion,
       context: { mode: ['context', 'browser'], group: 'edit' }
     },

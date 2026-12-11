@@ -43,6 +43,8 @@ export default mergeIds(chunterId, chunter, {
   action: {
     ResolveDiscussion: '' as Ref<Action>,
     ReopenDiscussion: '' as Ref<Action>,
+    MarkDiscussionWaiting: '' as Ref<Action>,
+    ClearDiscussionWaiting: '' as Ref<Action>,
     DeleteDiscussion: '' as Ref<Action>,
     MarkCommentUnread: '' as Ref<Action>,
     MarkUnread: '' as Ref<Action>,
