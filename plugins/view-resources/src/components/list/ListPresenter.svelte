@@ -22,7 +22,7 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import { Readable } from 'svelte/store'
   import { canChangeAttribute, FixedColumn, restrictionStore } from '../..'
-  import { parseRelationAttributeKey, resolveRelationTargets } from '../../utils'
+  import { isViewAttributeVisible, parseRelationAttributeKey, resolveRelationTargets } from '../../utils'
   import DividerPresenter from './DividerPresenter.svelte'
 
   import { isObjectAttributeReadonly } from '../../readonly'
@@ -38,6 +38,7 @@
 
   const dispatch = createEventDispatcher()
   const client = getClient()
+  const hierarchy = client.getHierarchy()
 
   $: dp = attributeModel?.displayProps
 
@@ -88,7 +89,13 @@
   }
 
   $: relAttr = parseRelationAttributeKey(attributeModel.key)
-  $: relTargets = relAttr !== undefined ? resolveRelationTargets(docObject, attributeModel.key) : []
+  $: relTargets =
+    relAttr !== undefined
+      ? resolveRelationTargets(docObject, attributeModel.key).filter((target) =>
+          isViewAttributeVisible(attributeModel, target, hierarchy, true)
+        )
+      : []
+  $: visible = relAttr !== undefined || isViewAttributeVisible(attributeModel, docObject, hierarchy)
 
   function getRelationOnChange (
     relation: Relation,
@@ -105,7 +112,7 @@
   }
 </script>
 
-{#if dp?.dividerBefore === true && !hideDivider}
+{#if visible && dp?.dividerBefore === true && !hideDivider}
   <DividerPresenter />
 {/if}
 {#if relAttr !== undefined}
@@ -161,7 +168,7 @@
       </div>
     {/if}
   {/if}
-{:else if dp?.fixed}
+{:else if visible && dp?.fixed}
   <FixedColumn key={`list_item_${dp.key}`} justify={dp.fixed}>
     <svelte:component
       this={attributeModel.presenter}
@@ -182,7 +189,7 @@
       on:resize={translateSize}
     />
   </FixedColumn>
-{:else}
+{:else if visible}
   <svelte:component
     this={attributeModel.presenter}
     {onChange}

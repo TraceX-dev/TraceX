@@ -15,7 +15,7 @@
 <script lang="ts">
   import card from '@hcengineering/card'
   import type { Card, MasterTag } from '@hcengineering/card'
-  import core, { toRank } from '@hcengineering/core'
+  import core, { isAttributeVisible, toRank } from '@hcengineering/core'
   import type { Data, Ref } from '@hcengineering/core'
   import {
     findAttributeEditor,
@@ -28,6 +28,7 @@
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
   import { Component, Label } from '@hcengineering/ui'
   import { MarkupEditor } from '@hcengineering/view-resources'
+  import { getCreateDraft } from '../field-visibility'
 
   export let type: Ref<MasterTag>
   export let valid = false
@@ -56,6 +57,8 @@
   }
 
   $: fields = getFields(type)
+  $: draft = getCreateDraft(hierarchy, type, data)
+  $: visibleFields = fields.filter((key) => isAttributeVisible(hierarchy, key.attr, draft))
 
   function getValue (key: KeyedAttribute, data: Partial<Data<Card>>): unknown {
     const value = getAttribute(client, data, key)
@@ -75,17 +78,21 @@
     return true
   }
 
-  $: valid = fields.every((key) => isRequiredFieldFilled(key, data))
+  $: valid = visibleFields.every((key) => isRequiredFieldFilled(key, data))
 
   function updateField (key: KeyedAttribute): (value: unknown) => void {
     return (value) => {
-      data = { ...data, [key.key]: value }
+      const clearedDefault =
+        value === undefined &&
+        key.attr.defaultValue != null &&
+        fields.some(({ attr }) => Object.hasOwn(attr.visibleIf ?? {}, key.key))
+      data = { ...data, [key.key]: clearedDefault ? null : value }
     }
   }
 </script>
 
 {#key type}
-  {#each fields as key (key.attr._id)}
+  {#each visibleFields as key (key.attr._id)}
     {@const editor = findAttributeEditor(client, type, key)}
     {@const readonly = key.attr.readonly === true || key.attr.automationOnly === true}
     {@const value = getValue(key, data)}

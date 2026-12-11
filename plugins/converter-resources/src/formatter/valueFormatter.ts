@@ -23,7 +23,8 @@ import core, {
   type Hierarchy,
   type PersonId,
   type Ref,
-  getObjectValue
+  getObjectValue,
+  isAttributePathVisible
 } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import { getClient } from '@hcengineering/presentation'
@@ -344,7 +345,10 @@ export async function formatValue (
     lookupKey: ''
   }
 
-  const { value, displayDoc, displayClass } = ctx
+  const { value, displayDoc, displayClass, attribute } = ctx
+  const visibilityAttribute = attr.key.startsWith('$lookup.') ? attr.attribute : attribute
+  const key = attr.key === '' ? (visibilityAttribute?.name ?? '') : attr.key
+  if (!isAttributePathVisible(hierarchy, card, key, visibilityAttribute)) return ''
 
   if (customFormatter !== undefined) {
     const formattedValue = await customFormatter(attr, displayDoc, hierarchy, displayClass, language)
