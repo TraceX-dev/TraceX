@@ -16,6 +16,9 @@
 import { type MarkupNode } from '@hcengineering/text-core'
 import { htmlToMarkup } from '@hcengineering/text-html'
 import { conformToSchema } from './normalize'
+import { findMissingText } from './completeness'
+import { applyMarkers } from './markers'
+import { type DocxImportWarning, preprocessDocx } from './preprocess'
 import { applyDocxCellFills, extractDocxCellFills } from './word-utils'
 import mammoth from 'mammoth'
 
@@ -27,6 +30,8 @@ export interface DocxToMarkupResult {
   html: string
   /** Non-fatal messages emitted by mammoth (unsupported styles, etc.). */
   messages: string[]
+  /** Content that was left out or degraded, to be shown to the user before the import is applied. */
+  warnings: DocxImportWarning[]
 }
 
 /**
@@ -39,15 +44,58 @@ export interface DocxToMarkupResult {
  * @public
  */
 export async function docxToMarkup (buffer: Buffer): Promise<DocxToMarkupResult> {
-  const [result, cellFills] = await Promise.all([mammoth.convertToHtml({ buffer }), extractDocxCellFills(buffer)])
+  const prepared = await preprocessDocx(buffer)
+  const [result, cellFills] = await Promise.all([
+    mammoth.convertToHtml({ buffer: prepared.buffer }, { styleMap: STYLE_MAP }),
+    extractDocxCellFills(prepared.buffer)
+  ])
   const html = replaceCheckboxes(result.value)
-  const markup = applyDocxCellFills(conformToSchema(htmlToMarkup(html)), cellFills)
+  const markup = applyMarkers(applyDocxCellFills(conformToSchema(htmlToMarkup(html)), cellFills))
+  const messages = result.messages.map((m) => m.message)
   return {
     markup,
     html,
-    messages: result.messages.map((m) => m.message)
+    messages,
+    warnings: [...completeness(prepared.expectedText, markup), ...prepared.warnings, ...unsupportedElements(messages)]
   }
 }
+
+const MAX_EXCERPTS = 5
+const MAX_EXCERPT_LENGTH = 60
+
+/**
+ * Independent check that no text of the file is absent from the result. It comes first in
+ * the list: it is the one warning that means content was lost without a known reason.
+ */
+function completeness (expectedText: string[][] | undefined, markup: MarkupNode): DocxImportWarning[] {
+  if (expectedText === undefined) {
+    return [{ code: 'unverified', count: 1 }]
+  }
+  const missing = findMissingText(expectedText, markup)
+  if (missing.length === 0) {
+    return []
+  }
+  const excerpt = (text: string): string =>
+    text.length > MAX_EXCERPT_LENGTH ? `${text.slice(0, MAX_EXCERPT_LENGTH)}…` : text
+  return [{ code: 'missing-text', count: missing.length, details: missing.slice(0, MAX_EXCERPTS).map(excerpt) }]
+}
+
+const IGNORED_ELEMENT_RE = /^An unrecognised element was ignored: (.+)$/
+
+/** Elements mammoth skipped together with their content: the one kind of message that means lost text. */
+function unsupportedElements (messages: string[]): DocxImportWarning[] {
+  const names = new Set<string>()
+  for (const message of messages) {
+    const m = IGNORED_ELEMENT_RE.exec(message)
+    if (m !== null) {
+      names.add(m[1])
+    }
+  }
+  return names.size > 0 ? [{ code: 'unsupported', count: names.size, details: [...names] }] : []
+}
+
+/** mammoth ignores underline unless told how to render it. */
+const STYLE_MAP = ['u => u']
 
 const CHECKBOX_RE = /<input\b[^>]*\btype=["']?checkbox["']?[^>]*>/gi
 

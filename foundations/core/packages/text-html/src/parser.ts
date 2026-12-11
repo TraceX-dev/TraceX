@@ -315,7 +315,7 @@ const nodeRules: Record<string, HtmlNodeRule> = {
     node: MarkupNodeType.ordered_list,
     getAttrs: (attributes: Record<string, string>) => {
       return {
-        start: parseInt(attributes.starts ?? '1')
+        start: parseInt(attributes.start ?? '1')
       }
     }
   },

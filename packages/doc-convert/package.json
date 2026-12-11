@@ -9,6 +9,8 @@
     "types/**/*",
     "src/**/*",
     "!src/**/__tests__/**",
+    "!lib/**/__tests__/**",
+    "!types/**/__tests__/**",
     "tsconfig.json"
   ],
   "author": "TraceX SAS",
