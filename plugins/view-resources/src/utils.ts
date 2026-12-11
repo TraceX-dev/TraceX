@@ -25,6 +25,7 @@ import core, {
   TxProcessor,
   getCurrentAccount,
   getObjectValue,
+  isAttributePathVisible,
   type AggregateValue,
   type AnyAttribute,
   type ApplyOperations,
@@ -1211,6 +1212,24 @@ export function getAttributeValue (attribute: AttributeModel, object: Doc, hiera
     return object
   }
   return getObjectValue(attribute.key, object)
+}
+
+/** Check whether a column can render for this row or its related document. */
+export function isViewAttributeVisible (
+  attribute: AttributeModel,
+  object: Doc | undefined,
+  hierarchy: Hierarchy,
+  resolvedTarget = false
+): boolean {
+  if (object === undefined) return attribute.attribute?.visibleIf == null
+  let key = attribute.key === '' && attribute.label?.startsWith('custom') ? attribute.label : attribute.key
+  if (resolvedTarget) key = parseRelationAttributeKey(key)?.attrName ?? getAssociationSubField(key) ?? key
+  const field =
+    attribute.attribute ??
+    (attribute.castRequest != null
+      ? hierarchy.findAttribute(attribute.castRequest, key.slice(attribute.castRequest.length + 1))
+      : undefined)
+  return isAttributePathVisible(hierarchy, object, key, field)
 }
 
 /**

@@ -18,7 +18,7 @@
   import { Class, DocumentQuery, Ref } from '@hcengineering/core'
   import { ActionContext } from '@hcengineering/presentation'
   import { Button, IconAdd, Loading, showPopup } from '@hcengineering/ui'
-  import view, { Viewlet, ViewletPreference, ViewOptions } from '@hcengineering/view'
+  import view, { type BuildModelKey, Viewlet, ViewletPreference, ViewOptions } from '@hcengineering/view'
   import { TableBrowser, ViewletPanelHeader } from '@hcengineering/view-resources'
   import { checkMyPermission, permissionsStore } from '@hcengineering/contact-resources'
 
@@ -39,6 +39,14 @@
     Object.keys($permissionsStore.ps).some((space) =>
       checkMyPermission(documents.permission.CreateDocumentCategory, space as Ref<DocumentSpace>, $permissionsStore)
     )
+
+  // Category names and codes are edited in the category panel.
+  $: tableConfig = (preference?.config ?? viewlet?.config ?? []).map((column) => {
+    const config: BuildModelKey = typeof column === 'string' ? { key: column } : column
+    return config.key === 'title' || config.key === 'code'
+      ? { ...config, props: { ...config.props, onChange: undefined } }
+      : column
+  })
 
   const _class: Ref<Class<DocumentCategory>> = document.class.DocumentCategory
 
@@ -84,11 +92,5 @@
 {#if loading}
   <Loading />
 {:else if viewlet && viewOptions}
-  <TableBrowser
-    {_class}
-    config={preference?.config ?? viewlet.config}
-    options={viewlet.options}
-    query={resultQuery}
-    showNotification
-  />
+  <TableBrowser {_class} config={tableConfig} options={viewlet.options} query={resultQuery} showNotification />
 {/if}

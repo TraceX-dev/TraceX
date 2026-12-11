@@ -14,8 +14,8 @@ export class TalentDetailsPage extends CommonRecruitingPage {
   readonly buttonAddSkill = (): Locator => this.page.locator('button#add-tag')
   readonly textTagItem = (): Locator => this.page.locator('div.tag-item')
   readonly inputLocation = (): Locator => this.page.locator('div.location input')
-  readonly buttonInputTitle = (): Locator => this.page.locator('button > span', { hasText: 'Title' })
-  readonly buttonInputSource = (): Locator => this.page.locator('button > span', { hasText: 'Source' })
+  readonly buttonInputTitle = (): Locator => this.attributeButton('Title')
+  readonly buttonInputSource = (): Locator => this.attributeButton('Source')
   readonly buttonMergeContacts = (): Locator =>
     this.page.locator('button[class*="menuItem"] span', { hasText: 'Merge contacts' })
 
@@ -30,7 +30,9 @@ export class TalentDetailsPage extends CommonRecruitingPage {
     this.formMergeContacts().locator('button:has-text("Merge contacts")')
 
   readonly textAttachmentName = (): Locator => this.page.locator('div.name a')
-  readonly titleAndSourceTalent = (title: string): Locator => this.page.locator('button > span', { hasText: title })
+  private attributeButton (name: string): Locator {
+    return this.page.locator('.popupPanel-body__aside').getByRole('button', { name, exact: true })
+  }
 
   async addSkill (skillTag: string, skillDescription: string): Promise<void> {
     await this.buttonAddSkill().click()
@@ -93,7 +95,7 @@ export class TalentDetailsPage extends CommonRecruitingPage {
 
   async checkMergeContacts (location: string, title: string, source: string): Promise<void> {
     await expect(this.page.locator('div.location input')).toHaveValue(location)
-    await expect(this.titleAndSourceTalent(title)).toBeVisible()
-    await expect(this.titleAndSourceTalent(source)).toBeVisible()
+    await expect(this.attributeButton(title)).toBeVisible()
+    await expect(this.attributeButton(source)).toBeVisible()
   }
 }

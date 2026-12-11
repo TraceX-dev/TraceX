@@ -1,6 +1,7 @@
 <!--
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,8 +15,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Class, Doc, Ref } from '@hcengineering/core'
+  import { type Class, type Doc, isAttributeVisible, type Ref } from '@hcengineering/core'
   import { KeyedAttribute } from '../attributes'
+  import { getClient } from '../utils'
   import AttributeBarEditor from './AttributeBarEditor.svelte'
 
   export let object: Doc | Record<string, any>
@@ -24,10 +26,17 @@
   export let showHeader: boolean = true
   export let readonly = false
   export let draft = false
+
+  const hierarchy = getClient().getHierarchy()
+
+  $: visibleKeys = keys.filter((key) => {
+    const attr = typeof key === 'string' ? hierarchy.findAttribute(_class, key) : key.attr
+    return attr?.visibleIf == null || object._class === undefined || isAttributeVisible(hierarchy, attr, object as Doc)
+  })
 </script>
 
 <div class="popupPanel-body__aside-grid inCollapsed">
-  {#each keys as key (typeof key === 'string' ? key : key.key)}
+  {#each visibleKeys as key (typeof key === 'string' ? key : key.key)}
     <AttributeBarEditor {key} {_class} {object} {showHeader} {readonly} {draft} on:update />
   {/each}
 </div>

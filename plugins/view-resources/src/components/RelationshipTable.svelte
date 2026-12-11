@@ -57,6 +57,7 @@
     buildConfigLookup,
     buildModel,
     getAttributeValue,
+    isViewAttributeVisible,
     parseRelationAttributeKey,
     restrictionStore
   } from '../utils'
@@ -778,21 +779,23 @@
                 >
                   {#if cell.object}
                     {@const targetDoc = getCellTarget(cell.attribute, cell.object)}
-                    <svelte:component
-                      this={cell.attribute.presenter}
-                      value={getValue(cell.attribute, cell.object)}
-                      onChange={getOnChange(cell.object, cell.attribute)}
-                      label={cell.attribute.label}
-                      attribute={cell.attribute.attribute}
-                      {...joinProps(
-                        cell.attribute,
-                        cell.object,
-                        readonly ||
-                          $restrictionStore.readonly ||
-                          targetDoc === undefined ||
-                          !canChangeAttr(targetDoc, cell.attribute.attribute, $permissionsStore)
-                      )}
-                    />
+                    {#if isViewAttributeVisible(cell.attribute, targetDoc, hierarchy, true)}
+                      <svelte:component
+                        this={cell.attribute.presenter}
+                        value={getValue(cell.attribute, cell.object)}
+                        onChange={getOnChange(cell.object, cell.attribute)}
+                        label={cell.attribute.label}
+                        attribute={cell.attribute.attribute}
+                        {...joinProps(
+                          cell.attribute,
+                          cell.object,
+                          readonly ||
+                            $restrictionStore.readonly ||
+                            targetDoc === undefined ||
+                            !canChangeAttr(targetDoc, cell.attribute.attribute, $permissionsStore)
+                        )}
+                      />
+                    {/if}
                   {/if}
                 </td>
               {/each}

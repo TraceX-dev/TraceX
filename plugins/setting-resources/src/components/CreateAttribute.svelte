@@ -42,7 +42,7 @@
   } from '@hcengineering/ui'
   import { DropdownIntlItem } from '@hcengineering/ui/src/types'
   import view from '@hcengineering/view'
-  import { IconPicker } from '@hcengineering/view-resources'
+  import { FieldVisibilityEditor, IconPicker } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import setting from '../plugin'
   import { clearSettingsStore } from '../store'
@@ -74,6 +74,7 @@
   let required: boolean = false
   let showInForm = false
   let showInCreate = false
+  let visibleIf: AnyAttribute['visibleIf'] | null
   let formulaEnabled = false
   let compound = false
   let formula = ''
@@ -83,6 +84,11 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   $: cardAttribute = isCard || hierarchy.isDerived(_class, card.class.Card)
+  $: visibilityFields = cardAttribute
+    ? [...hierarchy.getAllAttributes(_class).values()].filter(
+        (field) => field.hidden !== true && field.name !== 'title'
+      )
+    : []
   $: identifier = selectedType === core.class.TypeIdentifier
   $: compoundEnabled = cardAttribute && identifier && compound
   $: canCalculate =
@@ -122,6 +128,7 @@
       data.index = index
     }
     if (calculated) data.formula = formula
+    if (visibleIf != null) data.visibleIf = visibleIf
     for (const [k, v] of Object.entries(extra)) {
       if (compoundEnabled && k === 'showInPresenter') continue
       data[k] = v
@@ -270,6 +277,15 @@
       <Toggle bind:on={showInForm} />
       <span class="label"><Label label={setting.string.ShowInCreate} /></span>
       <Toggle bind:on={showInCreate} />
+    {/if}
+    {#if cardAttribute}
+      <FieldVisibilityEditor
+        fields={visibilityFields}
+        value={visibleIf}
+        on:change={(event) => {
+          visibleIf = event.detail
+        }}
+      />
     {/if}
   </div>
 </Modal>

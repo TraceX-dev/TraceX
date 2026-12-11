@@ -231,6 +231,9 @@ export function remapAuthoringReferences (
     if (Array.isArray(value)) return value.map((item, index) => visit(item, doc, [...path, String(index)], literal))
     if (value !== null && typeof value === 'object') {
       const data = value as Record<string, unknown>
+      if (doc._class === 'core:class:Attribute' && path.length === 1 && key === 'visibleIf') {
+        return Object.fromEntries(Object.entries(data).map(([field, condition]) => [selector(field), condition]))
+      }
       if (
         typeof data.key === 'string' &&
         typeof data.type === 'string' &&
