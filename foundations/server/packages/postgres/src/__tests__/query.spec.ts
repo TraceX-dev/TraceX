@@ -26,7 +26,7 @@ import {
 } from '@hcengineering/core'
 import type { ConnectionMgr, DBClient, DBResult } from '@hcengineering/postgres-base'
 import { PostgresAdapter } from '../storage'
-import { genMinModel } from './minmodel'
+import { genMinModel, test as testModel } from './minmodel'
 import { createTaskModel, type Task, type TaskComment, taskPlugin } from './tasks'
 
 function makeAdapter (): { adapter: PostgresAdapter, execute: jest.Mock } {
@@ -113,6 +113,33 @@ describe('PostgreSQL query filters', () => {
 
     expect(execute.mock.calls[0][0]).toContain("(data#>>'{name}' = ANY($2::text[]) OR data#>>'{name}' IS NULL)")
     expect(execute.mock.calls[0][1][1]).toEqual(['first'])
+  })
+
+  it.each([
+    { filter: { $in: [null] }, predicate: 'IS NULL' },
+    { filter: { $in: [null, null] }, predicate: 'IS NULL' },
+    { filter: { $nin: [null] }, predicate: 'IS NOT NULL' }
+  ])('translates a null-only scalar filter $filter to $predicate', async ({ filter, predicate }) => {
+    const { adapter, execute } = makeAdapter()
+    const query: DocumentQuery<Task> = { rate: filter }
+    const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
+
+    await adapter.findAll(ctx, taskPlugin.class.Task, query, { unsecured: true })
+
+    const [sql, params] = execute.mock.calls[0] as [string, unknown[]]
+    expect(sql).toContain(` AND test_task.data#>>'{rate}' ${predicate}`)
+    expect(params).not.toContainEqual([])
+  })
+
+  it('treats an explicit JSON null in a mixin as an unset field', async () => {
+    const { adapter, execute } = makeAdapter()
+    const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
+    const query: DocumentQuery<Task> = { [`${testModel.mixin.ComplexMixin}.numberField`]: { $in: [null] } }
+
+    await adapter.findAll(ctx, taskPlugin.class.Task, query, { unsecured: true })
+
+    const sql = execute.mock.calls[0][0] as string
+    expect(sql).toContain(`(test_task.data->'${testModel.mixin.ComplexMixin}'->>'numberField') IS NULL`)
   })
 
   it('preserves $in containment for JSON array attributes', async () => {
