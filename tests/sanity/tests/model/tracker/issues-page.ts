@@ -153,6 +153,7 @@ export class IssuesPage extends CommonTrackerPage {
   closeButton = (): Locator => this.page.locator('#card-close')
 
   totalFooter = (): Locator => this.page.locator('.antiCard-content >> .footer')
+  emptyState = (): Locator => this.page.locator('.antiCard-content >> .empty-state')
   reportsPopupButton = (): Locator => this.page.locator('#ReportsPopupAddButton')
   createButton = (): Locator => this.page.locator('button:has-text("Create")')
   spentTimeInput = (): Locator => this.page.locator('[placeholder="Spent time"]')
@@ -663,6 +664,12 @@ export class IssuesPage extends CommonTrackerPage {
   }
 
   async checkTotalFooter (expectedTotal: number): Promise<void> {
+    if (expectedTotal === 0) {
+      // An empty table shows a placeholder instead of the footer
+      await expect(this.emptyState()).toBeVisible()
+      await expect(this.totalFooter()).toHaveCount(0)
+      return
+    }
     await expect(this.totalFooter()).toContainText(`Total: ${expectedTotal}`)
   }
 

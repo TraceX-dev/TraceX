@@ -85,6 +85,8 @@
         "HH": "SS",
         "Remove": "Kaldır",
         "NoResults": "Sonuç Yok",
+        "NoItems": "Henüz öğe yok",
+        "NoItemsDescription": "Yeni öğeler burada görünecek.",
         "MoreCount": "{count} daha",
         "Spacious": "Geniş",
         "Compact": "Kompakt",

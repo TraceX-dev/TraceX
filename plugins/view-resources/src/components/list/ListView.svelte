@@ -97,6 +97,7 @@
       {props}
       {listProvider}
       compactMode={listWidth <= 800}
+      showEmptyState
       viewOptionsConfig={viewOptionsConfig ?? viewlet.viewOptions?.other}
       selectedObjectIds={$selection ?? []}
       selection={listProvider.current($focusStore)}

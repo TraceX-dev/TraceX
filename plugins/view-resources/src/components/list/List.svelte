@@ -26,7 +26,7 @@
   } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
-  import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
+  import { AnyComponent, AnySvelteComponent, EmptyState } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import { SelectionFocusProvider } from '../../selection'
@@ -56,6 +56,8 @@
   export let listProvider: SelectionFocusProvider
   export let singleCategoryLimit: number | undefined = undefined
   export let readonly: boolean = false
+  // Show a placeholder when there is nothing to list; off for lists embedded into other views
+  export let showEmptyState: boolean = false
 
   const limiter = new RateLimiter(10)
 
@@ -65,6 +67,9 @@
   let docs: Doc[] = []
   let fastDocs: Doc[] = []
   let slowDocs: Doc[] = []
+  let loaded = false
+  // With "show empty groups" on, the groups themselves are the content
+  $: isEmpty = showEmptyState && loaded && docs.length === 0 && (viewOptions as any).shouldShowAll !== true
 
   $: orderBy = viewOptions.orderBy
 
@@ -115,6 +120,7 @@
     queryNoLookup,
     (res) => {
       fastDocs = res
+      loaded = true
       fastQueryIds = new Set(res.map((it) => it._id))
     },
     { ...categoryQueryOptions, limit: 1000 }
@@ -199,6 +205,9 @@
   let listCategories: ListCategories
 </script>
 
+{#if isEmpty}
+  <EmptyState framed />
+{/if}
 <div class="list-container" bind:this={listDiv}>
   <ListCategories
     bind:this={listCategories}

@@ -16,7 +16,7 @@
   import { type Card } from '@hcengineering/card'
   import type { Class, Doc, DocumentQuery, FindOptions, Ref, WithLookup } from '@hcengineering/core'
   import { ActionContext, createQuery, getClient } from '@hcengineering/presentation'
-  import { Scroller } from '@hcengineering/ui'
+  import { EmptyState, Scroller } from '@hcengineering/ui'
   import { BuildModelKey, ViewOptions } from '@hcengineering/view'
   import { ListSelectionProvider, SelectDirection, buildConfigLookup, focusStore } from '@hcengineering/view-resources'
   import CardGridItem from './CardGridItem.svelte'
@@ -46,6 +46,7 @@
   })
 
   let objects: WithLookup<Card>[] = []
+  let loaded = false
 
   $: orderBy = viewOptions.orderBy
   $: lookup = buildConfigLookup(hierarchy, _class, config, options?.lookup)
@@ -55,6 +56,7 @@
     query,
     (result) => {
       objects = result
+      loaded = true
     },
     {
       ...options,
@@ -73,6 +75,9 @@
 <ActionContext context={{ mode: 'browser' }} />
 
 <Scroller fade={{ multipler: { top: 3, bottom: 2.5 } }} padding={'0 1rem'} checkForHeaders>
+  {#if loaded && objects.length === 0}
+    <div class="empty"><EmptyState framed /></div>
+  {/if}
   <div class="grid-container">
     {#each objects as object, i}
       {@const selected = selection === i}
@@ -90,6 +95,9 @@
 </Scroller>
 
 <style lang="scss">
+  .empty {
+    margin: 0.5rem 1rem;
+  }
   .grid-container {
     display: grid;
     margin: 0.5rem 1rem;

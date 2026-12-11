@@ -85,6 +85,8 @@
         "HH": "HH",
         "Remove": "제거",
         "NoResults": "결과 없음",
+        "NoItems": "아직 항목이 없습니다",
+        "NoItemsDescription": "새 항목이 여기에 표시됩니다.",
         "MoreCount": "외 {count}개",
         "Spacious": "넓게",
         "Compact": "좁게",

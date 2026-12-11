@@ -85,6 +85,8 @@
         "HH": "ЧЧ",
         "Remove": "Удалить",
         "NoResults": "Никаких результатов",
+        "NoItems": "Пока ничего нет",
+        "NoItemsDescription": "Новые элементы появятся здесь.",
         "MoreCount": "Ещё {count}",
         "Spacious": "Просторный",
         "Compact": "Компактный",
