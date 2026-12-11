@@ -224,6 +224,7 @@ describe('MCP package authoring', () => {
     'package_validate',
     'package_list_drafts',
     'package_get_draft',
+    'package_edit_card_draft',
     'package_save_draft',
     'package_create_version_draft',
     'package_add_dependency'
@@ -418,10 +419,103 @@ describe('MCP package authoring', () => {
   })
 })
 
+describe('MCP card module draft edits', () => {
+  const cardSource = `version: 2
+kind: card
+cardTypes:
+  change_control:
+    label: Change Control
+    extends: card:class:Card
+    kind: 0
+    fields:
+      owner: {name: changeOwner, label: Change Owner, type: string}
+      reviewer: {name: reviewer, label: Reviewer, type: string}
+      quality: {name: qualityManager, label: Quality Manager, type: string}
+tags:
+  prep: {label: Preparation, extends: change_control, kind: 2}
+  execution: {label: Execution, extends: change_control, kind: 2}
+  verification: {label: Verification, extends: execution, kind: 2}
+`
+
+  async function setup (): Promise<{ ws: ReturnType<typeof fixture>, current: DefinitionPackageDraft }> {
+    const ws = fixture()
+    const release = await createDefinitionPackageRelease({
+      package: { id: 'team/change-control', author, version: '1.0.0' },
+      source: cardSource
+    })
+    const current = draft(serializeDefinitionPackageRelease(release))
+    const findOne = ws.findOne.getMockImplementation()
+    ws.findOne.mockImplementation(async (clazz: string) =>
+      clazz === marketplace.class.DefinitionPackageDraft ? current : await findOne?.(clazz)
+    )
+    return { ws, current }
+  }
+
+  it('saves all five ordered edits in one owned revision with portable icon data', async () => {
+    const { ws, current } = await setup()
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII='
+    const result = await ws.call('package_edit_card_draft', {
+      draftId: current._id,
+      expectedRevision: current.revision,
+      edits: [
+        { operation: 'createType', memberId: 'internal_change', parentId: 'change_control', name: 'Internal Change' },
+        { operation: 'setIcon', memberId: 'internal_change', icon: { contentType: 'image/png', base64: png } },
+        { operation: 'setTagParent', memberId: 'execution', parentId: 'prep' },
+        { operation: 'moveField', memberId: 'change_control', key: 'qualityManager', afterKey: 'changeOwner' },
+        { operation: 'setFieldRequired', memberId: 'change_control', key: 'qualityManager', required: true }
+      ]
+    })
+    expect(result.structuredContent).toMatchObject({
+      draftId: current._id,
+      revision: 2,
+      package: { id: 'team/change-control', version: '1.0.0', author }
+    })
+    expect(ws.updateDoc).toHaveBeenCalledTimes(1)
+    expect(ws.updateDoc.mock.calls[0].slice(0, 3)).toEqual([current._class, current.space, current._id])
+    expect(ws.updateDoc.mock.calls[0][3]).toMatchObject({ name: current.name, review: current.review })
+    const saved = await parseDefinitionPackageRelease(ws.updateDoc.mock.calls[0][3].release)
+    const byId = new Map(saved.definition.docs.map((doc) => [doc._id, doc]))
+    expect(byId.get('internal_change')).toMatchObject({
+      extends: 'change_control',
+      icon: 'view:ids:IconWithEmoji',
+      color: `data:image/png;base64,${png}`
+    })
+    expect(byId.get('execution')?.extends).toBe('prep')
+    expect(byId.get('verification')?.extends).toBe('execution')
+    expect(byId.get('quality')).toMatchObject({ required: true, name: 'qualityManager' })
+    expect(saved.definition.docs.filter((doc) => doc.attributeOf === 'change_control').map((doc) => doc._id)).toEqual([
+      'owner',
+      'quality',
+      'reviewer'
+    ])
+  })
+
+  it('rejects a stale revision or a cyclic tag move before writing any edits', async () => {
+    const { ws, current } = await setup()
+    const args = {
+      draftId: current._id,
+      edits: [
+        { operation: 'setFieldRequired', memberId: 'change_control', key: 'qualityManager', required: true },
+        { operation: 'setTagParent', memberId: 'execution', parentId: 'verification' }
+      ]
+    }
+    const stale = await ws.call('package_edit_card_draft', { ...args, expectedRevision: 2 })
+    expect(JSON.stringify(stale.content)).toContain('draft_conflict')
+    const cyclic = await ws.call('package_edit_card_draft', { ...args, expectedRevision: current.revision })
+    expect(JSON.stringify(cyclic.content)).toContain('edits[1].parentId')
+    expect(JSON.stringify(cyclic.content)).toContain('cycle')
+    expect(ws.apply).not.toHaveBeenCalled()
+  })
+})
+
 describe('package authoring documentation', () => {
   it('serves canonical guide sections, schema and examples without arbitrary file access', async () => {
     expect(await readPackageAuthoringGuide()).toMatchObject({
-      sections: expect.arrayContaining(['Validation boundaries', 'YAML contract']),
+      sections: expect.arrayContaining([
+        'Validation boundaries',
+        'YAML contract',
+        'Editing card definitions in a draft'
+      ]),
       content: expect.stringContaining('Start here')
     })
     expect(await readPackageAuthoringGuide('Validation boundaries')).toMatchObject({
@@ -871,6 +965,28 @@ processes:
     expect(ws.match).toHaveBeenCalledWith(current._class, expect.objectContaining({ revision: 1 }))
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(new URL(String(fetchMock.mock.calls[1][0])).searchParams.get('version')).toBe('2.3.4')
+  })
+
+  it('preserves locked dependencies and bindings while editing a draft field', async () => {
+    const { ws, current, dependency } = await setup()
+    const initial = await parseDefinitionPackageRelease(current.release)
+    const locked = await createDefinitionPackageRelease({
+      package: initial.package,
+      source: withDefinitionPackageDependencies(initial.source, { approval: dependency })
+    })
+    current.release = serializeDefinitionPackageRelease(locked)
+    const result = await ws.call('package_edit_card_draft', {
+      draftId: current._id,
+      expectedRevision: current.revision,
+      edits: [{ operation: 'setFieldRequired', memberId: 'purchase', key: 'stored_amount', required: true }]
+    })
+    expect(result.structuredContent).toMatchObject({ revision: 2, package: initial.package })
+    const saved = await parseDefinitionPackageRelease(ws.updateDoc.mock.calls[0][3].release)
+    expect(saved.dependencies).toEqual({ approval: dependency })
+    expect(saved.definition.docs.find((doc) => doc._id === 'amount')).toMatchObject({
+      required: true,
+      name: 'stored_amount'
+    })
   })
 
   it.each(['changed-hash', 'incompatible-field', 'stale-revision', 'inaccessible-release'])(

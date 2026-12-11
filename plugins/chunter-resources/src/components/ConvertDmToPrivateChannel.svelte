@@ -17,6 +17,7 @@
 
   import { getClient, Card } from '@hcengineering/presentation'
   import { DirectMessage } from '@hcengineering/chunter'
+  import { getCurrentAccount } from '@hcengineering/core'
   import workbench from '@hcengineering/workbench'
   import { getResource } from '@hcengineering/platform'
   import { EditBox } from '@hcengineering/ui'
@@ -34,7 +35,9 @@
 
     await client.updateDoc(dm._class, dm.space, dm._id, {
       _class: chunter.class.Channel,
-      name
+      name,
+      // A direct message has no owners: the one who converts it manages the channel.
+      owners: [getCurrentAccount().uuid]
     } as any)
 
     const navigate = await getResource(workbench.actionImpl.Navigate)

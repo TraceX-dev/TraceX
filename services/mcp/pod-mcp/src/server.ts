@@ -39,9 +39,10 @@ import { type McpConfig } from './config'
 import { createMcpTokenVerifier, type TraceXAuthInfo } from './auth'
 import { jsonStructuredText, jsonText } from './mcp'
 import { registerCardEnumTools } from './tools/card/enums'
+import { registerCardTypeDefinitionTools } from './tools/card/type-definitions'
 import { registerCardTypeTools } from './tools/card/type-fields'
 import { registerCardTypeRelationTool } from './tools/card/type-relations'
-import { registerCardTypeTagTool } from './tools/card/type-tags'
+import { registerCardTypeTagTools } from './tools/card/type-tags'
 import { adaptCardTool } from './tools/card/card-adapters'
 import { registerMeWorkspacesTool } from './tools/me/workspaces'
 import { meWorkspacesToolId } from './tools/me/tool-ids'
@@ -57,6 +58,13 @@ import { createPackageAuthorizer, type PackageAuthorizer } from './package-autho
 
 const SERVER_NAME = 'tracex-mcp'
 const SERVER_VERSION = '0.1.0'
+const CURRENT_CARD_MODEL_TOOLS = new Set([
+  'card_list_master_tags',
+  'card_master_tag_details',
+  'card_create',
+  'card_update',
+  'card_change_type'
+])
 const SERVER_INSTRUCTIONS = `Use only authorized TraceX workspaces. Never request or expose tokens. Discover IDs and fields through read-only tools and follow their schemas. Mutate only with user intent, reload existing objects, respect readonly/history errors and report the target workspace.
 
 Call ${meWorkspacesToolId} to discover workspaces authorized by this connection. A connection may be restricted to one workspace. Every other tool requires the exact workspace ID returned by ${meWorkspacesToolId}. There is no implicit current or last-used workspace. When the intended workspace is ambiguous, ask the user before proceeding. Do not guess from duplicate workspace or object names. State the target workspace when reporting changes.
@@ -152,9 +160,10 @@ export function createMcpServer (
 
   registerMeWorkspacesTool(server, workspaceManager, auth, ctx)
   registerCardEnumTools(server, auth, workspaceManager)
+  registerCardTypeDefinitionTools(server, auth, workspaceManager, ctx)
   registerCardTypeTools(server, auth, workspaceManager)
   registerCardTypeRelationTool(server, auth, workspaceManager)
-  registerCardTypeTagTool(server, auth, workspaceManager)
+  registerCardTypeTagTools(server, auth, workspaceManager)
   registerPackageAuthoringTools(server, auth, workspaceManager, authorizePackages, ctx, marketplaceUrl)
 
   for (const sharedTool of tools) {
@@ -198,7 +207,12 @@ export function createMcpServer (
               'connect',
               {},
               async () =>
-                await workspaceManager.getConnection(auth.extra.accountToken, workspace, auth.extra.workspaceId)
+                await workspaceManager.getConnection(
+                  auth.extra.accountToken,
+                  workspace,
+                  auth.extra.workspaceId,
+                  CURRENT_CARD_MODEL_TOOLS.has(tool.name)
+                )
             )
             const result = toToolResult(
               tool,

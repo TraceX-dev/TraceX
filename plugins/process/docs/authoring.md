@@ -37,6 +37,7 @@ Turn the manager's business request into a validated private draft. Choose techn
 | Actual child executions and cancellation | Repeating and stopping a child process |
 | Adding an existing Marketplace process to a card type | Reusing a Marketplace process |
 | Editing an existing package | Editing packages and creating versions |
+| Changing card definitions in a saved draft | Editing card definitions in a draft |
 | A contract still appears missing | Checking support before stopping |
 
 The response lists available sections and examples. Fetch specific headings or `example:<filename>` as needed. The installed catalog confirms availability; this guide supplies the documented runtime semantics.
@@ -111,6 +112,20 @@ Review the result under **Settings → Package drafts → Package dependencies**
 Parent updates review nested process changes and local conflicts together while preserving each child's local identities. Removing a dependency link retains its installed definitions and active executions as an independent installation; it does not uninstall data or disable existing process configuration, including automatic starts. The update review explicitly displays this retention behavior. Replacing the author/package identity under an existing alias is rejected: use a new alias and remove the old link explicitly. Changing a dependency's version requires a new parent release. An independently upgraded child cannot be silently downgraded to an older parent lock; update the parent's lock to the intended release. Exporting a new version retains dependency locks and excludes their process graphs from the parent card module.
 
 If a process is already installed on the intended workspace type, inspect it with `package_installed` / `package_inspect_installed` and avoid creating a duplicate. To attach an additional independent package to an existing type without changing a parent package draft, use **Processes → From Marketplace** in the UI. For a request to launch a child execution, use a compatible installed process ID in an explicit process slot and verify `RunSubProcess`, completion and data-exchange contracts separately. Dependency installation does not imply child execution, sequencing, result aggregation or runtime version pinning.
+
+### Editing card definitions in a draft
+
+Read the owned card module with `package_get_draft`. Use its `draftId` and `expectedRevision` with `package_edit_card_draft` for a batch of changes. The tool validates the resulting module and saves one private revision with its original package version and dependency locks. The optional `review` replaces the saved review. Use the block names in `cardTypes` and `tags` for `memberId` and any `parentId`. For a field, use its stored `name` as `key`.
+
+| Operation | Edit properties |
+| --- | --- |
+| `createType` | New `memberId`, display `name`, optional `parentId` of a card type in the draft and optional `description`. |
+| `setIcon` | Type or tag `memberId` and `icon: {emoji}`, `icon: {blobId}` for an image in this workspace, or `icon: {contentType, base64}` for an image upload. |
+| `setTagParent` | Tag `memberId` and new `parentId` within the same card type. |
+| `moveField` | Declaring `memberId`, `key` and either `beforeKey` or `afterKey` on that same owner. |
+| `setFieldRequired` | Declaring `memberId`, `key` and boolean `required`. |
+
+Images are embedded in the package so they remain available when installed in another workspace. Supported formats are PNG, JPEG and WebP, up to 512 KiB per image and subject to the 1 MiB YAML limit. For a new card package, define types in `cardTypes`, put each tag's parent in `extends`, order fields by their YAML block order and use `required: true` for Mandatory. In YAML, an embedded icon uses `icon: view:ids:IconWithEmoji` and `color` with a raster image data URL or an array of emoji code points. Keep existing member identities and field names when editing.
 
 ### Editing packages and creating versions
 

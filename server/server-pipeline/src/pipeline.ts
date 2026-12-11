@@ -68,6 +68,7 @@ import {
   SpacePermissionsMiddleware,
   SpaceMembershipMiddleware,
   SpaceSecurityMiddleware,
+  SpaceSettingsMiddleware,
   VersioningMiddleware,
   TriggersMiddleware,
   TxMiddleware,
@@ -185,6 +186,7 @@ export function createServerPipeline (
         SpaceSecurityMiddleware.create(opt.adapterSecurity ?? false, ctx, context, next),
       ObjectSecurityMiddleware.create, // Object-level access policies for user requests
       SpacePermissionsMiddleware.create,
+      SpaceSettingsMiddleware.create, // Who may change a space: its settings and members
       GuestPermissionsMiddleware.create,
       GuestPersonMiddleware.create, // Limit person listing for guests
       ConfigurationMiddleware.create,

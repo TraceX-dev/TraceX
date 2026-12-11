@@ -14,7 +14,8 @@
 import { toolFail, type PlatformContext } from '@hcengineering/ai-core'
 import type { tools } from '@hcengineering/ai-tools'
 import card, { type Card, type MasterTag, type Tag } from '@hcengineering/card'
-import core, { type Association, type Class, type Doc, type Hierarchy, type Ref } from '@hcengineering/core'
+import core, { toRank, type Association, type Class, type Doc, type Hierarchy, type Ref } from '@hcengineering/core'
+import view from '@hcengineering/view'
 import { getTagDisplayName, resolveTagSelections } from './tag-selection'
 
 type CardTool = (typeof tools)[number]
@@ -30,9 +31,11 @@ interface FieldDetails {
   ownerId: Ref<Class<Doc>>
 }
 
-interface FieldVisibility extends FieldDetails {
+interface FieldSettings extends FieldDetails {
   showInForm: boolean
   showInCreate: boolean
+  mandatory: boolean
+  rank?: string
 }
 
 interface TagDetails {
@@ -54,7 +57,15 @@ interface OutputObjectSchema {
   oneOf?: Array<{ required: string[] }>
 }
 
-function fieldVisibilitySchema (schema: { items: OutputObjectSchema }): { items: OutputObjectSchema } {
+const iconProperties = {
+  icon: { type: 'string', description: 'Icon resource ID.' },
+  iconColor: {
+    description: 'Icon value for IconWithEmoji. An image blob ID or Unicode code points.',
+    oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'array', items: { type: 'integer' } }]
+  }
+}
+
+function fieldSettingsSchema (schema: { items: OutputObjectSchema }): { items: OutputObjectSchema } {
   return {
     ...schema,
     items: {
@@ -62,16 +73,32 @@ function fieldVisibilitySchema (schema: { items: OutputObjectSchema }): { items:
       properties: {
         ...schema.items.properties,
         showInForm: { type: 'boolean', description: 'Configured value of Show in public form.' },
-        showInCreate: { type: 'boolean', description: 'Configured value of Show when creating a card.' }
+        showInCreate: { type: 'boolean', description: 'Configured value of Show when creating a card.' },
+        mandatory: { type: 'boolean', description: 'Configured Mandatory flag in field settings.' },
+        rank: { type: 'string', description: 'Field sort rank, including the fallback for older fields.' }
       },
-      required: [...new Set([...(schema.items.required ?? []), 'showInForm', 'showInCreate'])]
+      required: [...new Set([...(schema.items.required ?? []), 'showInForm', 'showInCreate', 'mandatory'])]
     }
   }
 }
 
-function withFieldVisibility (hierarchy: Hierarchy, field: FieldDetails): FieldVisibility {
-  const attribute = hierarchy.findAttribute(field.ownerId, field.key)
-  return { ...field, showInForm: attribute?.showInForm === true, showInCreate: attribute?.showInCreate === true }
+function describeFields (hierarchy: Hierarchy, fields: FieldDetails[]): FieldSettings[] {
+  return fields
+    .map((field) => {
+      const attribute = hierarchy.findAttribute(field.ownerId, field.key)
+      return {
+        ...field,
+        showInForm: attribute?.showInForm === true,
+        showInCreate: attribute?.showInCreate === true,
+        mandatory: attribute?.required === true,
+        rank: attribute?.rank ?? toRank(attribute?._id)
+      }
+    })
+    .sort((a, b) => (a.rank ?? '').localeCompare(b.rank ?? ''))
+}
+
+function describeIcon (type: Class<Doc> | undefined): object {
+  return { icon: type?.icon, iconColor: type?.icon === view.ids.IconWithEmoji ? type?.color : undefined }
 }
 
 async function describeCardType (details: CardTypeDetails, { client, hierarchy }: PlatformContext): Promise<object> {
@@ -89,7 +116,8 @@ async function describeCardType (details: CardTypeDetails, { client, hierarchy }
   const tagsById = new Map(tags.map((tag) => [tag._id, tag]))
   return {
     ...details,
-    attributes: details.attributes.map((field) => withFieldVisibility(hierarchy, field)),
+    ...describeIcon(hierarchy.findClass(details.id)),
+    attributes: describeFields(hierarchy, details.attributes),
     tags: await Promise.all(
       details.tags.map(async (summary) => {
         const tag = tagsById.get(summary.id)
@@ -98,8 +126,9 @@ async function describeCardType (details: CardTypeDetails, { client, hierarchy }
           ...summary,
           label: name,
           name,
+          ...describeIcon(tag),
           parentId: tag?.extends,
-          attributes: summary.attributes.map((field) => withFieldVisibility(hierarchy, field))
+          attributes: describeFields(hierarchy, summary.attributes)
         }
       })
     ),
@@ -120,19 +149,21 @@ function adaptCardTypeDetails (tool: CardTool): CardTool {
   const { attributes, tags } = outputSchema.properties
   return {
     ...tool,
-    description: `${tool.description} Includes form visibility, displayed tag names and relation association IDs.`,
+    description: `${tool.description} Includes icons, tag parents, ordered fields with Mandatory and visibility settings, and relation association IDs.`,
     outputSchema: {
       ...outputSchema,
       properties: {
         ...outputSchema.properties,
-        attributes: fieldVisibilitySchema(attributes),
+        ...iconProperties,
+        attributes: fieldSettingsSchema(attributes),
         tags: {
           ...tags,
           items: {
             ...tags.items,
             properties: {
               ...tags.items.properties,
-              attributes: fieldVisibilitySchema(tags.items.properties.attributes),
+              ...iconProperties,
+              attributes: fieldSettingsSchema(tags.items.properties.attributes),
               name: { type: 'string', description: 'Displayed tag name accepted by card_create and card_update.' },
               parentId: { type: 'string', description: 'ID of the card type or tag that owns this tag.' }
             },
