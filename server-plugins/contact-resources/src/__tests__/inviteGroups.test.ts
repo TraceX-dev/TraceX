@@ -57,7 +57,7 @@ describe('invite access on employee activation', () => {
     const ctl = control([group('g1', [other]), group('g2', [])], ['g1', 'g2', 'removed'])
 
     const txes = (await getGrantGroupTxes(ctl, account, factory, { inviteAccess: ACCESS })) as Array<
-    TxUpdateDoc<UserGroup>
+      TxUpdateDoc<UserGroup>
     >
 
     expect(txes.map((tx) => tx.objectId)).toEqual(['g1', 'g2'])

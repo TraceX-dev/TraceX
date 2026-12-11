@@ -2880,7 +2880,7 @@ describe('invite workspace access', () => {
       role: AccountRole.Guest,
       createdBy: creator,
       accessRef
-    }) as unknown as WorkspaceInvite
+    })
 
   describe('normalizeInviteAccessRef', () => {
     test('treats a missing or empty reference as no access', () => {
