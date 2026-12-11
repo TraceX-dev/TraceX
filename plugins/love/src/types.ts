@@ -206,6 +206,12 @@ export interface MeetingMinutes extends AttachedDoc {
   startWithRecording?: boolean
   // If defined, should start with transcription
   startWithTranscription?: boolean
+
+  // A call to a person started with the Call button, hosted in a personal office.
+  // Never listed among live meetings for other people.
+  direct?: boolean
+  // Hidden from people who do not take part in the meeting. UI level only, not enforced by the server.
+  private?: boolean
 }
 
 /**

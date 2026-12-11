@@ -75,17 +75,6 @@ export const isCancellingVideoRecording = derived(
 )
 
 export const floors = writable<Floor[]>([])
-export const selectedFloor = writable<Ref<Floor> | undefined>(undefined)
-export const activeFloor = derived([rooms, myInfo, myOffice], ([rooms, myInfo, myOffice]) => {
-  let res: Ref<Floor> | undefined
-  if (myInfo !== undefined) {
-    res = rooms.find((p) => p._id === myInfo.room)?.floor
-  }
-  if (res === undefined && myOffice !== undefined) {
-    res = rooms.find((p) => p._id === myOffice._id)?.floor
-  }
-  return res ?? love.ids.MainFloor
-})
 
 export const myPreferences = writable<DevicesPreference | undefined>()
 export let $myPreferences: DevicesPreference | undefined

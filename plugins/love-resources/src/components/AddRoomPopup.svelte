@@ -1,112 +1,83 @@
+<!--
+// Copyright © 2026 TraceX SAS.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+-->
 <script lang="ts">
-  import core, { Class, Data, generateId, type Doc, Ref } from '@hcengineering/core'
-  import { Floor, getFreePosition, Office, Room, RoomAccess, RoomType } from '@hcengineering/love'
-  import { translate } from '@hcengineering/platform'
-  import { getClient } from '@hcengineering/presentation'
+  import core, { type Data } from '@hcengineering/core'
+  import { type Room, RoomAccess, RoomType } from '@hcengineering/love'
+  import { Card, getClient } from '@hcengineering/presentation'
   import setting, { type OfficeSettings } from '@hcengineering/setting'
-  import { Button, DropdownIntlItem } from '@hcengineering/ui'
+  import { EditBox, ModernButton } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
-  import love from '../plugin'
-  import { rooms, selectedFloor } from '../stores'
 
-  export let floor: Ref<Floor>
+  import love from '../plugin'
 
   const dispatch = createEventDispatcher()
+  const client = getClient()
 
-  type TypeIds = 'meetingRoom' | 'teamRoom' | 'office'
+  let name = ''
+  let type: RoomType = RoomType.Video
 
-  interface Item extends DropdownIntlItem {
-    id: TypeIds
-    type: RoomType
-    _class: Ref<Class<Room>>
-    access: RoomAccess
-  }
-
-  const items: Item[] = [
-    {
-      id: 'meetingRoom',
-      label: love.string.MeetingRoom,
-      type: RoomType.Video,
-      _class: love.class.Room,
-      access: RoomAccess.Open
-    },
-    {
-      id: 'teamRoom',
-      label: love.string.TeamRoom,
-      type: RoomType.Audio,
-      _class: love.class.Room,
-      access: RoomAccess.Open
-    },
-    {
-      id: 'office',
-      label: love.string.Office,
-      type: RoomType.Video,
-      _class: love.class.Office,
-      access: RoomAccess.Knock
-    }
-  ] as const
-
-  async function createRoom (value: TypeIds): Promise<void> {
-    const val = items.find((i) => i.id === value)
-    if (val === undefined) return
-    const client = getClient()
-    const floorRooms = $rooms.filter((r) => r.floor === floor)
-    const pos = getFreePosition(floorRooms, 2, 1)
-    const _id = generateId<Room>()
-
-    // Get workspace settings for Video rooms
+  async function createRoom (): Promise<void> {
+    // Workspace defaults apply to video rooms only
     let defaultTranscription = false
     let defaultRecording = false
-    if (val.type === RoomType.Video && val._class !== love.class.Office) {
+    if (type === RoomType.Video) {
       const officeSettings = await client.findAll<OfficeSettings>(setting.class.OfficeSettings, {})
-      if (officeSettings !== undefined && officeSettings.length > 0) {
+      if (officeSettings.length > 0) {
         defaultTranscription = officeSettings[0].defaultStartWithTranscription ?? false
         defaultRecording = officeSettings[0].defaultStartWithRecording ?? false
       }
     }
+    // The floor plan is not shown anymore, the position only defines how many places the room has
     const data: Data<Room> = {
-      floor,
-      name: val._class === love.class.Office ? '' : await translate(val.label, {}),
-      x: pos.x,
-      y: pos.y,
-      width: 2,
-      height: 1,
-      type: val.type,
-      access: val.access,
+      floor: love.ids.MainFloor,
+      name: name.trim(),
+      x: 0,
+      y: 0,
+      width: 4,
+      height: 3,
+      type,
+      access: RoomAccess.Open,
       language: 'en',
       startWithTranscription: defaultTranscription,
       startWithRecording: defaultRecording,
       description: null
     }
-    if (val._class === love.class.Office) {
-      ;(data as Data<Office>).person = null
-    }
-    await client.createDoc(val._class, core.space.Workspace, data, _id)
-    dispatch('close')
-  }
-
-  async function createFloor (): Promise<void> {
-    const client = getClient()
-    const name = await translate(love.string.Floor, {})
-    const _id = await client.createDoc(love.class.Floor, core.space.Workspace, { name })
-    selectedFloor.set(_id)
-    dispatch('close')
+    await client.createDoc(love.class.Room, core.space.Workspace, data)
   }
 </script>
 
-<div class="antiPopup p-4 flex-gap-2">
-  {#each items as item}
-    <div>
-      <Button label={item.label} on:click={() => createRoom(item.id)} />
-    </div>
-  {/each}
-  <div>
-    <Button label={love.string.Floor} on:click={createFloor} />
-  </div>
-</div>
-
-<style lang="scss">
-  .antiPopup {
-    flex-direction: row;
-  }
-</style>
+<Card
+  label={love.string.NewRoom}
+  okAction={createRoom}
+  canSave={name.trim().length > 0}
+  width={'small'}
+  on:close={() => dispatch('close')}
+>
+  <EditBox placeholder={love.string.Room} bind:value={name} kind={'large-style'} autoFocus focusIndex={1} />
+  <svelte:fragment slot="pool">
+    <ModernButton
+      label={love.string.MeetingRoom}
+      size={'small'}
+      pressed={type === RoomType.Video}
+      on:click={() => (type = RoomType.Video)}
+    />
+    <ModernButton
+      label={love.string.TeamRoom}
+      size={'small'}
+      pressed={type === RoomType.Audio}
+      on:click={() => (type = RoomType.Audio)}
+    />
+  </svelte:fragment>
+</Card>

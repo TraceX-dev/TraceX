@@ -3,7 +3,7 @@ import { Drive } from '@hcengineering/drive'
 import { NotificationGroup, NotificationType } from '@hcengineering/notification'
 import { Asset, IntlString, Metadata as ServiceEndpoint, Plugin, plugin } from '@hcengineering/platform'
 import { AnyComponent } from '@hcengineering/ui/src/types'
-import { Action, Viewlet, ViewletDescriptor } from '@hcengineering/view'
+import { Action, Viewlet } from '@hcengineering/view'
 import { Widget } from '@hcengineering/workbench'
 import {
   DevicesPreference,
@@ -157,11 +157,7 @@ const love = plugin(loveId, {
   },
   viewlet: {
     TableMeetingMinutes: '' as Ref<Viewlet>,
-    TableMeetingMinutesEmbedded: '' as Ref<Viewlet>,
-    MeetingMinutesDescriptor: '' as Ref<ViewletDescriptor>,
-    FloorDescriptor: '' as Ref<ViewletDescriptor>,
-    Floor: '' as Ref<Viewlet>,
-    FloorMeetingMinutes: '' as Ref<Viewlet>
+    TableMeetingMinutesEmbedded: '' as Ref<Viewlet>
   }
 })
 

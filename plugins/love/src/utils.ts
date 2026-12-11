@@ -161,6 +161,27 @@ export function createDefaultRooms (
   return res
 }
 
+/**
+ * Data of a personal office. The floor plan is no longer shown, so the position on it is not meaningful.
+ */
+export function createPersonalOffice (person: Ref<Person> | null): Data<Office> {
+  return {
+    name: '',
+    type: RoomType.Video,
+    access: RoomAccess.Knock,
+    floor: love.ids.MainFloor,
+    width: 2,
+    height: 1,
+    x: 0,
+    y: 0,
+    person,
+    language: 'en',
+    startWithTranscription: false,
+    startWithRecording: false,
+    description: null
+  }
+}
+
 const cropMaxWidth = (width: number): number => {
   return width > GRID_WIDTH ? GRID_WIDTH : width
 }
