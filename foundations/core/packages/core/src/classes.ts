@@ -561,6 +561,15 @@ export interface UserGroup extends Doc {
 }
 
 /**
+ * Spaces of the class are managed by every member, not only by their owners: e.g. a direct message belongs to
+ * its participants. Checked by SpaceSettingsMiddleware.
+ * @public
+ */
+export interface MemberManagedSpace extends Class<Space> {
+  managedByMembers: boolean
+}
+
+/**
  * @public
  */
 export interface SystemSpace extends Space {}

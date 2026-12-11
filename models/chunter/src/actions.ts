@@ -250,6 +250,7 @@ function defineChannelActions (builder: Builder): void {
       query: {
         archived: true
       },
+      visibilityTester: view.function.CanArchiveSpace,
       context: {
         mode: 'context',
         group: 'tools'
