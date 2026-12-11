@@ -92,11 +92,5 @@
 {#if loading}
   <Loading />
 {:else if viewlet && viewOptions}
-  <TableBrowser
-    {_class}
-    config={tableConfig}
-    options={viewlet.options}
-    query={resultQuery}
-    showNotification
-  />
+  <TableBrowser {_class} config={tableConfig} options={viewlet.options} query={resultQuery} showNotification />
 {/if}
