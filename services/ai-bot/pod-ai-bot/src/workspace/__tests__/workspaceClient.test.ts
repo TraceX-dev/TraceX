@@ -2,6 +2,11 @@ import aiBot from '@hcengineering/ai-bot'
 import chunter from '@hcengineering/chunter'
 import { jsonToMarkup, MarkupNodeType } from '@hcengineering/text'
 
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+
+import config from '../../config'
 import { WorkspaceClient } from '../workspaceClient'
 
 jest.mock('../../config', () => ({
@@ -297,5 +302,61 @@ describe('WorkspaceClient', () => {
       'messages',
       expect.objectContaining({ message: expect.any(String) })
     )
+  })
+})
+
+describe('WorkspaceClient bot avatar', () => {
+  const avatar = Buffer.from('avatar-bytes')
+  let avatarDir: string
+
+  beforeEach(() => {
+    avatarDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-bot-avatar-'))
+    config.BotAvatarPath = path.join(avatarDir, 'avatar.png')
+    fs.writeFileSync(config.BotAvatarPath, avatar)
+  })
+
+  afterEach(() => {
+    fs.rmSync(avatarDir, { recursive: true, force: true })
+    config.BotAvatarPath = ''
+  })
+
+  function createAvatarClient (stored: Buffer | undefined): { client: any, storage: any } {
+    const { client } = createWorkspaceClient()
+    const storage = {
+      // modifiedOn is the upload time and never equals the local file mtime.
+      stat: jest.fn(async () =>
+        stored === undefined ? undefined : { size: stored.length, contentType: 'image/png', modifiedOn: 1 }
+      ),
+      read: jest.fn(async () => (stored === undefined ? [] : [stored])),
+      put: jest.fn(async () => ({}))
+    }
+    client.storage = storage
+    client.checkPersonData = jest.fn(async () => {})
+    return { client, storage }
+  }
+
+  it('does not re-upload an avatar that is already stored', async () => {
+    const { client, storage } = createAvatarClient(Buffer.from(avatar))
+
+    await client.checkEmployeeInfo({})
+
+    expect(storage.put).not.toHaveBeenCalled()
+  })
+
+  it('uploads the avatar when it is missing', async () => {
+    const { client, storage } = createAvatarClient(undefined)
+
+    await client.checkEmployeeInfo({})
+
+    expect(storage.put).toHaveBeenCalledTimes(1)
+    expect(storage.put.mock.calls[0][3]).toEqual(avatar)
+  })
+
+  it('uploads the avatar when the stored content differs', async () => {
+    const { client, storage } = createAvatarClient(Buffer.from('old-avatar!!'))
+
+    await client.checkEmployeeInfo({})
+
+    expect(storage.put).toHaveBeenCalledTimes(1)
   })
 })

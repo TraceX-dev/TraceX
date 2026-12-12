@@ -59,13 +59,23 @@ import { tryAssignToWorkspace } from './utils/account'
 import { WorkspaceClient } from './workspace/workspaceClient'
 import contact, { Contact, getName, SocialIdentityRef } from '@hcengineering/contact'
 import { LoggingLLMService } from './services/llmService'
+import { LRUCache } from 'lru-cache'
 
 const CLOSE_INTERVAL_MS = 10 * 60 * 1000 // 10 minutes
+
+// Workspace `Up` events are emitted by the transactor every time a workspace is opened (including when the bot
+// itself opens it), so after any restart the queue holds a burst of them for every workspace. They are used only to
+// run the one-time bot setup (employee, name, avatar), so they are deduplicated and the client opened for them is
+// released quickly instead of being kept for CLOSE_INTERVAL_MS. Concurrency is bounded by the queue consumer itself:
+// it handles one message at a time and `warmup` resolves only after the client is fully initialized.
+export const WARMUP_CLOSE_MS = 15 * 1000
+export const WARMUP_DEDUP_MS = 60 * 60 * 1000 // 1 hour
 
 export class AIControl {
   private readonly workspaces: Map<WorkspaceUuid, WorkspaceClient> = new Map<WorkspaceUuid, WorkspaceClient>()
   private readonly closeWorkspaceTimeouts: Map<WorkspaceUuid, NodeJS.Timeout> = new Map<WorkspaceUuid, NodeJS.Timeout>()
   private readonly connectingWorkspaces = new Map<WorkspaceUuid, Promise<void>>()
+  private readonly warmedUpWorkspaces = new LRUCache<WorkspaceUuid, true>({ max: 100000, ttl: WARMUP_DEDUP_MS })
 
   readonly storageAdapter: StorageAdapter
 
@@ -131,10 +141,10 @@ export class AIControl {
     this.connectingWorkspaces.delete(workspace)
   }
 
-  updateClearInterval (workspace: WorkspaceUuid): void {
+  updateClearInterval (workspace: WorkspaceUuid, closeAfterMs: number = CLOSE_INTERVAL_MS): void {
     const newTimeoutId = setTimeout(() => {
       void this.closeWorkspaceClient(workspace)
-    }, CLOSE_INTERVAL_MS)
+    }, closeAfterMs)
 
     this.closeWorkspaceTimeouts.set(workspace, newTimeoutId)
   }
@@ -191,7 +201,7 @@ export class AIControl {
     return wsClient
   }
 
-  async initWorkspaceClient (workspace: WorkspaceUuid): Promise<void> {
+  async initWorkspaceClient (workspace: WorkspaceUuid, closeAfterMs: number = CLOSE_INTERVAL_MS): Promise<void> {
     if (this.connectingWorkspaces.has(workspace)) {
       return await this.connectingWorkspaces.get(workspace)
     }
@@ -211,7 +221,7 @@ export class AIControl {
           clearTimeout(timeoutId)
         }
 
-        this.updateClearInterval(workspace)
+        this.updateClearInterval(workspace, closeAfterMs)
       } finally {
         this.connectingWorkspaces.delete(workspace)
       }
@@ -373,6 +383,40 @@ export class AIControl {
 
   async connect (workspace: WorkspaceUuid): Promise<void> {
     await this.initWorkspaceClient(workspace)
+  }
+
+  /**
+   * Handles a workspace `Up` event: makes sure the bot is set up in the workspace.
+   * Resolves only after the client is fully initialized, so the queue consumer gets backpressure
+   * instead of opening every workspace at once.
+   */
+  async warmup (workspace: WorkspaceUuid): Promise<void> {
+    if (this.warmedUpWorkspaces.has(workspace)) return
+
+    // A client opened (or being opened) for a real request keeps its normal lifetime;
+    // only a client opened by the warmup itself is released quickly.
+    const existed = this.workspaces.has(workspace) || this.connectingWorkspaces.has(workspace)
+    await this.initWorkspaceClient(workspace, existed ? CLOSE_INTERVAL_MS : WARMUP_CLOSE_MS)
+
+    const client = this.workspaces.get(workspace)
+    if (client === undefined) return
+
+    try {
+      await client.clientPromise
+    } catch (err: any) {
+      // Drop the broken client so the next event or request can retry from scratch.
+      if (this.workspaces.get(workspace) === client) {
+        this.workspaces.delete(workspace)
+        const timeoutId = this.closeWorkspaceTimeouts.get(workspace)
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId)
+          this.closeWorkspaceTimeouts.delete(workspace)
+        }
+      }
+      throw err
+    }
+    // Marked only after setup actually succeeded, so a failed init is retried on the next event.
+    this.warmedUpWorkspaces.set(workspace, true)
   }
 
   async loveConnect (workspace: WorkspaceUuid, request: ConnectMeetingRequest): Promise<void> {

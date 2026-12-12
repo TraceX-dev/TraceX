@@ -42,11 +42,11 @@ export const startQueue = async (ctx: MeasureContext, aiControl: AIControl): Pro
     ctx,
     QueueTopic.Workspace,
     groupId,
-    async (ctx, message) => {
+    async (ctx, message, control) => {
       try {
         if (message.value.type === QueueWorkspaceEvent.Up) {
           ctx.info('Received Workspace event from queue', { workspace: message.workspace })
-          await aiControl.connect(message.workspace)
+          await withHeartbeat(control, () => aiControl.warmup(message.workspace))
         }
       } catch (err: any) {
         ctx.error('failed to handle workspace event', { error: err.message })
