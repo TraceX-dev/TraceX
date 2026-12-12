@@ -23,4 +23,5 @@ export {
   type MarkupToDocxOptions
 } from './export'
 export { normalizeMarkup, conformToSchema } from './normalize'
+export { preprocessDocx, type DocxImportWarning, type DocxImportWarningCode, type PreprocessedDocx } from './preprocess'
 export { markupToMd, mdToMarkup } from './markdown'

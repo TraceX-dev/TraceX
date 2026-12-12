@@ -95,6 +95,7 @@ import {
   collectImageRefs,
   conformToSchema,
   docxToMarkup,
+  type DocxImportWarning,
   markupToDocx,
   markupToMd,
   mdToMarkup,
@@ -639,14 +640,17 @@ export function createServer (
 
   const supportedImportFormats = ['docx', 'md']
 
-  const renderDocumentImport = async (format: string, buffer: Buffer): Promise<MarkupNode> => {
+  const renderDocumentImport = async (
+    format: string,
+    buffer: Buffer
+  ): Promise<{ markup: MarkupNode, warnings: DocxImportWarning[] }> => {
     switch (format) {
       case 'docx': {
-        const { markup } = await docxToMarkup(buffer)
-        return markup
+        const { markup, warnings } = await docxToMarkup(buffer)
+        return { markup, warnings }
       }
       case 'md':
-        return mdToMarkup(buffer.toString('utf-8'))
+        return { markup: mdToMarkup(buffer.toString('utf-8')), warnings: [] }
       default:
         throw new ApiError(400, `Unsupported import format: ${format}. Supported: ${supportedImportFormats.join(', ')}`)
     }
@@ -684,7 +688,8 @@ export function createServer (
         throw new ApiError(404, `File ${blobId} not found`)
       }
       const raw = await storageAdapter.read(measureCtx, wsIds, blobId)
-      const candidate = conformToSchema(normalizeMarkup(await renderDocumentImport(format, Buffer.concat(raw))))
+      const imported = await renderDocumentImport(format, Buffer.concat(raw))
+      const candidate = conformToSchema(normalizeMarkup(imported.markup))
 
       // The uploaded file is a transient upload; drop it now that it's converted.
       try {
@@ -705,7 +710,8 @@ export function createServer (
 
       const current: MarkupNode = conformToSchema(normalizeMarkup(markupToJSON(currentMarkup)))
       res.contentType('application/json')
-      res.send({ current, candidate })
+      // Warnings list what the conversion left out, so the user sees it before applying the import.
+      res.send({ current, candidate, warnings: imported.warnings })
     })
   )
 

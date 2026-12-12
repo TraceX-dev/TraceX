@@ -124,6 +124,19 @@ export async function exportDocumentContent (
   }
 }
 
+/** Content an import left out or degraded; mirrors `DocxImportWarning` of `@hcengineering/doc-convert`. */
+export interface DocumentImportWarning {
+  code: string
+  count: number
+  details?: string[]
+}
+
+interface ConvertedDocumentContent {
+  current: MarkupNode
+  candidate: MarkupNode
+  warnings?: DocumentImportWarning[]
+}
+
 /** Import an edited doc's `content` field ('docx' | 'md'): convert, preview the diff, apply. */
 export async function importDocumentContent (doc: DocumentContentTarget, format: string): Promise<void> {
   const accept = format === 'md' ? '.md,.markdown' : '.docx'
@@ -133,7 +146,7 @@ export async function importDocumentContent (doc: DocumentContentTarget, format:
   }
 
   const lang = getCurrentLanguage()
-  let converted: { current: MarkupNode, candidate: MarkupNode }
+  let converted: ConvertedDocumentContent
   try {
     converted = await withProgress(
       {
@@ -155,7 +168,7 @@ export async function importDocumentContent (doc: DocumentContentTarget, format:
           const message = await readErrorMessage(diffResponse)
           throw new Error(message ?? 'Failed to convert document')
         }
-        return (await diffResponse.json()) as { current: MarkupNode, candidate: MarkupNode }
+        return (await diffResponse.json()) as ConvertedDocumentContent
       }
     )
   } catch {
@@ -165,7 +178,7 @@ export async function importDocumentContent (doc: DocumentContentTarget, format:
 
   showPopup(
     DocumentImportDiffPopup,
-    { current: converted.current, candidate: converted.candidate },
+    { current: converted.current, candidate: converted.candidate, warnings: converted.warnings ?? [] },
     undefined,
     (apply) => {
       if (apply === true) {
