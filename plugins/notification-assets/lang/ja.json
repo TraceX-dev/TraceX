@@ -59,6 +59,8 @@
     "NoAccessToObject": "このオブジェクトへのアクセス権がありません",
     "ViewIn": "{app} で表示",
     "Value": "{value}",
+    "Mute": "ミュート",
+    "Unmute": "ミュート解除",
     "Subscribe": "登録する",
     "UnknownDevice": "不明なデバイス",
     "Current": "現在",

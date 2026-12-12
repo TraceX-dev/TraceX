@@ -13,20 +13,34 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { ButtonIcon, CheckBox, Component, IconMoreV, Label, Loading, showPopup, Spinner } from '@hcengineering/ui'
+  import {
+    ButtonIcon,
+    CheckBox,
+    Component,
+    IconMoreV,
+    Label,
+    Loading,
+    showPopup,
+    Spinner,
+    StateTag,
+    StateType
+  } from '@hcengineering/ui'
+  import activity from '@hcengineering/activity'
   import notification, {
     ActivityNotificationViewlet,
     DisplayInboxNotification,
     DocNotifyContext,
+    DisplayActivityInboxNotification,
     InboxNotification
   } from '@hcengineering/notification'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { getDocTitle, getDocIdentifier, Menu } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import { AccountRole, Class, Doc, getCurrentAccount, Ref, WithLookup } from '@hcengineering/core'
-  import chunter from '@hcengineering/chunter'
+  import chunter, { ChatMessage } from '@hcengineering/chunter'
+  import { extractReferences } from '@hcengineering/text'
   import { getPersonRefsByPersonIds } from '@hcengineering/contact-resources'
-  import { Person } from '@hcengineering/contact'
+  import { getCurrentEmployee, Person } from '@hcengineering/contact'
 
   import InboxNotificationPresenter from './inbox/InboxNotificationPresenter.svelte'
   import NotifyContextIcon from './NotifyContextIcon.svelte'
@@ -86,9 +100,42 @@
 
   let groupedNotifications: Array<InboxNotification[]> = []
 
-  $: void groupNotificationsByUser(notifications).then((res) => {
+  // An unread mention gets a row of its own: grouped with the other messages of its author it would
+  // be hidden behind the latest one.
+  $: unreadMentions = notifications.filter((it) => !it.isViewed && mentionsMe(it))
+  $: shownMentions = unreadMentions.slice(0, 1)
+  $: void groupNotificationsByUser(withoutMentioned(notifications, shownMentions)).then((res) => {
     groupedNotifications = res
   })
+
+  // Without the mentions shown in own rows and the regular notifications about the same messages.
+  // The other mentions stay in the groups, so nothing disappears from the card.
+  const me = getCurrentEmployee()
+
+  // A mention in a document comes as a mention notification, a mention in a chat message as
+  // the regular notification about that message.
+  function mentionsMe (it: WithLookup<DisplayInboxNotification>): boolean {
+    if (isMentionNotification(it)) return true
+    if (!isActivityNotification(it)) return false
+    const messages = (it as DisplayActivityInboxNotification).combinedMessages ?? []
+    return messages.some(
+      (message) =>
+        isTextMessage(message._class) &&
+        extractReferences((message as ChatMessage).message).some((reference) => reference.objectId === me)
+    )
+  }
+
+  function withoutMentioned (
+    notifications: WithLookup<DisplayInboxNotification>[],
+    mentions: WithLookup<DisplayInboxNotification>[]
+  ): WithLookup<DisplayInboxNotification>[] {
+    if (mentions.length === 0) return notifications
+    const mentionIds = new Set<Ref<Doc>>(mentions.map((it) => it._id))
+    const mentionedIn = new Set<Ref<Doc>>(mentions.filter(isMentionNotification).map((it) => it.mentionedIn))
+    return notifications.filter(
+      (it) => !mentionIds.has(it._id) && !(isActivityNotification(it) && mentionedIn.has(it.attachedTo))
+    )
+  }
 
   function isTextMessage (_class: Ref<Class<Doc>>): boolean {
     return hierarchy.isDerived(_class, chunter.class.ChatMessage)
@@ -221,6 +268,12 @@
             {/if}
           </span>
         {/if}
+        {#if unreadMentions.length > 0}
+          <!-- The labels are a column: without the wrapper the tag is stretched to its width. -->
+          <div class="flex-row-center">
+            <StateTag type={StateType.Primary} label={activity.string.Mentioned} />
+          </div>
+        {/if}
       </div>
 
       <div class="actions clear-mins">
@@ -243,7 +296,23 @@
     </div>
     <div class="content">
       <div class="notifications">
-        {#each groupedNotifications.slice(0, maxNotifications) as group (getKey(group))}
+        {#each shownMentions as mention (mention._id)}
+          <div class="notification">
+            <div class="embeddedMarker" />
+            <InboxNotificationPresenter
+              value={mention}
+              {object}
+              {viewlets}
+              space={value.space}
+              on:click={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                dispatch('click', { context: value, notification: mention, object })
+              }}
+            />
+          </div>
+        {/each}
+        {#each groupedNotifications.slice(0, maxNotifications - shownMentions.length) as group (getKey(group))}
           <div class="notification">
             <!--          use:tooltip={canShowTooltip(group)-->
             <!--            ? {-->

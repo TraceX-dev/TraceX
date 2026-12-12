@@ -59,6 +59,8 @@
     "NoAccessToObject": "Již nemáte přístup k tomuto objektu",
     "ViewIn": "Zobrazit v {app}",
     "Value": "{value}",
+    "Mute": "Ztlumit",
+    "Unmute": "Zrušit ztlumení",
     "Subscribe": "Odebírat",
     "UnknownDevice": "Neznámé zařízení",
     "Current": "aktuální",

@@ -59,6 +59,8 @@
         "NoAccessToObject": "이 객체에 더 이상 접근할 수 없습니다",
         "ViewIn": "{app}에서 보기",
     "Value": "{value}",
+    "Mute": "음소거",
+    "Unmute": "음소거 해제",
     "Subscribe": "구독",
     "UnknownDevice": "알 수 없는 기기",
     "Current": "현재",

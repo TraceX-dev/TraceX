@@ -1125,6 +1125,9 @@ export interface ClassCollaborators<T extends Doc> extends Doc {
   fields: (keyof T)[] // PersonId | Ref<Employee> | PersonId[] | Ref<Employee>[]
   provideSecurity?: boolean // If true, will provide security for collaborators
   provideAttachedSecurity?: boolean // If true, will provide security for collaborators of attached doc
+  // If true, collaborators of the owner (attachedTo) follow the object as well. They are resolved when
+  // a notification is sent and never copied, so a user leaves by muting the object.
+  inheritAttachedTo?: boolean
 }
 
 export interface Collaborator extends AttachedDoc {

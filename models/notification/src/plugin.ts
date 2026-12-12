@@ -34,7 +34,9 @@ export default mergeIds(notificationId, notification, {
     Message: '' as IntlString,
     StarDocument: '' as IntlString,
     UnstarDocument: '' as IntlString,
-    Unsubscribe: '' as IntlString
+    Unsubscribe: '' as IntlString,
+    Mute: '' as IntlString,
+    Unmute: '' as IntlString
   },
   app: {
     Notification: '' as Ref<Application>,
@@ -55,6 +57,9 @@ export default mergeIds(notificationId, notification, {
     HasDocNotifyContextUnpinAction: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
     CanReadNotifyContext: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
     CanUnReadNotifyContext: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
+    CanUnsubscribe: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
+    CanMute: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
+    CanUnmute: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
     LocationDataResolver: '' as Resource<(loc: Location) => Promise<LocationData>>
   },
   category: {
@@ -63,12 +68,15 @@ export default mergeIds(notificationId, notification, {
   groups: {},
   action: {
     Unsubscribe: '' as Ref<Action>,
+    Mute: '' as Ref<Action>,
+    Unmute: '' as Ref<Action>,
     ArchiveAll: '' as Ref<Action>,
     ReadAll: '' as Ref<Action>,
     UnreadAll: '' as Ref<Action>
   },
   actionImpl: {
     Unsubscribe: '' as ViewAction,
+    Unmute: '' as ViewAction,
     UnpinDocNotifyContext: '' as ViewAction,
     PinDocNotifyContext: '' as ViewAction,
     UnReadNotifyContext: '' as ViewAction,
