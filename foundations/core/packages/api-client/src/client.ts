@@ -18,6 +18,7 @@ import {
   type Account,
   type Class,
   type Client,
+  type ClientConnectEvent,
   type Data,
   type Doc,
   type DocumentQuery,
@@ -27,6 +28,7 @@ import {
   type ModelDb,
   type Ref,
   type Space,
+  type Tx,
   type TxResult,
   type WithLookup,
   AttachedData,
@@ -50,6 +52,7 @@ import {
   MarkupContent,
   createMarkupOperations
 } from './markup'
+import { type ConnectionEventListener, type TxListener, type Unsubscribe, ListenerSet } from './subscriptions'
 import { type ConnectOptions, type PlatformClient, WithMarkup } from './types'
 import { getWorkspaceToken } from './utils'
 
@@ -101,18 +104,29 @@ async function createClient (
 
   const { socketFactory, connectionTimeout } = options
 
+  // Created before the connection: the factory needs the handler up front. Events fired
+  // while connecting have no listeners yet; listeners see events from the first reconnect on.
+  const connectionListeners = new ListenerSet<ClientConnectEvent>('connection event')
+
   const clientFactory = await getResource(client.function.GetClient)
   const connection = await clientFactory(token, endpoint, {
     socketFactory,
-    connectionTimeout
+    connectionTimeout,
+    // Only the event is passed on. `emit` never throws, so a failing listener
+    // cannot break or close the connection.
+    onConnect: async (event) => {
+      connectionListeners.emit(event)
+    }
   })
 
-  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account)
+  return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, connectionListeners)
 }
 
 class PlatformClientImpl implements PlatformClient {
   private readonly client: TxOperations
   private readonly markup: MarkupOperations
+  // Every listener gets its own array, so it cannot change what the next listener receives.
+  private readonly txListeners = new ListenerSet<Tx[]>('tx', (txes) => [...txes])
 
   constructor (
     private readonly url: string,
@@ -120,10 +134,18 @@ class PlatformClientImpl implements PlatformClient {
     private readonly token: string,
     private readonly config: ServerConfig,
     private readonly connection: Client,
-    private readonly account: Account
+    private readonly account: Account,
+    private readonly connectionListeners: ListenerSet<ClientConnectEvent>
   ) {
     this.client = new TxOperations(connection, account.primarySocialId)
     this.markup = createMarkupOperations(url, workspace, token, config)
+
+    // The connection calls `notify` with the transactions the server sent to it, after
+    // model transactions were applied to the local model. Listeners only read them:
+    // nothing they do is sent to the server or applied to the model.
+    connection.notify = (...txes: Tx[]) => {
+      this.txListeners.emit(txes)
+    }
   }
 
   // Client
@@ -157,7 +179,21 @@ class PlatformClientImpl implements PlatformClient {
   }
 
   async close (): Promise<void> {
+    // Stop delivery first: nothing reaches listeners once close was requested.
+    this.txListeners.close()
+    this.connectionListeners.close()
+    this.connection.notify = undefined
     await this.connection.close()
+  }
+
+  // SubscriptionOperations
+
+  onTx (listener: TxListener): Unsubscribe {
+    return this.txListeners.add(listener)
+  }
+
+  onConnectionEvent (listener: ConnectionEventListener): Unsubscribe {
+    return this.connectionListeners.add(listener)
   }
 
   private async processMarkup<T>(_class: Ref<Class<Doc>>, id: Ref<Doc>, data: WithMarkup<T>): Promise<T> {
