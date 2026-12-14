@@ -215,8 +215,7 @@ export function createModel (builder: Builder): void {
     time.app.Me
   )
 
-  // Guests complete the action items other users assigned to them when they can read the object of the item.
-  // Process tasks have a rule of their own, see `process.permission.GuestParticipate`.
+  // Guests complete the todos assigned to them. Process tasks have a rule of their own.
   builder.createDoc<ClassPermission>(
     core.class.ClassPermission,
     core.space.Model,

@@ -90,29 +90,17 @@ Read access mirrors the guest read security of the storage: the shared and syste
 
 The rule never allows removals. When it does not match, the generic update rules still apply.
 
-A rule of a more specific class replaces the rules of its ancestors for the documents of that class, also while its permission is disabled. Process tasks are todos, but they follow `process.permission.GuestParticipate` only, not the rule of plain todos.
+A rule of a more specific class replaces the rules of its ancestors, also while its permission is disabled: process tasks follow `process.permission.GuestParticipate` only.
 
-Plain todos use the rule through `time.ids.GuestCompleteToDosPermission` in the guest permission group of the Planner module: a guest completes (`doneOn`) an open todo another user assigned to it when it can read the object of the todo.
-
-Processes use it through `process.permission.GuestParticipate`, listed directly in the guest permission group of the Processes module. The group has no `spaceClass`: process tasks are stored in the shared todo space, and access is checked through the card. A process step that assigns a guest without access to the card fails with `process.error.GuestWithoutCardAccess` instead of granting access.
+Plain todos use the rule through `time.ids.GuestCompleteToDosPermission` in the guest permission group of the Planner module: a guest completes an open todo assigned to it when it can read the object of the todo.
 
 #### Task input
 
-Guests can not write the execution context. When a task asks for results, or the transition triggered by the completion asks for user input, the client of a guest submits the values with the completion itself in `ProcessToDo.input`, and the process service merges them into the context before it handles the completion.
+Guests can not write the execution context. The values a task completion asks for are submitted with the completion in `ProcessToDo.input`. The process service merges them into the context, and the field is removed from the task.
 
-`input` is transient. The completion trigger passes the input of the completing transaction to the process service with the event (`todoInput`) and removes it from the task, so the values are neither applied again when the task is reopened and completed once more, nor kept readable in the shared todo space.
+Only the values the completion asks for are accepted: the results of the task and the user requests of the transitions it leads to (`todo-input.ts` in `@hcengineering/process`). The guest validator of the Processes module (`ValidateGuestTx`) rejects any other input and logs the rejection as `Guest task input rejected`; the process service applies the same check. Assignment, the open state and card access stay with the assigned-document rule.
 
-`input` is checked twice against the same list (`getToDoInputTransitions` and `getToDoInputTypes` in `@hcengineering/process`). It mirrors what the client asks for when a task is completed:
-
-- the results of the task;
-- the user requests of the task transitions of the current state that are bound to this task or its group by the `_id` trigger parameter. The parameter usually references the context value of the step that created the tasks, so it is resolved against the execution context. Requests of transitions bound to other tasks of the same state are not accepted;
-- the user requests of the start transitions of the sub-processes those transitions start, since the client collects the input of a sub-process before it is started;
-- the user requests of every automatic transition reachable from those transitions. The client follows the automatic transitions of the next states and asks for their input in the same dialog flow; the server can not tell which of them will be taken, so all are accepted.
-
-- The guest validator of the Processes module (`ValidateGuestTx` in `server-process-resources`) rejects the transaction when `input` is not set as a whole together with `doneOn`, carries other keys, or a value does not match the primitive type of the result. It only restricts; assignment, the open state and card access stay with the assigned-document rule. Each rejection is logged as `Guest task input rejected` with the reason and the offending keys, without values.
-- The process service checks every value by itself when it handles the completion, whoever wrote the input: the requested values are merged into the context, the other keys are ignored and logged. The execution may have left the state between the two checks, so a key that is not requested any more does not discard the results of the task.
-
-While it collects the input of a sub-process, the client also fills the context of the step that starts the sub-process and the initial context of the sub-process (`getToDoInputPlaceholders`). These keys carry no user input: they are accepted in `input`, so a task whose completion starts a sub-process can be completed, and the process service does not apply them, the step sets them itself. Event buttons, starting, cancelling and rolling back processes stay unavailable to guests.
+Event buttons, starting, cancelling and rolling back processes stay unavailable to guests.
 
 ### Module validators
 
@@ -195,7 +183,7 @@ Client code may mirror module activation to prevent opening workflows that the s
 
 For controlled documents, the reactive check is implemented by `canGuestCreateDocumentsStore`. Server validation remains mandatory even when the UI action is hidden.
 
-For processes, `canParticipateInProcessesStore` shows the task buttons of the assignee. Guests do not get buttons for events, starting, cancelling or rolling back processes. Tasks that ask for input are available to them: `ProcessMiddleware` puts the collected values into `ProcessToDo.input` of the completion instead of updating the execution.
+For processes, `canParticipateInProcessesStore` shows the task buttons of the assignee. Guests do not get buttons for events, starting, cancelling or rolling back processes. Tasks that ask for input are available to them, see [Task input](#task-input).
 
 ## Adding a module policy
 

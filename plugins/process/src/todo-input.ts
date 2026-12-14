@@ -24,10 +24,7 @@ import { parseContext } from './utils'
 
 type ToDoInputSource = Pick<ProcessToDo, '_id' | 'group' | 'results' | 'completionMode'>
 
-/**
- * Task triggers are bound to a task or to its group by the `_id` parameter. It usually references the context
- * value of the step that created the tasks: a task id, a list of ids or a group id.
- */
+/** Task triggers are bound to a task or its group by the `_id` parameter, usually a context reference. */
 function isToDoTransition (todo: ToDoInputSource, transition: Transition, context: ExecutionContext): boolean {
   const param = transition.triggerParams?._id
   const reference = parseContext(param)
@@ -41,12 +38,8 @@ function isToDoTransition (todo: ToDoInputSource, transition: Transition, contex
 }
 
 /**
- * Transitions whose user requests are asked when the task is completed. It mirrors the client, which asks for
- * the input of the task transition it picks, of the sub-processes the transition starts and then follows the
- * automatic transitions of the next states:
- * - the task transitions of the current state that are bound to this task or its group;
- * - the start transition of every sub-process started by a collected transition;
- * - every automatic transition reachable from them, since the server can not tell which ones will be taken.
+ * Transitions whose user requests the client asks when the task is completed: the task transitions of the
+ * current state, the start transitions of the sub-processes they start and the automatic transitions after them.
  */
 export function getToDoInputTransitions (
   model: Pick<ModelDb, 'findAllSync' | 'findObject'>,
@@ -87,11 +80,7 @@ export function getToDoInputTransitions (
   return Array.from(res.values())
 }
 
-/**
- * Context keys the client fills while it collects the input of sub-processes: the context of the step that
- * starts a sub-process and the initial context of the sub-process. They carry no user input, the server sets
- * them itself when it starts the sub-process. They are accepted in `ProcessToDo.input` and never applied.
- */
+/** Context keys the client fills for started sub-processes. They are not user input and are never applied. */
 export function getToDoInputPlaceholders (transitions: Transition[]): Set<string> {
   const res = new Set<string>()
   for (const transition of transitions) {
@@ -105,11 +94,7 @@ export function getToDoInputPlaceholders (transitions: Transition[]): Set<string
   return res
 }
 
-/**
- * Context values that may be submitted with the completion of a task in `ProcessToDo.input`: the results of
- * the task, the user requests of `transitions`, see `getToDoInputTransitions`, and the sub-process placeholders.
- * The value is the expected type, `undefined` when the type is not checked.
- */
+/** Keys a task completion may carry in `ProcessToDo.input`, with the expected type when it is checked. */
 export function getToDoInputTypes (
   todo: ToDoInputSource,
   transitions: Transition[]
@@ -155,10 +140,7 @@ function isInputValueValid (value: unknown, type: Type<any> | undefined): boolea
   return true
 }
 
-/**
- * Why `input` can not be submitted with the completion of the task, `undefined` when it can: it contains only
- * the values the completion may carry.
- */
+/** Why `input` can not be submitted with the completion of the task, `undefined` when it can. */
 export function getToDoInputError (
   input: unknown,
   todo: ToDoInputSource,
@@ -173,9 +155,7 @@ export function getToDoInputError (
   if (mistyped.length > 0) return { reason: 'wrong-type', keys: mistyped }
 }
 
-/**
- * Whether `input` contains only the values the completion of the task may carry.
- */
+/** Whether `input` can be submitted with the completion of the task. */
 export function isToDoInputValid (
   input: unknown,
   todo: ToDoInputSource,
@@ -184,11 +164,7 @@ export function isToDoInputValid (
   return getToDoInputError(input, todo, transitions) === undefined
 }
 
-/**
- * Splits `input` into the values to merge into the execution context and the keys that can not be accepted.
- * Sub-process placeholders are neither: they are accepted and not applied. A value is judged by itself, so a
- * key that is not requested any more, e.g. after the execution left the state, does not discard the rest.
- */
+/** Splits `input` into the values to merge into the execution context and the keys to ignore. */
 export function splitToDoInput (
   input: unknown,
   todo: ToDoInputSource,

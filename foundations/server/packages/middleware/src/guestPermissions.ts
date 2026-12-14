@@ -402,10 +402,7 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
     return false
   }
 
-  /**
-   * An assignee rule of a more specific class replaces the rules of its ancestors, also while it is disabled:
-   * e.g. process tasks follow the permission of processes and not the one of plain todos.
-   */
+  /** An assignee rule of a more specific class replaces the rules of its ancestors, also while it is disabled. */
   private isShadowedAssigneeRule (policy: GuestClassPermissionPolicy, docClass: Ref<Class<Doc>>): boolean {
     const h = this.context.hierarchy
     return this.context.modelDb

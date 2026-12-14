@@ -66,7 +66,7 @@ export function createModel (builder: Builder): void {
     }
   })
 
-  // Checks the input guests submit with a task completion.
+  // Guest task input.
   builder.createDoc(serverCore.class.GuestTxValidator, core.space.Model, {
     validator: serverProcess.func.ValidateGuestTx,
     application: modelProcess.app.Process,

@@ -212,8 +212,7 @@ export async function OnProcessToDoClose (txes: Tx[], control: TriggerControl): 
     if (todo._class === process.class.ProcessToDo && todo.completionMode === 'all') {
       todo = { ...todo, results: [] }
     }
-    // The input belongs to this completion only: it is passed with the event and removed from the task, so it
-    // is neither applied again when the task is reopened nor readable in the shared todo space.
+    // The input belongs to this completion only: it is passed with the event and removed from the task.
     const todoInput = updateTx.operations.input
     if (todo.input !== undefined) {
       todo = { ...todo }

@@ -76,10 +76,7 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
   private readonly txFactory = new TxOperations(this.client, getCurrentAccount().primarySocialId).txFactory
   private readonly attachmentInput = new AttachmentInput(this.client)
 
-  /**
-   * Guests can not write the execution context. The values a task asks for are submitted with its completion
-   * in `ProcessToDo.input` instead, the process service merges them into the context.
-   */
+  /** Guests can not write the execution context: their input is submitted in `ProcessToDo.input`. */
   private readonly inputWithToDo = !hasAccountRole(getCurrentAccount(), AccountRole.User)
 
   /** Saves the context collected while completing a task. */
@@ -335,7 +332,7 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
         _id: approveRequest.execution
       })
       if (execution === undefined) return
-      // Guests submit only the values that differ from the saved context.
+      // Guests submit only the changed values.
       const original = { ...execution.context }
       const transitions = this.client.getModel().findAllSync(
         process.class.Transition,
@@ -375,7 +372,7 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
         _id: todo.execution
       })
       if (execution === undefined) return
-      // Guests submit only the values that differ from the saved context.
+      // Guests submit only the changed values.
       const original = { ...execution.context }
 
       let results = todo.completionMode === 'all' ? [] : (todo.results ?? [])

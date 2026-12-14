@@ -91,11 +91,11 @@ function defineGuestPermissions (builder: Builder): void {
       label: process.string.GuestParticipatePermission,
       // ApproveRequest is derived from ProcessToDo, so both are covered.
       targetClass: process.class.ProcessToDo,
-      // Activates the guest validator of the module, which checks the submitted input.
+      // Activates the guest validator of the module.
       application: process.app.Process,
       guestAssignee: {
         field: 'user',
-        // `input` carries the values a task asks for, guests can not write the execution context themselves.
+        // `input`: the values the task asks for.
         attributes: ['doneOn', 'approved', 'reason', 'input'],
         openField: 'doneOn',
         requireAttachedToAccess: true

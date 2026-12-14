@@ -23,18 +23,14 @@ function touchesInput (key: string): boolean {
 }
 
 /**
- * Guest rule of the input submitted with a task completion (`ProcessToDo.input`).
- *
- * The rule only restricts: a valid input is left to the generic guest rules, which check that the task is
- * assigned to the guest, is still open and belongs to a card the guest can read. The input is rejected when
- * it is not a part of the completion or carries values the task and the transitions it can trigger do not ask for.
+ * Guest rule of `ProcessToDo.input`. It only restricts: a valid input is left to the generic guest rules.
  */
 export async function ValidateGuestTx (tx: TxCUD<Doc>, control: GuestTxValidatorControl): Promise<GuestTxDecision> {
   if (tx._class !== core.class.TxUpdateDoc) return undefined
   const updateTx = tx as TxUpdateDoc<ProcessToDo>
   const operations = updateTx.operations as Record<string, unknown>
 
-  // The generic rejection log has no details, so the reason is reported here. Values are never logged.
+  // Values are never logged.
   const deny = (reason: string, keys: string[] = []): GuestTxDecision => {
     control.ctx.warn('Guest task input rejected', { reason, keys, todo: updateTx.objectId })
     return 'deny'
@@ -47,7 +43,7 @@ export async function ValidateGuestTx (tx: TxCUD<Doc>, control: GuestTxValidator
       if (key === INPUT) hasInput = true
       continue
     }
-    // The input is set as a whole, operators can not be checked against the requested values.
+    // The input is set as a whole.
     if (value !== null && typeof value === 'object' && Object.keys(value).some(touchesInput)) {
       return deny('operator-update', [key])
     }
