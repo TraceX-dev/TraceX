@@ -18,8 +18,8 @@
 //   lang/plugins.json    = sorted list of plugin ids
 //
 // Runs as the first step of the build. The files are build output and are not committed.
-// The translation files it reads are listed in config/rush-project.json
-// (dependsOnAdditionalFiles), so Rush rebuilds this package when one of them changes.
+// Every package it reads translations from must be a dependency in package.json, so Rush
+// rebuilds this package when one of them changes. The script fails if one is missing.
 //
 // Usage:
 //   node scripts/export-lang.js          write the files
@@ -39,6 +39,22 @@ const EXTRA_SOURCES = [
   { id: 'presentation', dir: 'packages/presentation/lang' },
   { id: 'ui', dir: 'packages/ui/lang' }
 ]
+
+function checkDeclared (sources) {
+  const own = require('../package.json')
+  const declared = new Set([...Object.keys(own.dependencies ?? {}), ...Object.keys(own.devDependencies ?? {})])
+  const missing = []
+  for (const source of sources) {
+    const name = require(path.join(root, source.dir, '..', 'package.json')).name
+    if (!declared.has(name)) missing.push(name)
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Add to devDependencies of packages/mobile-sdk/package.json (as "workspace:^<version>") and run "rush update", ` +
+        `so the build is redone when their translations change: ${missing.join(', ')}`
+    )
+  }
+}
 
 function listSourceFiles (dir) {
   const result = []
@@ -100,6 +116,7 @@ function sortKeys (value) {
 /** Returns { fileName: content } for all generated files. */
 function collect () {
   const sources = findSources()
+  checkDeclared(sources)
   const files = {}
   for (const language of LANGUAGES) {
     const bundle = {}

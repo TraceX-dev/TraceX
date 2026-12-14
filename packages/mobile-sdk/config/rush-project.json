@@ -18,18 +18,6 @@
         "lib",
         ".build",
         "lang"
-      ],
-      "dependsOnAdditionalFiles": [
-        "../../plugins/*-assets/lang/en.json",
-        "../../plugins/*-assets/lang/fr.json",
-        "../../packages/ui/lang/en.json",
-        "../../packages/ui/lang/fr.json",
-        "../../packages/presentation/lang/en.json",
-        "../../packages/presentation/lang/fr.json",
-        "../../foundations/core/packages/core/lang/en.json",
-        "../../foundations/core/packages/core/lang/fr.json",
-        "../../foundations/core/packages/platform/lang/en.json",
-        "../../foundations/core/packages/platform/lang/fr.json"
       ]
     },
     {
@@ -50,27 +38,10 @@
         "lib",
         ".build",
         "lang"
-      ],
-      "dependsOnAdditionalFiles": [
-        "../../plugins/*-assets/lang/en.json",
-        "../../plugins/*-assets/lang/fr.json",
-        "../../packages/ui/lang/en.json",
-        "../../packages/ui/lang/fr.json",
-        "../../packages/presentation/lang/en.json",
-        "../../packages/presentation/lang/fr.json",
-        "../../foundations/core/packages/core/lang/en.json",
-        "../../foundations/core/packages/core/lang/fr.json",
-        "../../foundations/core/packages/platform/lang/en.json",
-        "../../foundations/core/packages/platform/lang/fr.json"
       ]
     },
     {
       "operationName": "_phase:validate",
-      "dependsOnAdditionalFiles": [
-        "node_modules/@hcengineering/platform-rig/native-validation.json",
-        "node_modules/@hcengineering/platform-rig/bin/compile.js",
-        "node_modules/@hcengineering/platform-rig/bin/native-validation.js"
-      ],
       "outputFolderNames": [
         "types",
         ".validate"

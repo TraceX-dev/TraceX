@@ -54,9 +54,9 @@ Things to handle in the client:
 - **Missing texts.** A text missing in French is shown in English.
 - **Unresolved keys.** `translate` returns the key itself when it has no text for it (the server is newer than the client) or when a parameter of the message is missing. Check for that and show a neutral fallback.
 
-The files are generated from `plugins/*-assets/lang` (plus `core`, `platform`, `presentation` and `ui`) by `scripts/export-lang.js` as the first step of the build. They are build output and are not committed. The source translation files are listed in `config/rush-project.json`, so Rush rebuilds the package when one of them changes.
+The files are generated from `plugins/*-assets/lang` (plus `core`, `platform`, `presentation` and `ui`) by `scripts/export-lang.js` as the first step of the build. They are build output and are not committed. Every package the translations come from is a `devDependency`, so Rush rebuilds this package when one of them changes; the script fails if one is not declared.
 
-To add a language, add it to `LANGUAGES` in `scripts/export-lang.js` and to `dependsOnAdditionalFiles` in `config/rush-project.json`.
+To add a language, add it to `LANGUAGES` in `scripts/export-lang.js`.
 
 ## Keeping it in sync
 
@@ -69,7 +69,7 @@ When you add a field to a mirrored document type in a plugin, add it here too. T
 
 Rules for this package:
 
-- No dependencies on packages that depend on `@hcengineering/ui`, except as `devDependencies` for the tests.
+- No dependencies on packages that depend on `@hcengineering/ui`, except as `devDependencies` (for the tests and the translations). They are not installed with the published package.
 - No Node.js APIs outside tests: the package runs in React Native. `src/__tests__/runtime.test.ts` enforces this.
 - Data only: identifiers, types and pure functions.
 
