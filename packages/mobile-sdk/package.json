@@ -1,0 +1,68 @@
+{
+  "name": "@tracex/mobile-sdk",
+  "version": "0.7.0",
+  "description": "UI-free class IDs, document types and helpers of TraceX plugins for mobile clients",
+  "main": "lib/index.js",
+  "types": "types/index.d.ts",
+  "files": [
+    "lib/**/*",
+    "types/**/*",
+    "lang/**/*",
+    "tsconfig.json"
+  ],
+  "author": "TraceX SAS",
+  "license": "EPL-2.0",
+  "scripts": {
+    "build": "compile",
+    "build:watch": "compile",
+    "format": "format src",
+    "test": "jest --passWithNoTests --silent",
+    "_phase:build": "compile transpile src",
+    "_phase:test": "jest --passWithNoTests --silent",
+    "_phase:format": "format src",
+    "_phase:validate": "compile validate",
+    "lang": "node scripts/export-lang.js",
+    "lang:check": "node scripts/export-lang.js --check"
+  },
+  "devDependencies": {
+    "@hcengineering/activity": "workspace:^0.7.0",
+    "@hcengineering/attachment": "workspace:^0.7.0",
+    "@hcengineering/chunter": "workspace:^0.7.0",
+    "@hcengineering/contact": "workspace:^0.7.0",
+    "@hcengineering/notification": "workspace:^0.7.0",
+    "@hcengineering/platform-rig": "workspace:^0.7.21",
+    "@hcengineering/preference": "workspace:^0.7.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.13.3",
+    "@typescript-eslint/eslint-plugin": "^8.67.0",
+    "@typescript-eslint/parser": "^8.67.0",
+    "eslint": "^9.39.5",
+    "eslint-config-love": "^157.0.0",
+    "eslint-plugin-n": "^18.3.0",
+    "eslint-plugin-promise": "^7.3.0",
+    "eslint-plugin-svelte": "^3.23.0",
+    "jest": "^30.4.2",
+    "prettier": "^3.6.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@hcengineering/core": "workspace:^0.7.26",
+    "@hcengineering/platform": "workspace:^0.7.20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TraceX-dev/TraceX.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "require": "./lib/index.js",
+      "import": "./lib/index.js"
+    },
+    "./lang/*.json": "./lang/*.json"
+  }
+}
