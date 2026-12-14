@@ -79,6 +79,7 @@
     "SetPasswordNow": "Ich werde jetzt ein Passwort festlegen",
     "LoginAsGuest": "Als Gast fortfahren",
     "SignUpToCreateWorkspace": "Keine Arbeitsbereiche mit Gastzugang. Bitte registrieren Sie sich, um Ihren eigenen zu erstellen.",
+    "WorkspaceCreationRestricted": "Das Erstellen von Arbeitsbereichen ist eingeschränkt. Bitten Sie einen Administrator, Sie in einen Arbeitsbereich einzuladen.",
     "WhatIsYourName": "Wie ist Ihr Name?",
     "AccessExpired": "Zugriffszeit abgelaufen. Bitte fragen Sie nach einem neuen Zugangslink.",
     "AccessNotActive": "Zugriffszeit hat noch nicht begonnen. Sie beginnt in: ",

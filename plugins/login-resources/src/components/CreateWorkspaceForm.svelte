@@ -54,7 +54,14 @@
 
   onMount(async () => {
     loginInfo = await getAccount()
-    const capabilities = await fetchLoginCapabilities(loginInfo?.token)
+    if (loginInfo?.token == null) {
+      const loc = getCurrentLocation()
+      loc.path[1] = 'confirmationSend'
+      loc.path.length = 2
+      navigate(loc)
+      return
+    }
+    const capabilities = await fetchLoginCapabilities(loginInfo.token)
     workspaceCreationAllowed = capabilities.workspaceCreationAllowed
     if (!workspaceCreationAllowed) {
       goTo('selectWorkspace')
@@ -63,13 +70,6 @@
     // Show only regions with specified name
     regions = (await getRegionInfo())?.filter((it) => it.name.length > 0) ?? []
     selectedRegion = regions[0]?.region
-
-    if (loginInfo?.token == null) {
-      const loc = getCurrentLocation()
-      loc.path[1] = 'confirmationSend'
-      loc.path.length = 2
-      navigate(loc)
-    }
   })
 
   const action = {

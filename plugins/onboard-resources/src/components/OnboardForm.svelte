@@ -62,6 +62,10 @@
     account = await getAccount()
     if (account != null) {
       await ensureConfirmed(account)
+      if (account.token === undefined) {
+        // ensureConfirmed has already sent the user to the email confirmation page
+        return
+      }
     } else {
       goToLogin('login')
       return

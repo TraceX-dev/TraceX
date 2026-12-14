@@ -469,7 +469,7 @@ sequenceDiagram
   Other users can still sign in and join existing workspaces by invitation. The login UI hides workspace creation
   controls using the account service capabilities; no frontend environment variable is needed.
   Values are case-insensitive; unset and empty values allow everyone, while unknown values restrict creation to admins
-  and emit a startup warning.
+  and emit a startup warning. The `dev/tool` CLI creates workspace records directly and is not subject to this policy.
 - `REGION_INFO`: `pg|PostgreSQL` - Available regions
 
 ### Backup Configuration
