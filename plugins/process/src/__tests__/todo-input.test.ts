@@ -124,9 +124,7 @@ function fixture (transitions: Transition[]): {
     const triggers = (query.trigger as { $in: Array<Ref<Trigger>> } | undefined)?.$in
     return transitions.filter(
       (it) =>
-        it.process === query.process &&
-        (it.from ?? null) === query.from &&
-        (triggers?.includes(it.trigger) ?? true)
+        it.process === query.process && (it.from ?? null) === query.from && (triggers?.includes(it.trigger) ?? true)
     )
   })
   const findObject = jest.fn((id: Ref<Trigger>) => {

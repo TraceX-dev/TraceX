@@ -132,7 +132,7 @@ export function getToDoInputTypes (
     }
   }
   // A task completed by all assignees does not ask for results.
-  for (const result of todo.completionMode === 'all' ? [] : todo.results ?? []) {
+  for (const result of todo.completionMode === 'all' ? [] : (todo.results ?? [])) {
     res.set(result._id, result.type)
   }
   return res

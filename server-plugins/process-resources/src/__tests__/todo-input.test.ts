@@ -36,11 +36,7 @@ function fixture (stored?: Record<string, unknown>): { control: TriggerControl, 
   const todo = data as ProcessToDo
   const send = jest.fn(async () => {})
   const hierarchy: Partial<Hierarchy> = { isDerived: (child, parent) => child === parent }
-  async function findAll (
-    _ctx: unknown,
-    _class: Ref<Class<Doc>>,
-    _query: DocumentQuery<Doc>
-  ): Promise<FindResult<Doc>> {
+  async function findAll (_ctx: unknown, _class: Ref<Class<Doc>>, _query: DocumentQuery<Doc>): Promise<FindResult<Doc>> {
     return toFindResult<Doc>([todo])
   }
   const ctx: Partial<TriggerControl['ctx']> = { newChild: () => ctx as TriggerControl['ctx'], error: jest.fn() }
