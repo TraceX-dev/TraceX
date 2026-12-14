@@ -137,8 +137,21 @@ interface ConvertedDocumentContent {
   warnings?: DocumentImportWarning[]
 }
 
+/** Options of an import. */
+export interface DocumentImportOptions {
+  /**
+   * Heading levels (from level 1) the target document numbers by itself, so that the import
+   * leaves their plain decimal numbers to it. Default 0: every heading number is imported as text.
+   */
+  numberedHeadingLevels?: number
+}
+
 /** Import an edited doc's `content` field ('docx' | 'md'): convert, preview the diff, apply. */
-export async function importDocumentContent (doc: DocumentContentTarget, format: string): Promise<void> {
+export async function importDocumentContent (
+  doc: DocumentContentTarget,
+  format: string,
+  options: DocumentImportOptions = {}
+): Promise<void> {
   const accept = format === 'md' ? '.md,.markdown' : '.docx'
   const file = await pickFile(accept)
   if (file === undefined) {
@@ -162,7 +175,13 @@ export async function importDocumentContent (doc: DocumentContentTarget, format:
         const diffResponse = await fetch(`${getExportBaseUrl()}/document-import`, {
           method: 'POST',
           headers: authHeaders(),
-          body: JSON.stringify({ blobId: uuid, _class: doc._class, _id: doc._id, format })
+          body: JSON.stringify({
+            blobId: uuid,
+            _class: doc._class,
+            _id: doc._id,
+            format,
+            numberedHeadingLevels: options.numberedHeadingLevels ?? 0
+          })
         })
         if (!diffResponse.ok) {
           const message = await readErrorMessage(diffResponse)

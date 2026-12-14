@@ -17,7 +17,7 @@ import { type MeasureContext } from '@hcengineering/core'
 import { conformToSchema } from '@hcengineering/doc-convert'
 import { ApiError } from '@hcengineering/server-core'
 import { MarkupMarkType, type MarkupNode, MarkupNodeType } from '@hcengineering/text'
-import { assertFitsEditorSchema } from '../document-import'
+import { assertFitsEditorSchema, parseNumberedHeadingLevels } from '../document-import'
 
 function text (value: string, marks?: MarkupNode['marks']): MarkupNode {
   const node: MarkupNode = { type: MarkupNodeType.text, text: value }
@@ -155,5 +155,17 @@ describe('assertFitsEditorSchema', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).code).toBe(422)
     expect(ctx.warn).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('parseNumberedHeadingLevels', () => {
+  it('accepts an integer from 0 to 6', () => {
+    expect([0, 3, 6].map(parseNumberedHeadingLevels)).toEqual([0, 3, 6])
+  })
+
+  it('treats anything else as no numbered levels', () => {
+    expect([undefined, null, -1, 7, 2.5, '3', NaN, {}].map(parseNumberedHeadingLevels)).toEqual([
+      0, 0, 0, 0, 0, 0, 0, 0
+    ])
   })
 })

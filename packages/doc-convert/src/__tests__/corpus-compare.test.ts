@@ -132,7 +132,10 @@ describeIfAsked('DOCX converters compared on the corpus', () => {
     const count = (rows: TestSummary[], fn: (row: TestSummary) => boolean): number => rows.filter(fn).length
     const letter: Record<string, string> = { Critical: 'C', Major: 'M', Minor: 'm', '—': '·' }
     const lines = ['# DOCX converters compared on the corpus', '']
-    lines.push("Each converter's HTML goes through the product's HTML -> markup step, then the same 50 tests.", '')
+    lines.push(
+      `Each converter's HTML goes through the product's HTML -> markup step, then the same ${corpusTests.length} tests.`,
+      ''
+    )
     lines.push('| Converter | Content intact | Critical | Major | Minor | Clean |', '|---|---|---|---|---|---|')
     for (const c of ran) {
       lines.push(

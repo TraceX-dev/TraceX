@@ -18,9 +18,12 @@ import { htmlToMarkup } from '@hcengineering/text-html'
 import { conformToSchema } from './normalize'
 import { findMissingText } from './completeness'
 import { applyMarkers } from './markers'
-import { type DocxImportWarning, preprocessDocx } from './preprocess'
+import { type DocxImportWarning, preprocessDocx, type PreprocessDocxOptions } from './preprocess'
 import { applyDocxCellFills, extractDocxCellFills } from './word-utils'
 import mammoth from 'mammoth'
+
+/** @public */
+export type DocxToMarkupOptions = PreprocessDocxOptions
 
 /** @public */
 export interface DocxToMarkupResult {
@@ -43,8 +46,8 @@ export interface DocxToMarkupResult {
  *
  * @public
  */
-export async function docxToMarkup (buffer: Buffer): Promise<DocxToMarkupResult> {
-  const prepared = await preprocessDocx(buffer)
+export async function docxToMarkup (buffer: Buffer, options: DocxToMarkupOptions = {}): Promise<DocxToMarkupResult> {
+  const prepared = await preprocessDocx(buffer, options)
   const [result, cellFills] = await Promise.all([
     mammoth.convertToHtml({ buffer: prepared.buffer }, { styleMap: STYLE_MAP }),
     extractDocxCellFills(prepared.buffer)

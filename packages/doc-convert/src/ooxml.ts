@@ -177,6 +177,21 @@ export function toggle (el: XmlElement | undefined): boolean | undefined {
   return !(value === '0' || value === 'false' || value === 'off')
 }
 
+/**
+ * Whether the mark of a paragraph is deleted or moved away with tracked changes. Such a
+ * paragraph does not exist in the final document: its remaining content joins the next
+ * paragraph, which keeps its own properties (numbering, alignment).
+ */
+export function isParagraphMarkRemoved (paragraph: XmlElement): boolean {
+  const markRPr = child(child(paragraph, 'w:pPr'), 'w:rPr')
+  return child(markRPr, 'w:del') !== undefined || child(markRPr, 'w:moveFrom') !== undefined
+}
+
+/** Whether a table row is deleted with tracked changes. */
+export function isRowDeleted (row: XmlElement): boolean {
+  return child(child(row, 'w:trPr'), 'w:del') !== undefined
+}
+
 export function isSelfClosing (el: XmlElement): boolean {
   return el.openEnd === el.end
 }

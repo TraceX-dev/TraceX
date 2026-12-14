@@ -302,7 +302,7 @@ describe('docx import: headings and numbering', () => {
     expect(find(markup, MarkupNodeType.ordered_list)).toEqual([])
   })
 
-  it('writes custom heading numbers as text and leaves decimal outlines to the document', async () => {
+  it('writes custom heading numbers as text and leaves decimal outlines to a document that numbers them', async () => {
     const styles =
       `${XML}<w:styles xmlns:w="${W}">` +
       '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="0"/></w:pPr></w:style>' +
@@ -321,14 +321,59 @@ describe('docx import: headings and numbering', () => {
       p(r('Details'), '<w:pStyle w:val="Heading2"/>') +
       p(r('Rules'), '<w:pStyle w:val="Heading3"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>') +
       p(r('More rules'), '<w:pStyle w:val="Heading3"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr>')
-    const { markup, warnings } = await docxToMarkup(await docx(body, parts))
-    expect(find(markup, MarkupNodeType.heading).map((h) => text(h))).toEqual([
-      'Scope',
-      'Details',
-      'Article 1 Rules',
-      'Article 2 More rules'
+    const headings = async (numberedHeadingLevels?: number): Promise<[string[], unknown[]]> => {
+      const { markup, warnings } = await docxToMarkup(await docx(body, parts), { numberedHeadingLevels })
+      return [find(markup, MarkupNodeType.heading).map((h) => text(h)), warnings]
+    }
+
+    // The target numbers headings 1 to 3 itself: their decimal numbers are left to it.
+    expect(await headings(3)).toEqual([
+      ['Scope', 'Details', 'Article 1 Rules', 'Article 2 More rules'],
+      [{ code: 'heading-numbers', count: 2 }]
     ])
-    expect(warnings).toContainEqual({ code: 'heading-numbers', count: 2 })
+    // It numbers level 1 only: the level-2 number is written as text.
+    expect(await headings(1)).toEqual([
+      ['Scope', '1.1. Details', 'Article 1 Rules', 'Article 2 More rules'],
+      [{ code: 'heading-numbers', count: 1 }]
+    ])
+    // By default the target numbers nothing: every heading number is written as text.
+    expect(await headings()).toEqual([['1. Scope', '1.1. Details', 'Article 1 Rules', 'Article 2 More rules'], []])
+  })
+
+  it('does not number paragraphs or rows removed with tracked changes', async () => {
+    const legal = lvl(0, 'decimal', '%1.') + lvl(1, 'decimal', '%1.%2.')
+    const parts = { 'word/numbering.xml': numbering([legal, lvl(0, 'decimal', '%1.')]) }
+    const rev = 'w:id="9" w:author="a" w:date="2026-01-01T00:00:00Z"'
+    const removed = (numId: number, level: number, change: 'del' | 'moveFrom'): string =>
+      p(
+        change === 'del'
+          ? `<w:del ${rev}><w:r><w:delText>gone</w:delText></w:r></w:del>`
+          : `<w:moveFrom ${rev}>${r('gone')}</w:moveFrom>`,
+        `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${numId}"/></w:numPr><w:rPr><w:${change} ${rev}/></w:rPr>`
+      )
+    const deletedRow =
+      `<w:tbl><w:tr><w:trPr><w:del ${rev}/></w:trPr><w:tc>${li(2, 0, 'in a deleted row')}</w:tc></w:tr>` +
+      `<w:tr><w:tc>${p(r('cell'))}</w:tc></w:tr></w:tbl>`
+    const body =
+      li(1, 0, 'one') +
+      li(1, 1, 'first sub') +
+      removed(1, 1, 'del') +
+      removed(1, 1, 'moveFrom') +
+      li(1, 1, 'next sub') +
+      li(2, 0, 'a') +
+      removed(2, 0, 'del') +
+      deletedRow +
+      li(2, 0, 'b') +
+      p(r('break')) +
+      li(2, 0, 'c')
+    const { markup } = await docxToMarkup(await docx(body, parts))
+    const result = text(markup)
+    expect(result).toContain('1. one\n1.1. first sub\n1.2. next sub\n')
+    expect(result).not.toContain('1.3.')
+    expect(result).not.toContain('gone')
+    // The table splits the list: "a" is 1, "b" after it is 2 and "c" after the break is 3. Neither
+    // the removed paragraph nor the numbered paragraph of the deleted row counts.
+    expect(find(markup, MarkupNodeType.ordered_list).map((list) => list.attrs?.start)).toEqual([1, 2, 3])
   })
 
   it('round-trips the start and the format of a list through the export', async () => {
@@ -437,6 +482,16 @@ describe('docx import: formatting', () => {
       ['last', undefined]
     ])
     expect(warnings).toEqual([])
+  })
+
+  it('reads a double strikethrough written with a closing tag', async () => {
+    // A malformed rewrite here would make the whole preprocessing fall back: the hidden text
+    // would come back and the completeness check would not run.
+    const body = p(r('double', '<w:dstrike w:val="1"></w:dstrike>') + r(' ') + r('hidden', '<w:vanish/>'))
+    const { markup, warnings } = await docxToMarkup(await docx(body))
+    expect(findText(markup, 'double')?.marks?.map((mark) => mark.type)).toEqual([MarkupMarkType.strike])
+    expect(text(markup)).not.toContain('hidden')
+    expect(warnings).toEqual([{ code: 'hidden-text', count: 1 }])
   })
 
   it('keeps underline and double strikethrough', async () => {

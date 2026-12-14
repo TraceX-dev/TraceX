@@ -18,6 +18,8 @@ import {
   child,
   type Edit,
   intAttr,
+  isParagraphMarkRemoved,
+  isRowDeleted,
   marker,
   parseXml,
   type Styles,
@@ -38,8 +40,9 @@ import {
 // - A list TraceX cannot number the same way - composite numbers ("1.1."), legal numbering,
 //   literal text around the number ("§1", "Article 1") - gets its numbers written as text
 //   and stops being a list. Reading "1.1." is what matters there, more than the list.
-// - Heading numbers follow the same rule, except for plain decimal outlines ("1.", "1.1."),
-//   which are left to the document's own heading numbering and only counted.
+// - Heading numbers are written as text, except plain decimal outlines ("1.", "1.1.") at the
+//   levels the target document numbers by itself (`numberedHeadingLevels`): those are left
+//   to it and only counted.
 
 /** Marker of a natively numbered list paragraph; its value is `<number>:<list type>`. */
 export const NUMBER_MARKER = 'NUM'
@@ -235,7 +238,8 @@ function resolveAbstract (definitions: NumberingDefinitions, styles: Styles, num
 export function numberParagraphs (
   root: XmlElement,
   styles: Styles,
-  definitions: NumberingDefinitions
+  definitions: NumberingDefinitions,
+  numberedHeadingLevels: number
 ): NumberingOutcome {
   const numbered: Numbered[] = []
   // Word counts per abstract definition: two `w:num` of the same definition continue each
@@ -244,11 +248,13 @@ export function numberParagraphs (
   const started = new Set<string>()
 
   const visit = (el: XmlElement): void => {
-    // The fallback of a text box repeats the paragraphs of its main rendition.
-    if (el.name === 'mc:Fallback') {
+    // Not counted: the fallback of a text box, which repeats the paragraphs of its main
+    // rendition, and a table row deleted with tracked changes, absent from the final document.
+    if (el.name === 'mc:Fallback' || (el.name === 'w:tr' && isRowDeleted(el))) {
       return
     }
-    if (el.name === 'w:p') {
+    // A paragraph whose mark is removed with tracked changes is not numbered: it joins the next one.
+    if (el.name === 'w:p' && !isParagraphMarkRemoved(el)) {
       const pPr = child(el, 'w:pPr')
       const numPr = child(pPr, 'w:numPr')
       const styleId = attr(child(pPr, 'w:pStyle'), 'w:val')
@@ -338,7 +344,7 @@ export function numberParagraphs (
       continue
     }
     if (item.heading !== undefined) {
-      if (DECIMAL_OUTLINE_RE.test(item.def.text)) {
+      if (item.heading < numberedHeadingLevels && DECIMAL_OUTLINE_RE.test(item.def.text)) {
         headingNumbers++
       } else {
         edits.push(...writeLabel(item))

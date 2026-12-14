@@ -13,8 +13,8 @@
 // limitations under the License.
 //
 
-// Test data, not product code: a DOCX import corpus of 50 self-describing tests
-// (DOCX-01 .. DOCX-50), used by `corpus.test.ts`.
+// Test data, not product code: a DOCX import corpus of 52 self-describing tests
+// (DOCX-01 .. DOCX-52), used by `corpus.test.ts`.
 //
 // Every test puts unique ASCII sentinels (ZQnnX) into one Word construct, written as raw
 // OOXML so that constructs no generator library exposes (tracked changes, hidden text,
@@ -937,6 +937,58 @@ const specs: CorpusTestSpec[] = [
         `<w:bdo w:val="ltr">${r('ZQ50E')}</w:bdo>`
     ),
     keep: ['ZQ50A', 'ZQ50B', 'ZQ50C', 'ZQ50D', 'ZQ50E']
+  },
+  {
+    title: 'Double strikethrough written with a closing tag',
+    xml: p(r('ZQ51A struck through twice', '<w:dstrike w:val="1"></w:dstrike>') + r(' ZQ51B after')),
+    keep: ['ZQ51A', 'ZQ51B'],
+    checks: [form('kept as strikethrough', hasMark('ZQ51A', 'strike'))]
+  },
+  {
+    title: 'Numbered paragraphs and rows removed with tracked changes',
+    xml:
+      li(9, 0, r('ZQ52A first')) +
+      li(9, 1, r('ZQ52B sub')) +
+      p(
+        `<w:del w:id="521" ${REV}><w:r><w:delText xml:space="preserve">ZQ52X deleted item</w:delText></w:r></w:del>`,
+        `<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="1"/><w:numId w:val="9"/></w:numPr><w:rPr><w:del w:id="522" ${REV}/></w:rPr>`
+      ) +
+      li(9, 1, r('ZQ52C next sub')) +
+      li(10, 0, r('ZQ52D item')) +
+      tbl(
+        [
+          // A numbered paragraph in a row deleted with tracked changes.
+          tr(
+            [
+              tc(
+                p(
+                  `<w:del w:id="523" ${REV}><w:r><w:delText xml:space="preserve">ZQ52Y in a deleted row</w:delText></w:r></w:del>`,
+                  '<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="10"/></w:numPr>'
+                ),
+                '',
+                9000
+              )
+            ],
+            `<w:del w:id="524" ${REV}/>`
+          ),
+          tr([tc(li(10, 0, r('ZQ52E item in a kept row')), '', 9000)])
+        ],
+        [9000]
+      ) +
+      p(r('between the lists')) +
+      li(10, 0, r('ZQ52F must be number 3')),
+    keep: ['ZQ52A', 'ZQ52B', 'ZQ52C', 'ZQ52D', 'ZQ52E', 'ZQ52F'],
+    drop: [
+      ['ZQ52X', 'text deleted with track changes came back'],
+      ['ZQ52Y', 'text of a deleted row came back'],
+      ['1.3.', 'a removed paragraph was numbered']
+    ],
+    checks: [
+      content('the paragraph after a removed one keeps the right number', (c) => /1\.2\.\s*ZQ52C/.test(c.sec)),
+      structure('a removed paragraph does not shift the numbering', (c) =>
+        c.anc('ZQ52F').some((n) => n.type === 'orderedList' && Number(n.attrs?.start) === 3)
+      )
+    ]
   }
 ]
 
@@ -1056,7 +1108,10 @@ function numberingXml (): string {
     ['singleLevel', [lvl(0, 'decimal', '§%1')]],
     ['multilevel', [lvl(0, 'decimal', '%1.'), lvl(1, 'decimal', '%1.%2.'), lvl(2, 'decimal', '%1.%2.%3.')]],
     ['singleLevel', [lvl(0, 'decimal', '%1.', 5)]],
-    ['singleLevel', [lvl(0, 'decimal', 'Article %1')]]
+    ['singleLevel', [lvl(0, 'decimal', 'Article %1')]],
+    // Lists of DOCX-52, apart from the others so that their counters start afresh.
+    ['multilevel', [lvl(0, 'decimal', '%1.'), lvl(1, 'decimal', '%1.%2.')]],
+    ['singleLevel', [lvl(0, 'decimal', '%1.')]]
   ]
   return (
     `${XML}<w:numbering xmlns:w="${W}">` +

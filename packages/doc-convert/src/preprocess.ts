@@ -26,6 +26,7 @@ import {
   escapeXml,
   findDescendant,
   intAttr,
+  isParagraphMarkRemoved,
   isSelfClosing,
   marker,
   parseXml,
@@ -66,6 +67,17 @@ export interface DocxImportWarning {
   /** Number of occurrences. */
   count: number
   details?: string[]
+}
+
+/** @public */
+/** @public */
+export interface PreprocessDocxOptions {
+  /**
+   * Heading levels (from level 1) the target document numbers by itself; their plain decimal
+   * numbers ("1.", "1.1.") are left to it instead of being written as text. 0, the default,
+   * writes every heading number as text.
+   */
+  numberedHeadingLevels?: number
 }
 
 /** @public */
@@ -128,7 +140,7 @@ const MAX_HEADING_LEVEL = 5
  *
  * @public
  */
-export async function preprocessDocx (buffer: Buffer): Promise<PreprocessedDocx> {
+export async function preprocessDocx (buffer: Buffer, options: PreprocessDocxOptions = {}): Promise<PreprocessedDocx> {
   try {
     const zip = await JSZip.loadAsync(buffer)
     let changed = false
@@ -155,7 +167,12 @@ export async function preprocessDocx (buffer: Buffer): Promise<PreprocessedDocx>
       }
       const xml = await file.async('string')
       // Paragraph numbers run through the main document only.
-      const outcome = transformPart(xml, styles, part === DOCUMENT_PART ? numbering : undefined)
+      const outcome = transformPart(
+        xml,
+        styles,
+        part === DOCUMENT_PART ? numbering : undefined,
+        options.numberedHeadingLevels ?? 0
+      )
       hidden += outcome.hidden
       formulas += outcome.formulas
       headingNumbers += outcome.headingNumbers
@@ -201,11 +218,14 @@ export async function preprocessDocx (buffer: Buffer): Promise<PreprocessedDocx>
 function transformPart (
   xml: string,
   styles: Styles,
-  numbering: NumberingDefinitions | undefined
+  numbering: NumberingDefinitions | undefined,
+  numberedHeadingLevels: number
 ): { xml: string, hidden: number, formulas: number, headingNumbers: number } {
   const root = parseXml(xml)
   const numbered =
-    numbering !== undefined ? numberParagraphs(root, styles, numbering) : { edits: [], headingNumbers: 0 }
+    numbering !== undefined
+      ? numberParagraphs(root, styles, numbering, numberedHeadingLevels)
+      : { edits: [], headingNumbers: 0 }
   const edits: Edit[] = [...numbered.edits]
   let hidden = 0
   let formulas = 0
@@ -217,7 +237,8 @@ function transformPart (
         const pPr = child(el, 'w:pPr')
         const align = TEXT_ALIGN[attr(child(pPr, 'w:jc'), 'w:val') ?? styleProperty(styles, styleOf(el), 'align') ?? '']
         // An empty paragraph is left alone: with a marker in it, it would no longer be empty.
-        if (align !== undefined && findDescendant(el, 'w:t') !== undefined) {
+        // Nor is a paragraph removed with tracked changes: it joins the next one.
+        if (align !== undefined && findDescendant(el, 'w:t') !== undefined && !isParagraphMarkRemoved(el)) {
           const position = pPr?.end ?? el.openEnd
           edits.push({ start: position, end: position, text: textRun(marker(ALIGN_MARKER, align)) })
         }
@@ -227,7 +248,12 @@ function transformPart (
         edits.push(...columnWidthMarkers(el))
         break
       case 'w:dstrike':
-        edits.push({ start: el.start, end: el.end, text: el.tag.replace('w:dstrike', 'w:strike') })
+        // Rename the whole element: it may have a closing tag of its own.
+        edits.push({
+          start: el.start,
+          end: el.end,
+          text: xml.slice(el.start, el.end).replace(/w:dstrike\b/g, 'w:strike')
+        })
         break
       case 'm:oMathPara':
       case 'm:oMath':
