@@ -177,7 +177,6 @@
     "ForbidRunProcessPermission": "Forbid running process",
     "ForbidCancelProcessPermission": "Forbid cancelling process",
     "GuestParticipatePermission": "Complete assigned process tasks",
-    "GuestInputNotSupported": "This task asks for input, guests can not complete it yet",
     "RequestApproval": "Request approval",
     "IsApproved": "Is approved",
     "Approve": "Approve",

@@ -170,7 +170,6 @@
     "ForbidRunProcessPermission": "Ausführen des Prozesses verbieten",
     "ForbidCancelProcessPermission": "Abbrechen des Prozesses verbieten",
     "GuestParticipatePermission": "Zugewiesene Prozessaufgaben erledigen",
-    "GuestInputNotSupported": "Diese Aufgabe erfordert Eingaben, Gäste können sie noch nicht erledigen",
     "RequestApproval": "Genehmigung anfordern",
     "IsApproved": "Ist genehmigt",
     "Approve": "Genehmigen",

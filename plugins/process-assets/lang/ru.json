@@ -177,7 +177,6 @@
     "ForbidRunProcessPermission": "Запретить запуск процесса",
     "ForbidCancelProcessPermission": "Запретить отмену процесса",
     "GuestParticipatePermission": "Выполнять назначенные задачи процессов",
-    "GuestInputNotSupported": "Задача требует ввода данных, гости пока не могут её выполнить",
     "RequestApproval": "Запрос на утверждение",
     "IsApproved": "Утверждено",
     "Approve": "Утвердить",

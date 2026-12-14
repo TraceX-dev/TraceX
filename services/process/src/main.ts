@@ -37,6 +37,7 @@ import process, {
   ExecutionError,
   ExecutionLogAction,
   ExecutionStatus,
+  getToDoInputTransitions,
   isUpdateTx,
   MethodParams,
   parseContext,
@@ -44,6 +45,7 @@ import process, {
   processError,
   ProcessError,
   ProcessToDo,
+  splitToDoInput,
   State,
   Step,
   Transition,
@@ -352,8 +354,36 @@ async function executeResultSet (
   }
 }
 
+/**
+ * Merges the values submitted with a task completion (`ProcessToDo.input`) into the execution context.
+ * The trigger passes the input of the completing transaction as `todoInput`, the task itself does not keep it.
+ * The values come from the assignee, so only the results of the task and the user requests of the
+ * transitions the completion can lead to are accepted.
+ */
+async function applyToDoInput (control: ProcessControl, record: ProcessMessage, execution: Execution): Promise<void> {
+  if (!record.event.includes(process.trigger.OnToDoClose)) return
+  const todo = record.context.todo as ProcessToDo | undefined
+  const input: unknown = record.context.todoInput
+  if (todo === undefined || input == null || todo.execution !== execution._id) return
+  const transitions = getToDoInputTransitions(control.client.getModel(), execution, todo)
+  // The guest validator checked the input when the task was completed. The execution may have moved on since
+  // then, so every value is judged by itself: the ones that are still requested are applied.
+  const { values, rejected } = splitToDoInput(input, todo, transitions)
+  if (rejected.length > 0) {
+    control.ctx.warn('Task input is partly ignored: some values are not requested', {
+      todo: todo._id,
+      execution: execution._id,
+      keys: rejected
+    })
+  }
+  if (Object.keys(values).length === 0) return
+  execution.context = { ...execution.context, ...values }
+  await control.client.update(execution, { context: execution.context })
+}
+
 async function processExecution (control: ProcessControl, record: ProcessMessage, execution: Execution): Promise<void> {
   if (isActiveExecution(execution, record.event)) {
+    await applyToDoInput(control, record, execution)
     await checkToDoResult(control, record, execution)
     const transition = await control.ctx.with(
       'process.find-transition',

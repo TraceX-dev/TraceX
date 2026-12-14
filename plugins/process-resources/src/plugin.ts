@@ -300,7 +300,6 @@ export default mergeIds(processId, process, {
     CancelProcessPermission: '' as IntlString,
     ForbidRunProcessPermission: '' as IntlString,
     GuestParticipatePermission: '' as IntlString,
-    GuestInputNotSupported: '' as IntlString,
     ForbidCancelProcessPermission: '' as IntlString,
     CancelToDo: '' as IntlString,
     RequestApproval: '' as IntlString,

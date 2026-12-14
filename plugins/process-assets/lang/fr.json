@@ -177,7 +177,6 @@
     "ForbidRunProcessPermission": "Interdire l'exécution du processus",
     "ForbidCancelProcessPermission": "Forbid cancelling process",
     "GuestParticipatePermission": "Terminer les tâches de processus assignées",
-    "GuestInputNotSupported": "Cette tâche demande une saisie, les invités ne peuvent pas encore la terminer",
     "RequestApproval": "Demander l'approbation",
     "IsApproved": "Approuvé",
     "Approve": "Approuver",

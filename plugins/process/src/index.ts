@@ -171,6 +171,12 @@ export interface ProcessToDo extends ToDo {
   withRollback: boolean
 
   results?: UserResult[]
+  /**
+   * Context values submitted with the completion instead of a client update of the execution context.
+   * Transient: the server passes them to the process service, which checks them against the requested values
+   * and merges them into the context, and removes them from the task.
+   */
+  input?: Record<string, any>
   field?: string
   askRequired?: boolean
   group?: string
@@ -287,6 +293,7 @@ export * from './dslContext'
 export * from './errors'
 export type * from './types'
 export * from './utils'
+export * from './todo-input'
 export { compileProcessYaml, parseProcessImport, validateProcessYaml, ProcessAuthoringError } from './authoring'
 export type { AuthoringNativeDocument, ProcessAuthoringResult } from './authoring'
 export type { AuthoringDiagnostic, AuthoringValidation } from './authoring-validation'

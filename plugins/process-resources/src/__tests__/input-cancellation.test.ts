@@ -14,7 +14,7 @@
 
 import card from '@hcengineering/card'
 import type { Card } from '@hcengineering/card'
-import core, { setCurrentAccount, TxFactory } from '@hcengineering/core'
+import core, { AccountRole, setCurrentAccount, TxFactory } from '@hcengineering/core'
 import type { Account, Client, Hierarchy, ModelDb, Ref, Tx, TxApplyIf, TxCreateDoc } from '@hcengineering/core'
 import { getClient } from '@hcengineering/presentation'
 import process, { createContext, ExecutionStatus } from '@hcengineering/process'
@@ -150,7 +150,7 @@ function eventTx (): TxCreateDoc<ProcessCustomEvent> {
 beforeEach(() => {
   jest.clearAllMocks()
   execution.context = { __contextId: true }
-  const account: Partial<Account> = { primarySocialId: core.account.System }
+  const account: Partial<Account> = { primarySocialId: core.account.System, role: AccountRole.User }
   setCurrentAccount(account as Account)
   jest.mocked(getClient).mockReturnValue(client as ReturnType<typeof getClient>)
   findObject.mockImplementation((id: string) => (id === execution.process ? definition : {}))
@@ -291,4 +291,61 @@ test('confirming a todo result submits the result and completion together', asyn
     tx
   ])
   expect(execution.context).toEqual({ __contextId: true })
+})
+
+test('a guest submits the todo result and the next request with the completion itself', async () => {
+  const account: Partial<Account> = { primarySocialId: core.account.System, role: AccountRole.Guest }
+  setCurrentAccount(account as Account)
+  setTransition(firstInput)
+  respond({ [todoResult]: 'answer' }, { value: { [firstInput]: 'next answer' } })
+  const tx = factory.createTxUpdateDoc(todo._class, todo.space, todo._id, { doneOn: 1 })
+  await ProcessMiddleware.create(client as Client).tx(tx)
+
+  // Guests can not update the execution: no apply, the values travel in the completion.
+  expect(sendTx).toHaveBeenCalledTimes(1)
+  expect(sendTx.mock.calls[0][0]).toBe(tx)
+  expect(tx.operations).toEqual({ doneOn: 1, input: { [todoResult]: 'answer', [firstInput]: 'next answer' } })
+  expect(execution.context).toEqual({ __contextId: true })
+})
+
+test('a guest submits the placeholders of a started sub-process with the completion', async () => {
+  const account: Partial<Account> = { primarySocialId: core.account.System, role: AccountRole.Guest }
+  setCurrentAccount(account as Account)
+  const subProcess = 'sub-process' as Ref<Process>
+  const subStep = 'sub-step' as ContextId
+  const transition: Partial<Transition> = {
+    _id: 'transition' as Ref<Transition>,
+    process: execution.process,
+    from: execution.currentState,
+    to: 'next' as Ref<State>,
+    trigger: process.trigger.OnToDoClose,
+    actions: [
+      {
+        _id: 'start' as StepId,
+        methodId: process.method.RunSubProcess,
+        context: { _id: subStep },
+        params: { _id: subProcess }
+      }
+    ]
+  }
+  const subStart: Partial<Transition> = {
+    _id: 'sub-start' as Ref<Transition>,
+    process: subProcess,
+    from: null,
+    to: 'sub-next' as Ref<State>,
+    trigger: process.trigger.OnExecutionStart,
+    actions: []
+  }
+  findAllSync.mockImplementation((_class: string, query: Partial<Transition>) => {
+    if (query.process === subProcess) return query.from === null ? [subStart] : []
+    return query.trigger === undefined ? [] : [transition]
+  })
+  respond({ [todoResult]: 'answer' })
+  const tx = factory.createTxUpdateDoc(todo._class, todo.space, todo._id, { doneOn: 1 })
+  await ProcessMiddleware.create(client as Client).tx(tx)
+
+  // The sub-process asks for nothing, the client still fills the context of the step that starts it.
+  expect(sendTx).toHaveBeenCalledTimes(1)
+  expect(sendTx.mock.calls[0][0]).toBe(tx)
+  expect(tx.operations.input).toEqual({ [todoResult]: 'answer', [subStep]: expect.any(Object) })
 })

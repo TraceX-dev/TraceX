@@ -53,6 +53,7 @@
     "CreatedToDo": "Tarea creada",
     "NewToDoDetails": "Nueva tarea pendiente: {details}",
     "MarkedAsDone": "Marcado como hecho",
+    "GuestCompleteToDosPermission": "Completar tareas pendientes asignadas",
     "WorkSchedule": "Horario de trabajo",
     "SummaryDuration": "Sumerio",
 

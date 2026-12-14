@@ -90,7 +90,29 @@ Read access mirrors the guest read security of the storage: the shared and syste
 
 The rule never allows removals. When it does not match, the generic update rules still apply.
 
+A rule of a more specific class replaces the rules of its ancestors for the documents of that class, also while its permission is disabled. Process tasks are todos, but they follow `process.permission.GuestParticipate` only, not the rule of plain todos.
+
+Plain todos use the rule through `time.ids.GuestCompleteToDosPermission` in the guest permission group of the Planner module: a guest completes (`doneOn`) an open todo another user assigned to it when it can read the object of the todo.
+
 Processes use it through `process.permission.GuestParticipate`, listed directly in the guest permission group of the Processes module. The group has no `spaceClass`: process tasks are stored in the shared todo space, and access is checked through the card. A process step that assigns a guest without access to the card fails with `process.error.GuestWithoutCardAccess` instead of granting access.
+
+#### Task input
+
+Guests can not write the execution context. When a task asks for results, or the transition triggered by the completion asks for user input, the client of a guest submits the values with the completion itself in `ProcessToDo.input`, and the process service merges them into the context before it handles the completion.
+
+`input` is transient. The completion trigger passes the input of the completing transaction to the process service with the event (`todoInput`) and removes it from the task, so the values are neither applied again when the task is reopened and completed once more, nor kept readable in the shared todo space.
+
+`input` is checked twice against the same list (`getToDoInputTransitions` and `getToDoInputTypes` in `@hcengineering/process`). It mirrors what the client asks for when a task is completed:
+
+- the results of the task;
+- the user requests of the task transitions of the current state that are bound to this task or its group by the `_id` trigger parameter. The parameter usually references the context value of the step that created the tasks, so it is resolved against the execution context. Requests of transitions bound to other tasks of the same state are not accepted;
+- the user requests of the start transitions of the sub-processes those transitions start, since the client collects the input of a sub-process before it is started;
+- the user requests of every automatic transition reachable from those transitions. The client follows the automatic transitions of the next states and asks for their input in the same dialog flow; the server can not tell which of them will be taken, so all are accepted.
+
+- The guest validator of the Processes module (`ValidateGuestTx` in `server-process-resources`) rejects the transaction when `input` is not set as a whole together with `doneOn`, carries other keys, or a value does not match the primitive type of the result. It only restricts; assignment, the open state and card access stay with the assigned-document rule. Each rejection is logged as `Guest task input rejected` with the reason and the offending keys, without values.
+- The process service checks every value by itself when it handles the completion, whoever wrote the input: the requested values are merged into the context, the other keys are ignored and logged. The execution may have left the state between the two checks, so a key that is not requested any more does not discard the results of the task.
+
+While it collects the input of a sub-process, the client also fills the context of the step that starts the sub-process and the initial context of the sub-process (`getToDoInputPlaceholders`). These keys carry no user input: they are accepted in `input`, so a task whose completion starts a sub-process can be completed, and the process service does not apply them, the step sets them itself. Event buttons, starting, cancelling and rolling back processes stay unavailable to guests.
 
 ### Module validators
 
@@ -102,7 +124,7 @@ The validator returns:
 - `deny`: the transaction is rejected, even if the generic rules would accept it;
 - `undefined`: the generic rules decide.
 
-The validator gets the guest `Person`, a read check that mirrors the guest storage security and the transactions of the enclosing apply. The latter lets it require that related changes are applied together.
+The validator gets the guest `Person`, the model, a read check that mirrors the guest storage security and the transactions of the enclosing apply. The latter lets it require that related changes are applied together.
 
 Validators are for rules that depend on the document state or role, which the declarative fields can not express. Controlled documents use one (`ValidateGuestTx` in `server-controlled-documents-resources`) for the document lifecycle:
 
@@ -173,7 +195,7 @@ Client code may mirror module activation to prevent opening workflows that the s
 
 For controlled documents, the reactive check is implemented by `canGuestCreateDocumentsStore`. Server validation remains mandatory even when the UI action is hidden.
 
-For processes, `canParticipateInProcessesStore` shows the task buttons of the assignee. Guests do not get buttons for events, starting, cancelling or rolling back processes, and tasks that ask for input are disabled for them because completing such a task writes the execution context.
+For processes, `canParticipateInProcessesStore` shows the task buttons of the assignee. Guests do not get buttons for events, starting, cancelling or rolling back processes. Tasks that ask for input are available to them: `ProcessMiddleware` puts the collected values into `ProcessToDo.input` of the completion instead of updating the execution.
 
 ## Adding a module policy
 
@@ -196,3 +218,6 @@ For processes, `canParticipateInProcessesStore` shows the task buttons of the as
 - `foundations/server/packages/middleware/src/tests/guestAssigneePolicies.test.ts`
 - `foundations/server/packages/middleware/src/tests/guestTxValidators.test.ts`
 - `server-plugins/controlled-documents-resources/src/guestValidator.ts`
+- `server-plugins/process-resources/src/guestValidator.ts`
+- `plugins/process/src/todo-input.ts`
+- `models/time/src/index.ts`

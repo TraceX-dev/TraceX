@@ -170,7 +170,6 @@
     "ForbidRunProcessPermission": "Zakázat spuštění procesu",
     "ForbidCancelProcessPermission": "Forbid cancelling process",
     "GuestParticipatePermission": "Plnit přiřazené úkoly procesů",
-    "GuestInputNotSupported": "Tento úkol vyžaduje zadání údajů, hosté jej zatím nemohou dokončit",
     "RequestApproval": "Požádat o schválení",
     "IsApproved": "Schváleno",
     "Approve": "Schválit",

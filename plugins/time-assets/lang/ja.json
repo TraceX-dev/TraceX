@@ -53,6 +53,7 @@
     "CreatedToDo": "アクションアイテムを作成しました",
     "NewToDoDetails": "新しいアクションアイテム: {details}",
     "MarkedAsDone": "完了しました",
+    "GuestCompleteToDosPermission": "割り当てられたアクションアイテムを完了する",
     "WorkSchedule": "作業スケジュール",
     "SummaryDuration": "概要",
     "UnassignToDo": "アクションアイテムの担当者を解除",

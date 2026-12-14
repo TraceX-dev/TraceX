@@ -176,7 +176,6 @@
     "ForbidRunProcessPermission": "プロセスの実行を禁止",
     "ForbidCancelProcessPermission": "Forbid cancelling process",
     "GuestParticipatePermission": "割り当てられたプロセスタスクを完了する",
-    "GuestInputNotSupported": "このタスクは入力が必要なため、ゲストはまだ完了できません",
     "RequestApproval": "承認をリクエスト",
     "IsApproved": "承認済み",
     "Approve": "承認",

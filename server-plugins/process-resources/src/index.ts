@@ -56,6 +56,7 @@ import process, {
 import { QueueTopic, TriggerControl } from '@hcengineering/server-core'
 import { ProcessMessage } from '@hcengineering/server-process'
 import time from '@hcengineering/time'
+import { ValidateGuestTx } from './guestValidator'
 import {
   AddRelation,
   RemoveRelation,
@@ -211,6 +212,14 @@ export async function OnProcessToDoClose (txes: Tx[], control: TriggerControl): 
     if (todo._class === process.class.ProcessToDo && todo.completionMode === 'all') {
       todo = { ...todo, results: [] }
     }
+    // The input belongs to this completion only: it is passed with the event and removed from the task, so it
+    // is neither applied again when the task is reopened nor readable in the shared todo space.
+    const todoInput = updateTx.operations.input
+    if (todo.input !== undefined) {
+      todo = { ...todo }
+      delete todo.input
+      res.push(control.txFactory.createTxUpdateDoc(todo._class, todo.space, todo._id, { $unset: { input: true } }))
+    }
     const cancelledToDos: ProcessToDo[] = []
     const approvalCompleted = todo._class === process.class.ApproveRequest && (todo as ApproveRequest).approved === true
     if (
@@ -248,7 +257,8 @@ export async function OnProcessToDoClose (txes: Tx[], control: TriggerControl): 
         _id: tx._id,
         context: {
           todo,
-          cancelledToDos
+          cancelledToDos,
+          ...(todoInput !== undefined ? { todoInput } : {})
         }
       },
       control
@@ -1033,6 +1043,7 @@ export default async () => ({
     ApproveRequestApproved,
     ApproveRequestRejected,
     CancelToDo,
+    ValidateGuestTx,
     LockCard,
     LockSection,
     UnlockCard,
