@@ -2160,7 +2160,15 @@ describe('account utils', () => {
       }
 
       async function loginWithAdminEmail (): Promise<any> {
-        return await loginOrSignUpWithProvider(mockCtx, mockDb, mockBranding, adminEmail, 'Ada', 'Lovelace', mockSocialId)
+        return await loginOrSignUpWithProvider(
+          mockCtx,
+          mockDb,
+          mockBranding,
+          adminEmail,
+          'Ada',
+          'Lovelace',
+          mockSocialId
+        )
       }
 
       test('is issued when the admin email belongs to the person logging in', async () => {
@@ -2209,7 +2217,15 @@ describe('account utils', () => {
         mockSocialIds({ key: 'google-key', personUuid: providerPerson, verifiedOn: Date.now() }, null)
         ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: providerPerson })
 
-        await loginOrSignUpWithProvider(mockCtx, mockDb, mockBranding, 'user@example.com', 'Ada', 'Lovelace', mockSocialId)
+        await loginOrSignUpWithProvider(
+          mockCtx,
+          mockDb,
+          mockBranding,
+          'user@example.com',
+          'Ada',
+          'Lovelace',
+          mockSocialId
+        )
 
         expect(generateToken).toHaveBeenCalledWith(providerPerson, undefined, {})
       })
