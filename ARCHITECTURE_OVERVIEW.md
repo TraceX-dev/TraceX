@@ -451,7 +451,8 @@ sequenceDiagram
 ### Authentication & Security
 - `HULY_TOKEN_SECRET`: `secret` - Token signing for Huly services
 - `SERVER_SECRET`: `secret` - Service-to-service auth
-- `ADMIN_EMAILS`: Admin user emails
+- `ADMIN_EMAILS`: Admin user emails - Comma-separated; entries are trimmed and compared case-insensitively, empty
+  entries are ignored. Set `ADMIN_EMAILS_STRICT=true` to drop entries that are not email-shaped (such as `admin`).
 - `LAST_NAME_FIRST`: `true` - Name formatting preference
 
 ### Feature Flags
