@@ -83,6 +83,25 @@ export function getAccountClient (
 }
 
 /**
+ * Queries the account service for login affordance flags. Pass the account
+ * token to query workspace creation permission. Falls back to available on error to preserve
+ * backwards compatibility with account services that do not implement this
+ * endpoint yet.
+ */
+export async function fetchLoginCapabilities (token: string | null = null): Promise<{
+  signUpEnabled: boolean
+  workspaceCreationAllowed: boolean
+}> {
+  try {
+    const accountClient = getAccountClient(token)
+    const capabilities = await accountClient.getLoginCapabilities()
+    return { ...capabilities, workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true }
+  } catch {
+    return { signUpEnabled: true, workspaceCreationAllowed: true }
+  }
+}
+
+/**
  * Perform a login operation to required workspace with user credentials.
  */
 export async function doLogin (email: string, password: string): Promise<[Status, LoginInfo | null]> {
@@ -903,7 +922,8 @@ export async function afterConfirm (clearQuery = false): Promise<void> {
   if (navigateToPublicForm(getCurrentLocation().query?.navigateUrl, clearQuery)) return
   const joinedWS = await getWorkspaces()
   if (joinedWS.length === 0) {
-    goTo('createWorkspace', clearQuery)
+    const { workspaceCreationAllowed } = await fetchLoginCapabilities(getMetadata(presentation.metadata.Token))
+    goTo(workspaceCreationAllowed ? 'createWorkspace' : 'selectWorkspace', clearQuery)
   } else if (joinedWS.length === 1) {
     const result = (await selectWorkspace(joinedWS[0].url, null))[1]
     if (result != null) {

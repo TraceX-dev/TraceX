@@ -165,6 +165,22 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000' as AccountUuid
 const workspaceLimitPerUser =
   process.env.WORKSPACE_LIMIT_PER_USER != null ? parseInt(process.env.WORKSPACE_LIMIT_PER_USER) : 10
 
+function getWorkspaceCreationPolicy (): string {
+  const raw = process.env.WORKSPACE_CREATION?.toLowerCase()
+  return raw == null || raw === '' ? 'all' : raw
+}
+
+function isWorkspaceCreationAllowed (extra?: Record<string, unknown>): boolean {
+  return getWorkspaceCreationPolicy() === 'all' || extra?.admin === 'true'
+}
+
+const workspaceCreation = getWorkspaceCreationPolicy()
+if (workspaceCreation !== 'all' && workspaceCreation !== 'admin') {
+  console.warn('Unknown WORKSPACE_CREATION value; only platform admins can create workspaces', {
+    value: process.env.WORKSPACE_CREATION
+  })
+}
+
 function getSystemSocialId (): SocialId {
   return {
     _id: systemAccount.primarySocialId,
@@ -347,6 +363,29 @@ export async function loginOtp (
 }
 
 /**
+ * Returns login affordance flags, including workspace creation permission for
+ * the supplied token. Anonymous callers can still query whether sign-up is enabled.
+ */
+export async function getLoginCapabilities (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token?: string
+): Promise<{ signUpEnabled: boolean, workspaceCreationAllowed: boolean }> {
+  const signUpEnabled = process.env.DISABLE_SIGNUP !== 'true'
+  let workspaceCreationAllowed = isWorkspaceCreationAllowed()
+  if (!workspaceCreationAllowed && token != null && token !== '') {
+    try {
+      workspaceCreationAllowed = isWorkspaceCreationAllowed(decodeTokenVerbose(ctx, token).extra)
+    } catch {
+      workspaceCreationAllowed = false
+    }
+  }
+
+  return { signUpEnabled, workspaceCreationAllowed }
+}
+
+/**
  * Given an email, password, first name, and last name, creates a new account and sends a confirmation email.
  * The email confirmation is not required if the email service is not configured.
  *
@@ -394,7 +433,9 @@ export async function signUp (
     account,
     name: getPersonName(person),
     socialId,
-    token: !forceConfirmation ? generateToken(account) : undefined
+    token: !forceConfirmation
+      ? generateToken(account, undefined, isAdminEmail(cleanEmail(email)) ? { admin: 'true' } : undefined)
+      : undefined
   }
 }
 
@@ -677,6 +718,10 @@ export async function createWorkspace (
   }
 
   const { account, extra } = decodeTokenVerbose(ctx, token)
+
+  if (!isWorkspaceCreationAllowed(extra)) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+  }
 
   checkRateLimit(account, workspaceName)
 
@@ -1674,7 +1719,7 @@ export async function confirm (
     account,
     name: getPersonName(person),
     socialId,
-    token: generateToken(account)
+    token: generateToken(account, undefined, isAdminEmail(email) ? { admin: 'true' } : undefined)
   }
 
   // If invite info was carried through the confirmation token (signUpJoin flow),
@@ -4002,6 +4047,7 @@ export type AccountMethods =
   | 'login'
   | 'loginOtp'
   | 'loginAsGuest'
+  | 'getLoginCapabilities'
   | 'signUp'
   | 'signUpOtp'
   | 'validateOtp'
@@ -4095,6 +4141,7 @@ export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMe
     login: wrap(login, { noAuth: true, guest: 'bypass' }),
     loginOtp: wrap(loginOtp, { noAuth: true, guest: 'bypass' }),
     loginAsGuest: wrap(loginAsGuest, { noAuth: true, guest: 'bypass' }),
+    getLoginCapabilities: wrap(getLoginCapabilities, { noAuth: true, guest: 'bypass' }),
     ...(hasSignUp ? { signUp: wrap(signUp, { noAuth: true, guest: 'bypass' }) } : {}),
     ...(hasSignUp ? { signUpOtp: wrap(signUpOtp, { noAuth: true, guest: 'bypass' }) } : {}),
     validateOtp: wrap(validateOtp, { noAuth: true, guest: 'bypass' }),
