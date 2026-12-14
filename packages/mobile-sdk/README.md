@@ -48,15 +48,15 @@ addStringsBundle(plugins, async (language) =>
 const text = await translate(notification.title, notification.intlParams ?? {}, 'fr')
 ```
 
-`translate` returns the key itself when it has no text for it, which happens when the server is newer than the client. Check for that and show a neutral fallback.
+Things to handle in the client:
 
-The files are generated from `plugins/*-assets/lang` (plus `core`, `platform`, `presentation` and `ui`) and committed. After changing a translation file run:
+- **Language codes.** The bundles exist for `en` and `fr` only. Pass exactly these codes to `translate`: reduce a device locale such as `fr-FR` to `fr`, and use `en` for any other language. For an unknown code the platform logs an error and uses English.
+- **Missing texts.** A text missing in French is shown in English.
+- **Unresolved keys.** `translate` returns the key itself when it has no text for it (the server is newer than the client) or when a parameter of the message is missing. Check for that and show a neutral fallback.
 
-```bash
-rushx lang
-```
+The files are generated from `plugins/*-assets/lang` (plus `core`, `platform`, `presentation` and `ui`) by `scripts/export-lang.js` as the first step of the build. They are build output and are not committed. The source translation files are listed in `config/rush-project.json`, so Rush rebuilds the package when one of them changes.
 
-`src/__tests__/lang.test.ts` fails when the committed files are out of date. To add a language, add it to `LANGUAGES` in `scripts/export-lang.js`.
+To add a language, add it to `LANGUAGES` in `scripts/export-lang.js` and to `dependsOnAdditionalFiles` in `config/rush-project.json`.
 
 ## Keeping it in sync
 
@@ -70,6 +70,7 @@ When you add a field to a mirrored document type in a plugin, add it here too. T
 Rules for this package:
 
 - No dependencies on packages that depend on `@hcengineering/ui`, except as `devDependencies` for the tests.
+- No Node.js APIs outside tests: the package runs in React Native. `src/__tests__/runtime.test.ts` enforces this.
 - Data only: identifiers, types and pure functions.
 
 ## License

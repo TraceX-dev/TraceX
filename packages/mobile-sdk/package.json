@@ -13,16 +13,15 @@
   "author": "TraceX SAS",
   "license": "EPL-2.0",
   "scripts": {
-    "build": "compile",
-    "build:watch": "compile",
+    "build": "node scripts/export-lang.js && compile",
+    "build:watch": "node scripts/export-lang.js && compile",
     "format": "format src",
     "test": "jest --passWithNoTests --silent",
-    "_phase:build": "compile transpile src",
+    "_phase:build": "node scripts/export-lang.js && compile transpile src",
     "_phase:test": "jest --passWithNoTests --silent",
     "_phase:format": "format src",
     "_phase:validate": "compile validate",
-    "lang": "node scripts/export-lang.js",
-    "lang:check": "node scripts/export-lang.js --check"
+    "lang": "node scripts/export-lang.js"
   },
   "devDependencies": {
     "@hcengineering/activity": "workspace:^0.7.0",

@@ -17,6 +17,10 @@
 //   lang/<language>.json = { "<plugin id>": <content of the plugin's lang/<language>.json> }
 //   lang/plugins.json    = sorted list of plugin ids
 //
+// Runs as the first step of the build. The files are build output and are not committed.
+// The translation files it reads are listed in config/rush-project.json
+// (dependsOnAdditionalFiles), so Rush rebuilds this package when one of them changes.
+//
 // Usage:
 //   node scripts/export-lang.js          write the files
 //   node scripts/export-lang.js --check  fail if the files are out of date
@@ -82,7 +86,8 @@ function findSources () {
     }
     seen.set(source.id, source.dir)
   }
-  return sources.sort((a, b) => a.id.localeCompare(b.id))
+  // Plain code unit order: the same on every machine, unlike localeCompare.
+  return sources.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
 function sortKeys (value) {
@@ -126,7 +131,7 @@ function main () {
     }
   }
   if (stale.length > 0) {
-    console.error(`Out of date: ${stale.map((it) => `lang/${it}`).join(', ')}. Run "rushx lang" in packages/mobile-sdk.`)
+    console.error(`Out of date: ${stale.map((it) => `lang/${it}`).join(', ')}. Run "rushx build" in packages/mobile-sdk.`)
     process.exit(1)
   }
 }
