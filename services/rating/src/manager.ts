@@ -29,6 +29,7 @@ import { generateToken } from '@hcengineering/server-token'
 import { RatingCalculator } from './calculator'
 import { QueueRatingEvent, ratingEvents, type QueueCalculateMessage, type QueueRatingMessage } from './types'
 import { getIgnoreDomains } from './utils'
+import { WorkspaceVersionGate, WorkspaceVersionMismatchError } from './version-gate'
 
 const ratingTopic = 'rating'
 
@@ -38,6 +39,8 @@ export class WorkspaceManager {
   calculators = new Map<string, RatingCalculator | Promise<RatingCalculator>>()
 
   restoring = new Set<WorkspaceUuid>()
+  // Workspaces with an unsupported model version are skipped instead of stalling the queue
+  versionGate = new WorkspaceVersionGate()
   sysHierarchy = new Hierarchy()
   sysModel = new ModelDb(this.sysHierarchy)
 
@@ -189,10 +192,17 @@ export class WorkspaceManager {
         // Ignore rating in case of restoring
         return
       }
+      this.versionGate.takeDeferred(ws)
       await this.ratingProducer.send(ctx, ws, [ratingEvents.reindex()])
     } else if (mm.type === QueueWorkspaceEvent.Upgraded) {
       this.ctx.warn('Upgraded', this.supportedVersion)
       await this.closeWorkspace(ws)
+      this.versionGate.reset(ws)
+      if (this.versionGate.takeDeferred(ws)) {
+        // Some messages were skipped while the version did not match
+        this.ctx.info('schedule recalculation of upgraded workspace', { workspace: ws })
+        await this.ratingProducer.send(ctx, ws, [ratingEvents.reindex()])
+      }
     }
   }
 
@@ -202,7 +212,7 @@ export class WorkspaceManager {
 
     this.ctx.info('rating event', { type: mm.type, workspace: ws })
     if (mm.type === QueueRatingEvent.Reindex) {
-      await this.withRating(this.ctx, ws, true, async (indexer) => {
+      const processed = await this.withRating(this.ctx, ws, true, async (indexer) => {
         await indexer.dropWorkspace()
         this.ctx.info('reranking full', { workspace: ws })
         await this.ctx.with(
@@ -215,10 +225,13 @@ export class WorkspaceManager {
         )
         this.ctx.info('reindex full done', { workspace: ws })
       })
+      if (!processed) {
+        this.versionGate.noteSkipped(ws)
+      }
     } else if (mm.type === QueueRatingEvent.Calculate) {
       const mmd = mm as QueueCalculateMessage
       if (!this.restoring.has(ws)) {
-        await this.withRating(this.ctx, ws, true, async (indexer) => {
+        const processed = await this.withRating(this.ctx, ws, true, async (indexer) => {
           try {
             await indexer.calculate(this.ctx, [mmd.tx], control)
           } catch (err: any) {
@@ -226,6 +239,9 @@ export class WorkspaceManager {
             throw err
           }
         })
+        if (!processed) {
+          this.versionGate.noteSkipped(ws)
+        }
       }
     }
   }
@@ -250,45 +266,49 @@ export class WorkspaceManager {
     token: string | undefined,
     control?: ConsumerControl
   ): Promise<RatingCalculator> {
-    while (true) {
-      const workspaceInfo = await this.getWorkspaceInfo(ctx, token)
-      if (workspaceInfo === undefined) {
-        throw new Error('Workspace not found')
-      }
-      if (
-        workspaceInfo.versionMajor !== this.supportedVersion.major ||
-        workspaceInfo.versionMinor !== this.supportedVersion.minor ||
-        workspaceInfo.versionPatch !== this.supportedVersion.patch
-      ) {
-        ctx.warn('wrong version', {
-          workspace,
-          version: versionToString({
-            major: workspaceInfo.versionMajor,
-            minor: workspaceInfo.versionMinor,
-            patch: workspaceInfo.versionPatch
-          }),
-          supportedVersion: this.supportedVersion
-        })
-        if (workspaceInfo.processingAttemps < 4) {
-          await new Promise((resolve) => setTimeout(resolve, 10000))
-          continue
-        }
-        throw new Error('Workspace limit reached')
-      }
-      ctx.warn('indexer created', { workspace })
-      return await RatingCalculator.create(
-        ctx,
-        this.model,
-        {
-          uuid: workspace,
-          dataId: workspaceInfo.dataId,
-          url: workspaceInfo.url
-        },
-        this.opt.dbURL,
-        (token) => this.getTransactorAPIEndpoint(token),
-        control
-      )
+    const workspaceInfo = await this.getWorkspaceInfo(ctx, token)
+    if (workspaceInfo === undefined) {
+      throw new Error('Workspace not found')
     }
+    if (
+      workspaceInfo.versionMajor !== this.supportedVersion.major ||
+      workspaceInfo.versionMinor !== this.supportedVersion.minor ||
+      workspaceInfo.versionPatch !== this.supportedVersion.patch
+    ) {
+      // Do not wait here: topics are consumed sequentially and waiting would stall every other workspace.
+      const version = versionToString({
+        major: workspaceInfo.versionMajor,
+        minor: workspaceInfo.versionMinor,
+        patch: workspaceInfo.versionPatch
+      })
+      const supportedVersion = versionToString(this.supportedVersion)
+      if (this.versionGate.markMismatch(workspace, version)) {
+        ctx.warn('wrong version, workspace rating is deferred', {
+          workspace,
+          version,
+          supportedVersion,
+          mode: workspaceInfo.mode
+        })
+      }
+      throw new WorkspaceVersionMismatchError(workspace, version, supportedVersion)
+    }
+    if (this.versionGate.markCompatible(workspace)) {
+      ctx.info('schedule recalculation of workspace skipped due to version mismatch', { workspace })
+      await this.ratingProducer.send(ctx, workspace, [ratingEvents.reindex()])
+    }
+    ctx.warn('indexer created', { workspace })
+    return await RatingCalculator.create(
+      ctx,
+      this.model,
+      {
+        uuid: workspace,
+        dataId: workspaceInfo.dataId,
+        url: workspaceInfo.url
+      },
+      this.opt.dbURL,
+      (token) => this.getTransactorAPIEndpoint(token),
+      control
+    )
   }
 
   async withRating (
@@ -298,11 +318,16 @@ export class WorkspaceManager {
     op: (indexer: RatingCalculator) => Promise<void>,
     control?: ConsumerControl
   ): Promise<boolean> {
-    while (this.restoring.has(workspace)) {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+    if (this.restoring.has(workspace)) {
+      // Do not wait here, it would stall every other workspace. Full recalculation is performed after restore.
+      return false
     }
     let idx = this.calculators.get(workspace)
     if (idx === undefined && create) {
+      if (this.versionGate.isBlocked(workspace)) {
+        // Version mismatch was seen recently, skip without asking accounts again
+        return false
+      }
       let token: string
       try {
         token = generateToken(systemAccountUuid, workspace, { service: 'rating' })
@@ -324,6 +349,9 @@ export class WorkspaceManager {
       }
     } catch (err: any) {
       this.calculators.delete(workspace)
+      if (!(err instanceof WorkspaceVersionMismatchError)) {
+        ctx.error('failed to create rating calculator', { workspace, err })
+      }
       return false
     }
     if (await idx.doOperation(op)) {

@@ -34,14 +34,22 @@ import {
 import { type QueueSourced, type FulltextDBConfiguration } from '@hcengineering/server-indexer'
 import { generateToken } from '@hcengineering/server-token'
 
+import { isFulltextUnavailable } from './errors'
+import { WorkspaceVersionGate, WorkspaceVersionMismatchError } from './version-gate'
 import { WorkspaceIndexer } from './workspace'
 
 const closeTimeout = 5 * 60 * 1000
+
+// A failing reindex request is retried by the queue; after this many attempts it is moved to the dead letter
+// topic, so a request failing only for one workspace does not stall reindex of all the others.
+const maxFulltextEventAttempts = 5
 
 export class WorkspaceManager {
   indexers = new Map<string, WorkspaceIndexer | Promise<WorkspaceIndexer>>()
 
   restoring = new Set<WorkspaceUuid>()
+  // Workspaces with an unsupported model version are skipped instead of stalling the queue
+  versionGate = new WorkspaceVersionGate()
   sysHierarchy = new Hierarchy()
 
   workspaceConsumer?: ConsumerHandle
@@ -49,6 +57,9 @@ export class WorkspaceManager {
   fulltextConsumer?: ConsumerHandle
   txConsumer?: ConsumerHandle
   txDeadLetterProducer?: PlatformQueueProducer<TxCUD<Doc> | TxDomainEvent<QueueSourced<Event>>>
+  fulltextDeadLetterProducer?: PlatformQueueProducer<QueueWorkspaceMessage>
+  // Failed attempts of the fulltext event being processed
+  fulltextAttempts = new Map<string, number>()
 
   constructor (
     readonly ctx: MeasureContext,
@@ -155,6 +166,10 @@ export class WorkspaceManager {
       this.ctx,
       getDeadletterTopic(QueueTopic.Tx)
     )
+    this.fulltextDeadLetterProducer = this.opt.queue.getProducer<QueueWorkspaceMessage>(
+      this.ctx,
+      getDeadletterTopic(QueueTopic.Fulltext)
+    )
   }
 
   private async processTransactions (
@@ -172,10 +187,18 @@ export class WorkspaceManager {
         throw err
       }
 
-      await this.withIndexer(this.ctx, ws, token, true, async (indexer) => {
+      const processed = await this.withIndexer(this.ctx, ws, token, true, async (indexer) => {
         await indexer.fulltext.processTransactions(this.ctx, [m.value], control)
       })
+      if (!processed) {
+        this.versionGate.noteSkipped(ws)
+      }
     } catch (err: any) {
+      if (await this.isFulltextDown(err, m?.workspace)) {
+        // Nothing could be indexed for any workspace, keep the message in the queue until the storage is back
+        this.ctx.warn('fulltext storage is not available, transaction will be retried', { workspace: m?.workspace })
+        throw err
+      }
       if (this.txDeadLetterProducer !== undefined) {
         await this.txDeadLetterProducer.send(this.ctx, m?.workspace ?? 'N/A', [m.value])
       } else {
@@ -218,7 +241,15 @@ export class WorkspaceManager {
         // Ignore fulltext in case of restoring
         return
       }
+      this.versionGate.takeDeferred(ws)
       await this.fulltextProducer.send(ctx, ws, [workspaceEvents.fullReindex()])
+    } else if (mm.type === QueueWorkspaceEvent.Reindex) {
+      // Requested by migrations through the workspace topic, reindex itself is performed by the fulltext consumer
+      if (this.restoring.has(ws)) {
+        // Full reindex is performed after restore
+        return
+      }
+      await this.fulltextProducer.send(ctx, ws, [mm])
     } else if (
       mm.type === QueueWorkspaceEvent.Deleted ||
       mm.type === QueueWorkspaceEvent.Archived ||
@@ -234,10 +265,71 @@ export class WorkspaceManager {
     } else if (mm.type === QueueWorkspaceEvent.Upgraded) {
       this.ctx.warn('Upgraded', this.supportedVersion)
       await this.closeWorkspace(ws)
+      this.versionGate.reset(ws)
+      if (this.versionGate.takeDeferred(ws)) {
+        // Some messages were skipped while the version did not match
+        this.ctx.info('schedule reindex of upgraded workspace', { workspace: ws })
+        await this.fulltextProducer.send(ctx, ws, [workspaceEvents.fullReindex()])
+      }
     }
   }
 
   private async processFulltextEvent (
+    m: ConsumerMessage<QueueWorkspaceMessage>,
+    control: ConsumerControl
+  ): Promise<void> {
+    const key = `${m.workspace}:${JSON.stringify(m.value)}`
+    try {
+      await this.doProcessFulltextEvent(m, control)
+      this.fulltextAttempts.delete(key)
+    } catch (err: any) {
+      if (await this.isFulltextDown(err, m.workspace)) {
+        // Not a problem of the message, the queue will retry it until the fulltext storage is back
+        this.ctx.warn('fulltext storage is not available, event will be retried', {
+          type: m.value.type,
+          workspace: m.workspace
+        })
+        throw err
+      }
+      const attempts = (this.fulltextAttempts.get(key) ?? 0) + 1
+      if (attempts < maxFulltextEventAttempts) {
+        this.fulltextAttempts.set(key, attempts)
+        this.ctx.warn('fulltext event failed, will be retried', {
+          type: m.value.type,
+          workspace: m.workspace,
+          attempts,
+          err
+        })
+        throw err
+      }
+      this.ctx.error('fulltext event failed, moved to dead letter queue, workspace index is incomplete', {
+        type: m.value.type,
+        workspace: m.workspace,
+        attempts,
+        err
+      })
+      if (this.fulltextDeadLetterProducer !== undefined) {
+        await this.fulltextDeadLetterProducer.send(this.ctx, m.workspace, [m.value])
+      }
+      this.fulltextAttempts.delete(key)
+    }
+  }
+
+  /**
+   * A connection error could be caused by a particular request (e.g. a connection reset on a huge document),
+   * so the storage is probed before a message is retried without a limit.
+   */
+  private async isFulltextDown (err: unknown, workspace: WorkspaceUuid): Promise<boolean> {
+    if (!isFulltextUnavailable(err)) return false
+    try {
+      await this.fulltextAdapter.load(this.ctx, workspace, [])
+      return false
+    } catch {
+      return true
+    }
+  }
+
+  private async doProcessFulltextEvent (
     m: ConsumerMessage<QueueWorkspaceMessage>,
     control: ConsumerControl
   ): Promise<void> {
@@ -254,7 +346,7 @@ export class WorkspaceManager {
     }
 
     if (mm.type === QueueWorkspaceEvent.FullReindex) {
-      await this.withIndexer(this.ctx, ws, token, true, async (indexer) => {
+      const processed = await this.withIndexer(this.ctx, ws, token, true, async (indexer) => {
         await indexer.dropWorkspace()
         const toIndex = await indexer.getIndexClassess()
         this.ctx.info('reindex starting full', { workspace: ws })
@@ -276,10 +368,13 @@ export class WorkspaceManager {
         )
         this.ctx.info('reindex full done', { workspace: ws })
       })
+      if (!processed) {
+        this.versionGate.noteSkipped(ws)
+      }
     } else if (mm.type === QueueWorkspaceEvent.Reindex) {
       const mmd = mm as QueueWorkspaceReindexMessage
       if (!this.restoring.has(ws)) {
-        await this.withIndexer(this.ctx, ws, token, true, async (indexer) => {
+        const processed = await this.withIndexer(this.ctx, ws, token, true, async (indexer) => {
           try {
             await indexer.reindex(this.ctx, mmd.domain, mmd.classes, control)
           } catch (err: any) {
@@ -287,6 +382,9 @@ export class WorkspaceManager {
             throw err
           }
         })
+        if (!processed) {
+          this.versionGate.noteSkipped(ws)
+        }
       }
     }
   }
@@ -310,48 +408,52 @@ export class WorkspaceManager {
     workspace: WorkspaceUuid,
     token: string | undefined
   ): Promise<WorkspaceIndexer> {
-    while (true) {
-      const workspaceInfo = await this.getWorkspaceInfo(ctx, token)
-      if (workspaceInfo === undefined) {
-        throw new Error('Workspace not found')
-      }
-      if (
-        workspaceInfo.versionMajor !== this.supportedVersion.major ||
-        workspaceInfo.versionMinor !== this.supportedVersion.minor ||
-        workspaceInfo.versionPatch !== this.supportedVersion.patch
-      ) {
-        ctx.warn('wrong version', {
-          workspace,
-          version: versionToString({
-            major: workspaceInfo.versionMajor,
-            minor: workspaceInfo.versionMinor,
-            patch: workspaceInfo.versionPatch
-          }),
-          supportedVersion: this.supportedVersion
-        })
-        if (workspaceInfo.processingAttemps < 4) {
-          await new Promise((resolve) => setTimeout(resolve, 10000))
-          continue
-        }
-        throw new Error('Workspace limit reached')
-      }
-      ctx.warn('indexer created', { workspace })
-      return await WorkspaceIndexer.create(
-        ctx,
-        this.model,
-        {
-          uuid: workspace,
-          dataId: workspaceInfo.dataId,
-          url: workspaceInfo.url
-        },
-        this.opt.dbURL,
-        this.opt.externalStorage,
-        this.fulltextAdapter,
-        this.contentAdapter,
-        (token) => this.getTransactorAPIEndpoint(token),
-        this.opt.listener
-      )
+    const workspaceInfo = await this.getWorkspaceInfo(ctx, token)
+    if (workspaceInfo === undefined) {
+      throw new Error('Workspace not found')
     }
+    if (
+      workspaceInfo.versionMajor !== this.supportedVersion.major ||
+      workspaceInfo.versionMinor !== this.supportedVersion.minor ||
+      workspaceInfo.versionPatch !== this.supportedVersion.patch
+    ) {
+      // Do not wait here: topics are consumed sequentially and waiting would stall every other workspace.
+      const version = versionToString({
+        major: workspaceInfo.versionMajor,
+        minor: workspaceInfo.versionMinor,
+        patch: workspaceInfo.versionPatch
+      })
+      const supportedVersion = versionToString(this.supportedVersion)
+      if (this.versionGate.markMismatch(workspace, version)) {
+        ctx.warn('wrong version, workspace indexing is deferred', {
+          workspace,
+          version,
+          supportedVersion,
+          mode: workspaceInfo.mode
+        })
+      }
+      throw new WorkspaceVersionMismatchError(workspace, version, supportedVersion)
+    }
+    if (this.versionGate.markCompatible(workspace)) {
+      ctx.info('schedule reindex of workspace skipped due to version mismatch', { workspace })
+      await this.fulltextProducer.send(ctx, workspace, [workspaceEvents.fullReindex()])
+    }
+    ctx.warn('indexer created', { workspace })
+    return await WorkspaceIndexer.create(
+      ctx,
+      this.model,
+      {
+        uuid: workspace,
+        dataId: workspaceInfo.dataId,
+        url: workspaceInfo.url
+      },
+      this.opt.dbURL,
+      this.opt.externalStorage,
+      this.fulltextAdapter,
+      this.contentAdapter,
+      (token) => this.getTransactorAPIEndpoint(token),
+      this.opt.listener
+    )
   }
 
   async withIndexer (
@@ -361,11 +463,16 @@ export class WorkspaceManager {
     create: boolean = false,
     op: (indexer: WorkspaceIndexer) => Promise<void>
   ): Promise<boolean> {
-    while (this.restoring.has(workspace)) {
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+    if (this.restoring.has(workspace)) {
+      // Do not wait here, it would stall every other workspace. Full reindex is performed after restore.
+      return false
     }
     let idx = this.indexers.get(workspace)
     if (idx === undefined && create) {
+      if (this.versionGate.isBlocked(workspace)) {
+        // Version mismatch was seen recently, skip without asking accounts again
+        return false
+      }
       idx = this.createIndexer(ctx, workspace, token)
       this.indexers.set(workspace, idx)
     }
@@ -379,7 +486,12 @@ export class WorkspaceManager {
       }
     } catch (err: any) {
       this.indexers.delete(workspace)
-      return false
+      if (err instanceof WorkspaceVersionMismatchError) {
+        // Workspace is skipped until its version is supported
+        return false
+      }
+      // Let the caller retry or move the message to dead letter queue instead of loosing it silently
+      throw err
     }
     if (await idx.doOperation(op)) {
       this.indexers.delete(workspace)
