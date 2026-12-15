@@ -46,7 +46,7 @@
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
   import { AttachIcon, ReferenceInput } from '@hcengineering/text-editor-resources'
-  import { Loading, type AnySvelteComponent } from '@hcengineering/ui'
+  import { Loading, provideDocScope, type AnySvelteComponent } from '@hcengineering/ui'
   import {
     type FileUploadCallbackParams,
     type UploadHandlerDefinition,
@@ -61,6 +61,10 @@
   export let space: Ref<Space>
   export let _class: Ref<Class<Doc>>
   export let docId: Ref<Doc> | undefined = undefined
+
+  // Mentions and pickers of the input work with the object the message is written to
+  const docScope = provideDocScope()
+  $: docScope.set({ space, objectId: docId })
   export let docClass: Ref<Class<Doc>> | undefined = undefined
   export let content: Markup = EmptyMarkup
   export let iconSend: Asset | AnySvelteComponent | undefined = undefined
@@ -521,7 +525,7 @@
   }))
 </script>
 
-<div class="flex-col no-print" bind:this={refContainer}>
+<div class="flex-col no-print" bind:this={refContainer} use:docScope.action>
   <input
     bind:this={inputFile}
     disabled={inputFile == null}
@@ -575,8 +579,7 @@
       {placeholder}
       kitOptions={{
         file: false,
-        image: false,
-        peopleScope: { space, objectId: docId }
+        image: false
       }}
     >
       <div slot="header">

@@ -40,7 +40,7 @@
   import { EmptyMarkup } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
   import { AttachIcon, EditorKitOptions, StyledTextBox } from '@hcengineering/text-editor-resources'
-  import { ButtonSize } from '@hcengineering/ui'
+  import { ButtonSize, provideDocScope } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
@@ -50,6 +50,10 @@
   export let objectId: Ref<Doc> | undefined = undefined
   export let space: Ref<Space> | undefined = undefined
   export let _class: Ref<Class<Doc>> | undefined = undefined
+
+  // Mentions and pickers of the editor work with the edited object
+  const docScope = provideDocScope()
+  $: docScope.set({ space, objectId })
   export let content: Markup = EmptyMarkup
   export let placeholder: IntlString | undefined = undefined
   export let alwaysEdit = false
@@ -412,6 +416,7 @@
 <div
   class="flex-col clear-mins"
   class:w-full={fullWidth}
+  use:docScope.action
   on:paste={(ev) => pasteAction(ev)}
   on:dragover|preventDefault={() => {}}
   on:dragleave={() => {}}
@@ -430,7 +435,7 @@
     {maxHeight}
     {focusable}
     {kind}
-    kitOptions={{ peopleScope: { space, objectId }, ...kitOptions }}
+    {kitOptions}
     {isScrollable}
     {boundary}
     {extraActions}
