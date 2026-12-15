@@ -56,7 +56,8 @@ interface DocScopeHost {
 
 // Popups are mounted outside of their opener and lose its Svelte context:
 // the scope is found by the closest marked ancestor of the popup anchor.
-const scopeByElement = new WeakMap<Element, DocScopeStore>()
+// Several providers may mark the same element: the last one is in effect.
+const scopesByElement = new WeakMap<Element, DocScopeStore[]>()
 
 function isSameScope (a: DocScope | undefined, b: DocScope | undefined): boolean {
   return a?.space === b?.space && a?.objectId === b?.objectId && a?.objectClass === b?.objectClass
@@ -68,16 +69,17 @@ function isEmptyScope (scope: DocScope | undefined): boolean {
 
 function markElement (node: Element | null, store: DocScopeStore): { destroy: () => void } {
   if (node === null) return { destroy: () => {} }
-  const previous = scopeByElement.get(node)
-  scopeByElement.set(node, store)
+  const stores = scopesByElement.get(node) ?? []
+  stores.push(store)
+  scopesByElement.set(node, stores)
   node.setAttribute(attribute, '')
   return {
     destroy: () => {
-      if (scopeByElement.get(node) !== store) return
-      if (previous !== undefined) {
-        scopeByElement.set(node, previous)
-      } else {
-        scopeByElement.delete(node)
+      const index = stores.lastIndexOf(store)
+      if (index === -1) return
+      stores.splice(index, 1)
+      if (stores.length === 0 && scopesByElement.get(node) === stores) {
+        scopesByElement.delete(node)
         node.removeAttribute(attribute)
       }
     }
@@ -155,6 +157,28 @@ export function hostDocScope (inherited: DocScopeStore | undefined): {
 }
 
 /**
+ * Action declaring the scope of a single element, e.g. a row of a list: popups opened from it get the scope.
+ * @public
+ */
+export function docScopeOf (
+  node: HTMLElement,
+  scope: DocScope | undefined
+): { update: (scope: DocScope | undefined) => void, destroy: () => void } {
+  let current = isEmptyScope(scope) ? undefined : scope
+  const store = writable<DocScope | undefined>(current)
+  const mark = markElement(node, store)
+  return {
+    update: (scope) => {
+      scope = isEmptyScope(scope) ? undefined : scope
+      if (isSameScope(current, scope)) return
+      current = scope
+      store.set(scope)
+    },
+    destroy: mark.destroy
+  }
+}
+
+/**
  * Scope of the closest host. Must be called during component initialization.
  * @public
  */
@@ -168,5 +192,5 @@ export function getDocScope (): DocScopeStore | undefined {
  */
 export function findDocScope (element: Element | null | undefined): DocScopeStore | undefined {
   const root = element?.closest?.(`[${attribute}]`)
-  return root != null ? scopeByElement.get(root) : undefined
+  return root != null ? scopesByElement.get(root)?.at(-1) : undefined
 }

@@ -17,6 +17,7 @@
 <script lang="ts">
   import { Card } from '@hcengineering/card'
   import { Ref } from '@hcengineering/core'
+  import { provideDocScope } from '@hcengineering/ui'
 
   import EditCardTableOfContents from './EditCardTableOfContents.svelte'
 
@@ -24,6 +25,10 @@
   export let doc: Card
   export let readonly: boolean = false
   export let compactMode: boolean = false
+
+  // Scope: the card, wherever it is shown (panel, sidebar)
+  const docScope = provideDocScope()
+  $: docScope.set({ space: doc.space, objectId: doc._id, objectClass: doc._class })
 </script>
 
 {#if _id === doc._id}
@@ -31,3 +36,5 @@
     <EditCardTableOfContents {doc} {readonly} {compactMode} on:aside />
   {/key}
 {/if}
+<!-- No root element: marks the parent as the scope root -->
+<div style:display="none" use:docScope.parentAction />

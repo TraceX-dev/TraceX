@@ -17,7 +17,7 @@
   import { type Markup, type Ref, type Space } from '@hcengineering/core'
   import presentation, { Card, getClient, MessageViewer } from '@hcengineering/presentation'
   import { ExecutionContext, Process, Transition } from '@hcengineering/process'
-  import { Label } from '@hcengineering/ui'
+  import { Label, provideDocScope } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import plugin from '../../plugin'
   import { isRequiredValueFilled } from '../../required-value'
@@ -28,6 +28,10 @@
 
   export let processId: Ref<Process>
   export let space: Ref<Space>
+
+  // Scope: the space of the process card
+  const docScope = provideDocScope()
+  $: docScope.set({ space })
   export let transition: Ref<Transition>
   export let inputs: ResolvedUserRequest[]
   export let values: ExecutionContext

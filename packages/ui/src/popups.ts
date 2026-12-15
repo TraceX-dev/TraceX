@@ -161,7 +161,7 @@ export function showPopup (
     id,
     props,
     element: _element,
-    docScope: findDocScope(element instanceof HTMLElement ? element : undefined) ?? findDocScope(anchor),
+    docScope: element instanceof HTMLElement ? findDocScope(element) : undefined,
     onClose: wrapPopupCallback(onClose),
     onUpdate: wrapPopupCallback(onUpdate),
     close: closePopupOp,

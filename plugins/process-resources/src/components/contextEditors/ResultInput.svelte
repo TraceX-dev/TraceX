@@ -25,7 +25,7 @@
     MessageViewer
   } from '@hcengineering/presentation'
   import { ContextId, ExecutionContext, UserResult } from '@hcengineering/process'
-  import { type AnyComponent, Component, EditBox, tooltip } from '@hcengineering/ui'
+  import { type AnyComponent, Component, EditBox, provideDocScope, tooltip } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import plugin from '../../plugin'
@@ -36,6 +36,10 @@
   export let results: ResolvedUserResult[]
   export let context: ExecutionContext
   export let doc: Doc
+
+  // Scope: the document the result is entered for
+  const docScope = provideDocScope()
+  $: docScope.set({ space: doc.space, objectId: doc._id, objectClass: doc._class })
   export let description: Markup | undefined = undefined
 
   const dispatch = createEventDispatcher()

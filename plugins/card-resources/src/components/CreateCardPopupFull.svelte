@@ -18,7 +18,16 @@
   import { createEventDispatcher } from 'svelte'
   import core, { Data, generateId, Ref, Markup, getCurrentAccount } from '@hcengineering/core'
   import { getResource, translate, getEmbeddedLabel } from '@hcengineering/platform'
-  import { Notice, Label, Modal, ModernEditbox, languageStore, showPopup, Component } from '@hcengineering/ui'
+  import {
+    Notice,
+    Label,
+    Modal,
+    ModernEditbox,
+    languageStore,
+    provideDocScope,
+    showPopup,
+    Component
+  } from '@hcengineering/ui'
   import { AttachmentStyledBox } from '@hcengineering/attachment-resources'
   import { EmptyMarkup } from '@hcengineering/text'
   import { Employee, getCurrentEmployee, getGuestScopedEmployees } from '@hcengineering/contact'
@@ -59,6 +68,10 @@
 
   let data: Partial<Data<Card>> = { title }
   let _space: Ref<CardSpace> | undefined = space
+
+  // Scope: the selected space
+  const docScope = provideDocScope()
+  $: docScope.set(_space !== undefined ? { space: _space } : undefined)
   let selectedSpace: CardSpace | undefined
   let collaborators: Ref<Employee>[] = [me]
 

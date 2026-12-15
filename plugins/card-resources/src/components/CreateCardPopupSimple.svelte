@@ -18,7 +18,7 @@
   import { createEventDispatcher } from 'svelte'
   import core, { Data, generateId, Ref, Markup, getCurrentAccount } from '@hcengineering/core'
   import { getResource, translate, getEmbeddedLabel } from '@hcengineering/platform'
-  import { Notice, ModernEditbox, languageStore } from '@hcengineering/ui'
+  import { Notice, ModernEditbox, languageStore, provideDocScope } from '@hcengineering/ui'
   import { EmptyMarkup } from '@hcengineering/text'
   import { permissionsStore } from '@hcengineering/contact-resources'
   import view from '@hcengineering/view'
@@ -53,6 +53,10 @@
 
   let data: Partial<Data<TypeCard>> = { title }
   let _space: Ref<CardSpace> | undefined = space
+
+  // Scope: the selected space
+  const docScope = provideDocScope()
+  $: docScope.set(_space !== undefined ? { space: _space } : undefined)
   let selectedSpace: CardSpace | undefined
 
   const spaceQuery = createQuery()

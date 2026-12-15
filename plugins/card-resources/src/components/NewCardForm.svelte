@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { DraftController, draftsStore, getClient, SpaceSelector } from '@hcengineering/presentation'
-  import { ButtonIcon, IconMinimize, IconSend, ModernButton, ModernEditbox } from '@hcengineering/ui'
+  import { ButtonIcon, IconMinimize, IconSend, ModernButton, ModernEditbox, provideDocScope } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import { AttachmentStyledBox } from '@hcengineering/attachment-resources'
   import { Card, type CardSpace, MasterTag } from '@hcengineering/card'
@@ -37,6 +37,10 @@
 
   export let type: Ref<MasterTag> = card.types.Document
   export let space: Ref<CardSpace> | undefined = undefined
+
+  // Scope: the selected space
+  const docScope = provideDocScope()
+  $: docScope.set(space !== undefined ? { space } : undefined)
 
   const draftKey = getCardDraftKey()
   const draftController = new DraftController<CardDraft>(draftKey)
@@ -154,7 +158,7 @@
   }
 </script>
 
-<div class="create-card rounded-form">
+<div class="create-card rounded-form" use:docScope.action>
   {#if isExpanded}
     <div class="corner-container">
       <ButtonIcon
