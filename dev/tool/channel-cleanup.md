@@ -3,7 +3,8 @@
 `cleanup-channels` removes selected channels together with everything stored in them
 or depending on them, for example to fulfil a data deletion request. It runs in
 dry-run mode unless `--apply` is explicitly supplied. No channel is selected
-implicitly, and the default `general` and `random` channels are refused.
+implicitly, and the default `general` and `random` channels are refused unless
+removed explicitly as described below.
 
 ## Prepare and review a plan
 
@@ -47,6 +48,26 @@ access-controlled location.
 
 A retained reference is never removed silently: review it, then either remove or
 update the referencing record, or keep the channel.
+
+### Default channels
+
+`chunter:space:General` and `chunter:space:Random` are created by the workspace
+migration and are refused by default. To remove them, select them by ID and pass
+`--allow-default-channels`, then repeat the option when applying:
+
+```bash
+node dev/tool/bundle/bundle.js cleanup-channels <workspace> --dry-run \
+  --ids 'chunter:space:General,chunter:space:Random' --allow-default-channels \
+  --output /tmp/default-channels-plan.json
+
+node dev/tool/bundle/bundle.js cleanup-channels <workspace> \
+  --apply /tmp/default-channels-plan.json --maintenance-confirmed --allow-default-channels
+```
+
+The option is recorded in the plan and covered by its digest. A default channel
+selected by name is still refused. The migration that creates these channels runs
+once per workspace, so a removed default channel is not recreated by later upgrades,
+and new members are no longer added to it.
 
 ## Apply a reviewed plan
 
