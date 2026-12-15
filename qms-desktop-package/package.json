@@ -87,6 +87,12 @@
       ],
       "artifactName": "TraceX-windows-${version}-${arch}.${ext}",
       "verifyUpdateCodeSignature": false,
+      "signtoolOptions": {
+        "sign": "./scripts/sign-windows.js",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      },
       "icon": "./src/AppIcon.ico",
       "publish": {
         "provider": "generic",
