@@ -26,6 +26,8 @@ export interface DocScope {
   space?: Ref<Space>
   objectId?: Ref<Doc>
   objectClass?: Ref<Class<Doc>>
+  // Scope of the enclosing host: used when this one gives nothing to narrow by
+  outer?: DocScope
 }
 
 /**
@@ -67,6 +69,11 @@ function isEmptyScope (scope: DocScope | undefined): boolean {
   return scope === undefined || (scope.space === undefined && scope.objectId === undefined)
 }
 
+function withOuter (own: DocScope | undefined, outer: DocScope | undefined): DocScope | undefined {
+  if (own === undefined) return outer
+  return outer !== undefined ? { ...own, outer } : own
+}
+
 function markElement (node: Element | null, store: DocScopeStore): { destroy: () => void } {
   if (node === null) return { destroy: () => {} }
   const stores = scopesByElement.get(node) ?? []
@@ -96,7 +103,8 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
   let current = normalize(initial)
   const own = writable<DocScope | undefined>(current)
   const parent = getDocScope()
-  const store: DocScopeStore = parent !== undefined ? derived([own, parent], ([$own, $parent]) => $own ?? $parent) : own
+  const store: DocScopeStore =
+    parent !== undefined ? derived([own, parent], ([$own, $parent]) => withOuter($own, $parent)) : own
   setContext(contextKey, store)
   // The outermost provider of a popup (e.g. a create dialog) declares the scope of the whole popup
   getContext<DocScopeHost | undefined>(hostContextKey)?.claim(store)
@@ -165,14 +173,23 @@ export function docScopeOf (
   scope: DocScope | undefined
 ): { update: (scope: DocScope | undefined) => void, destroy: () => void } {
   let current = isEmptyScope(scope) ? undefined : scope
-  const store = writable<DocScope | undefined>(current)
+  const own = writable<DocScope | undefined>(current)
+  // The enclosing scope is looked up on subscription: hosts above may be marked after the element is mounted
+  const store: DocScopeStore = {
+    subscribe: (run, invalidate) => {
+      const outer = findDocScope(node.parentElement)
+      const result: DocScopeStore =
+        outer !== undefined ? derived([own, outer], ([$own, $outer]) => withOuter($own, $outer)) : own
+      return result.subscribe(run, invalidate)
+    }
+  }
   const mark = markElement(node, store)
   return {
     update: (scope) => {
       scope = isEmptyScope(scope) ? undefined : scope
       if (isSameScope(current, scope)) return
       current = scope
-      store.set(scope)
+      own.set(scope)
     },
     destroy: mark.destroy
   }

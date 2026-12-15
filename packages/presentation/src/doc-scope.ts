@@ -15,6 +15,7 @@
 
 import contact, { getGuestScopedAccounts, type GuestPeopleScope } from '@hcengineering/contact'
 import core, {
+  type AccountUuid,
   type Class,
   type Client,
   type Doc,
@@ -66,12 +67,29 @@ export async function narrowQueryByDocScope<T extends Doc> (
   scope: DocScope,
   query: DocumentQuery<T>
 ): Promise<DocumentQuery<T>> {
-  const accounts = await getGuestScopedAccounts(client, await getGuestPeopleScope(client, scope))
+  const accounts = (await resolveGuestScope(client, scope))?.accounts
   return accounts !== undefined ? restrictPeopleQuery(query, accounts) : query
 }
 
 /**
- * The scope for `getGuestScopedAccounts`, with the space resolved by the object. Undefined for non-guests.
+ * The closest scope that gives something to narrow by: the scope itself, otherwise the enclosing ones.
+ * E.g. a list row of a document from a system space falls back to the panel the list is shown in.
+ */
+async function resolveGuestScope (
+  client: Client,
+  scope: DocScope
+): Promise<{ people: GuestPeopleScope, accounts: Set<AccountUuid> } | undefined> {
+  for (let current: DocScope | undefined = scope; current !== undefined; current = current.outer) {
+    const people: GuestPeopleScope = { space: await getScopeSpace(client, current), objectId: current.objectId }
+    const accounts = await getGuestScopedAccounts(client, people)
+    if (accounts !== undefined) return { people, accounts }
+  }
+  return undefined
+}
+
+/**
+ * The scope for `getGuestScopedAccounts`, with the space resolved by the object. Undefined for non-guests
+ * and when there is nothing to narrow by.
  */
 export async function getGuestPeopleScope (
   client: Client,
@@ -80,5 +98,5 @@ export async function getGuestPeopleScope (
   if (scope === undefined) return undefined
   const account = getCurrentAccount()
   if (account == null || !isGuestRole(account.role)) return undefined
-  return { space: await getScopeSpace(client, scope), objectId: scope.objectId }
+  return (await resolveGuestScope(client, scope))?.people
 }
