@@ -17,7 +17,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { deviceOptionsStore as deviceInfo, resizeObserver, testing, checkAdaptiveMatching } from '..'
-  import { docScopeRoot, restoreDocScope } from '../doc-scope'
+  import { hostDocScope } from '../doc-scope'
   import { CompAndProps, fitPopupElement, pin } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupAlignment, PopupOptions, PopupPositionElement } from '../types'
 
@@ -35,8 +35,7 @@
   export let popup: CompAndProps
 
   // The popup is mounted outside of its opener: pass the scope of the opener to the content and nested popups
-  const docScope = popup.docScope
-  restoreDocScope(docScope)
+  const docScope = hostDocScope(popup.docScope)
 
   // We should not update props after popup is created using standard mechanism,
   // since they could be used, and any show will update them
@@ -306,7 +305,7 @@
   style:transform={options?.props?.transform}
   data-block-editor-blur="true"
   data-block-cursor-update="true"
-  use:docScopeRoot={docScope}
+  use:docScope.action
   use:resizeObserver={(element) => {
     clientWidth = element.clientWidth
     clientHeight = element.clientHeight

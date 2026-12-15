@@ -53,6 +53,12 @@ export interface DocScopeProvider {
 }
 
 const contextKey = 'doc-scope'
+const hostContextKey = 'doc-scope-host'
+
+// A place mounted outside of its opener (a popup): lets the content declare the scope for the whole place
+interface DocScopeHost {
+  claim: (store: DocScopeStore) => void
+}
 const attribute = 'data-doc-scope'
 
 // Popups are mounted outside of the component tree of their opener, so the Svelte context is lost there.
@@ -86,14 +92,6 @@ function markElement (node: Element | null, store: DocScopeStore): { destroy: ()
 }
 
 /**
- * Marks the element as the root of an already existing scope, see `DocScopeProvider.action`.
- * @public
- */
-export function docScopeRoot (node: HTMLElement, store: DocScopeStore | undefined): { destroy: () => void } {
-  return store !== undefined ? markElement(node, store) : { destroy: () => {} }
-}
-
-/**
  * Declares the scope for the content of the current component. Must be called during component initialization.
  *
  * While the component has nothing to declare (no space and no object), the scope of the closest host above
@@ -107,6 +105,10 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
   const parent = getDocScope()
   const store: DocScopeStore = parent !== undefined ? derived([own, parent], ([$own, $parent]) => $own ?? $parent) : own
   setContext(contextKey, store)
+  // The outermost provider inside of a popup, e.g. a create dialog, declares the scope of the whole popup,
+  // so pickers opened from any part of it follow the dialog. Providers nested deeper keep to their elements.
+  getContext<DocScopeHost | undefined>(hostContextKey)?.claim(store)
+  setContext(hostContextKey, undefined)
   return {
     store,
     set: (scope) => {
@@ -121,12 +123,48 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
 }
 
 /**
- * Passes an existing scope to the content of the current component, e.g. to a popup.
+ * Makes the current component the root of a place mounted outside of its opener, e.g. a popup.
+ *
+ * The content gets the scope of the opener (`inherited`) until a component inside declares its own with
+ * `provideDocScope`. The returned action marks the root element, so nested popups follow the same scope.
  * Must be called during component initialization.
  * @public
  */
-export function restoreDocScope (store: DocScopeStore | undefined): void {
-  if (store !== undefined) setContext(contextKey, store)
+export function hostDocScope (inherited: DocScopeStore | undefined): {
+  action: (node: HTMLElement) => { destroy: () => void }
+} {
+  let store = inherited
+  let node: HTMLElement | undefined
+  let mark: { destroy: () => void } | undefined
+  const apply = (): void => {
+    mark?.destroy()
+    mark = node !== undefined && store !== undefined ? markElement(node, store) : undefined
+  }
+  if (inherited !== undefined) setContext(contextKey, inherited)
+  let claimed = false
+  const host: DocScopeHost = {
+    claim: (own) => {
+      // The first provider wins: it is the outermost one, or the first of the siblings
+      if (claimed) return
+      claimed = true
+      store = own
+      apply()
+    }
+  }
+  setContext(hostContextKey, host)
+  return {
+    action: (element) => {
+      node = element
+      apply()
+      return {
+        destroy: () => {
+          mark?.destroy()
+          mark = undefined
+          node = undefined
+        }
+      }
+    }
+  }
 }
 
 /**

@@ -323,4 +323,58 @@ test.describe('Guest people scoped to the space', () => {
       await b.context.close()
     }
   })
+
+  test('Assignee picker in a new issue follows the selected project', async ({ browser }) => {
+    const { page, context } = await openTrackerAsGuest(browser)
+    try {
+      await newIssueButton(page).click()
+      const issuesPage = new IssuesPage(page)
+
+      // The picker is a popup opened from a popup: the people come from the project selected in the form.
+      await issuesPage.buttonPopupCreateNewIssueProject().click()
+      await issuesPage.selectMenuItem(page, projectA, true)
+      await issuesPage.buttonPopupCreateNewIssueAssignee().click()
+      // Positive and negative checks come from the same render of the full list.
+      await expect(issuesPage.selectPopupListItem(OWNER_NAME)).toBeVisible()
+      await expect(issuesPage.selectPopupListItem(guestName)).toBeVisible()
+      await expect(issuesPage.selectPopupListItem(B_ONLY_NAME)).toHaveCount(0)
+      // Selecting closes the picker without closing the form.
+      await issuesPage.selectPopupListItem(OWNER_NAME).click()
+
+      await issuesPage.buttonPopupCreateNewIssueProject().click()
+      await issuesPage.selectMenuItem(page, projectB, true)
+      await issuesPage.buttonPopupCreateNewIssueAssignee().click()
+      await expect(issuesPage.selectPopupListItem(B_ONLY_NAME)).toBeVisible()
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('People of other spaces are still found outside of a space', async ({ browser }) => {
+    // No space around the search: the list is limited by the server only, so a person the guest shares
+    // any space with is found. Together with the tests above it proves the narrowing comes from the place.
+    const { page, context } = await openTrackerAsGuest(browser)
+    try {
+      const spotlight = new SpotlightPopup(page)
+      await spotlight.open()
+      await spotlight.fillSearchInput(B_ONLY_NAME)
+      await expect(spotlight.searchResult(B_ONLY_NAME).first()).toBeVisible()
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('Regular user is offered everybody in a space', async ({ browser }) => {
+    // The same channel where the guest is not offered the person: only guests are narrowed.
+    const { page, context } = await openAsOwner(browser)
+    try {
+      const location = encodeURIComponent(`${channelA}|${CHANNEL}`)
+      await (await page.goto(`${PlatformURI}/workbench/${PlatformWs}/chunter/${location}`))?.finished()
+      const input = (): Locator => new ChannelPage(page).inputMessage()
+      await expect(input()).toBeVisible()
+      await checkMentions(page, input, true)
+    } finally {
+      await context.close()
+    }
+  })
 })
