@@ -16,7 +16,7 @@
   import core, { Class, Doc, Ref, Space, WithLookup } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { getClient, reduceCalls } from '@hcengineering/presentation'
-  import { AnyComponent, Component, resolvedLocationStore } from '@hcengineering/ui'
+  import { AnyComponent, Component, provideDocScope, resolvedLocationStore } from '@hcengineering/ui'
   import view, { ViewOptions, Viewlet } from '@hcengineering/view'
   import {
     activeViewlet,
@@ -31,6 +31,10 @@
   import SpaceHeader from './SpaceHeader.svelte'
 
   export let currentSpace: Ref<Space> | undefined
+
+  // Filters and pickers of the view, popups included, work with the current space
+  const docScope = provideDocScope()
+  $: docScope.set(currentSpace !== undefined ? { space: currentSpace } : undefined)
   export let currentView: ViewConfiguration | undefined
   export let createItemDialog: AnyComponent | undefined = undefined
   export let createItemLabel: IntlString | undefined = undefined
@@ -125,3 +129,5 @@
     <SpaceContent space={space._id} {_class} {createItemDialog} {viewOptions} {createItemLabel} bind:search {viewlet} />
   {/if}
 {/if}
+<!-- The view has no root element: marks the parent as the root of the scope -->
+<div style:display="none" use:docScope.parentAction />

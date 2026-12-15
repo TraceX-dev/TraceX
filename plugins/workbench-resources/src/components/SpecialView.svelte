@@ -27,6 +27,7 @@
     IModeSelector,
     Loading,
     ModeSelector,
+    provideDocScope,
     SearchInput,
     showPopup
   } from '@hcengineering/ui'
@@ -47,6 +48,10 @@
 
   export let _class: Ref<Class<Doc>>
   export let space: Ref<Space> | undefined = undefined
+
+  // Filters and pickers of the view, popups included, work with the space of the view
+  const docScope = provideDocScope()
+  $: docScope.set(space !== undefined ? { space } : undefined)
   export let icon: Asset | AnySvelteComponent | ComponentType | undefined = undefined
   export let iconProps: any | undefined = undefined
   export let label: IntlString
@@ -259,3 +264,5 @@
     />
   {/if}
 {/if}
+<!-- The view has no root element: marks the parent as the root of the scope -->
+<div style:display="none" use:docScope.parentAction />

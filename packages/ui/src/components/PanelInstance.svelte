@@ -14,10 +14,12 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import type { Class, Doc, Ref } from '@hcengineering/core'
   import { getResourceC } from '@hcengineering/platform'
   import { afterUpdate, onMount } from 'svelte'
 
   import { deviceOptionsStore as deviceInfo, resizeObserver } from '..'
+  import { provideDocScope } from '../doc-scope'
   import { closePanel, PanelProps, panelstore } from '../panelup'
   import { fitPopupElement, popupstore } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupOptions } from '../types'
@@ -51,6 +53,12 @@
   let keepSize: boolean = false
 
   let props: PanelProps | undefined
+
+  // Everything inside of the panel, popups included, works with the opened document
+  const docScope = provideDocScope()
+  $: docScope.set(
+    props != null ? { objectId: props._id as Ref<Doc>, objectClass: props._class as Ref<Class<Doc>> } : undefined
+  )
   function _close (): void {
     closePanel()
   }
@@ -181,6 +189,7 @@
     <div
       class="panel-instance"
       bind:this={modalHTML}
+      use:docScope.action
       style:top={options?.props?.top}
       style:bottom={options?.props?.bottom}
       style:left={options?.props?.left}

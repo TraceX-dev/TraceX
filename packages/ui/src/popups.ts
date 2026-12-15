@@ -28,6 +28,7 @@ import type {
 } from './types'
 
 import { Analytics } from '@hcengineering/analytics'
+import { type DocScopeStore, findDocScope } from './doc-scope'
 import { modalStore } from './modals'
 import { reserveZIndex, type ZIndexReservation } from './z-index'
 
@@ -48,6 +49,8 @@ export interface CompAndProps {
     refId?: string
   }
   dock?: boolean
+  // Scope of the place the popup is opened from, see `provideDocScope`
+  docScope?: DocScopeStore
   readonly layer?: ZIndexReservation
 
   // Internal
@@ -158,6 +161,7 @@ export function showPopup (
     id,
     props,
     element: _element,
+    docScope: findDocScope(element instanceof HTMLElement ? element : undefined) ?? findDocScope(anchor),
     onClose: wrapPopupCallback(onClose),
     onUpdate: wrapPopupCallback(onUpdate),
     close: closePopupOp,

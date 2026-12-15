@@ -15,6 +15,7 @@
 // limitations under the License.
 //
 
+import { Analytics } from '@hcengineering/analytics'
 import core, {
   type Account,
   type AnyAttribute,
@@ -55,13 +56,21 @@ import core, {
 } from '@hcengineering/core'
 import { getMetadata, getResource } from '@hcengineering/platform'
 import { LiveQuery as LQ } from '@hcengineering/query'
-import { type AnyComponent, type AnySvelteComponent, getRawCurrentLocation, workspaceId } from '@hcengineering/ui'
+import {
+  type AnyComponent,
+  type AnySvelteComponent,
+  type DocScope,
+  getDocScope,
+  getRawCurrentLocation,
+  workspaceId
+} from '@hcengineering/ui'
 import view, { type AttributeCategory, type AttributeEditor } from '@hcengineering/view'
 import { deepEqual } from 'fast-equals'
 import { onDestroy } from 'svelte'
 import { get, writable } from 'svelte/store'
 
 import { type KeyedAttribute } from '..'
+import { isDocScopeQuery, narrowQueryByDocScope } from './doc-scope'
 import { OptimizeQueryMiddleware, type PresentationPipeline, PresentationPipelineImpl } from './pipeline'
 import plugin, { type ClientHook } from './plugin'
 import { pendingCreatedDocs, UIClient } from './ui-client'
@@ -362,14 +371,32 @@ export class LiveQuery {
   private reqId = 0
   unsubscribe: () => void = () => {}
   clientRecreated = false
+  // Scope of the component the query is created in, see `provideDocScope`
+  private docScope: DocScope | undefined
 
   constructor (noDestroy: boolean = false) {
     if (!noDestroy) {
+      const unsubscribeScope = getDocScope()?.subscribe((scope) => {
+        this.setDocScope(scope)
+      })
       onDestroy(() => {
+        unsubscribeScope?.()
         this.unsubscribe()
       })
     } else {
       globalQueries.push(this)
+    }
+  }
+
+  private setDocScope (scope: DocScope | undefined): void {
+    const changed = !deepEqual(scope, this.docScope)
+    this.docScope = scope
+    if (!changed || this.oldClass === undefined || this.oldQuery === undefined || this.oldCallback === undefined) {
+      return
+    }
+    // The scope has changed, e.g. another space is selected in a dialog: queries depending on it run again
+    if (pipeline !== undefined && isDocScopeQuery(client.getHierarchy(), this.oldClass, this.oldQuery)) {
+      this.doQuery(++this.reqId, this.oldClass, this.oldQuery, this.oldCallback, this.oldOptions)
     }
   }
 
@@ -417,7 +444,51 @@ export class LiveQuery {
 
       return
     }
-    const piplineQuery = pipeline.subscribe(_class, query, options, () => {
+    const scope = this.docScope
+    if (scope === undefined || !isDocScopeQuery(client.getHierarchy(), _class, query)) {
+      this.subscribeQuery(id, _class, query, query, callback, options)
+      return
+    }
+
+    // The scope is resolved asynchronously: remember the request, so it can be refreshed or cancelled meanwhile
+    this.unsubscribe()
+    this.oldCallback = callback
+    this.oldClass = _class
+    this.oldOptions = options
+    this.oldQuery = query
+    this.unsubscribe = () => {
+      this.reqId++
+      this.oldCallback = undefined
+      this.oldClass = undefined
+      this.oldOptions = undefined
+      this.oldQuery = undefined
+      this.unsubscribe = () => {}
+    }
+    void narrowQueryByDocScope(client, scope, query)
+      .catch((err) => {
+        Analytics.handleError(err)
+        return query
+      })
+      .then((narrowed) => {
+        if (id !== this.reqId) return
+        this.unsubscribe = () => {}
+        this.subscribeQuery(id, _class, query, narrowed, callback, options)
+      })
+  }
+
+  /**
+   * Subscribes to `effectiveQuery`, the requested `query` narrowed by the scope (or the query itself).
+   * The requested one is what the next requests are compared with.
+   */
+  private subscribeQuery<T extends Doc>(
+    id: number,
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    effectiveQuery: DocumentQuery<T>,
+    callback: (result: FindResult<T>) => void | Promise<void>,
+    options: FindOptions<T> | undefined
+  ): void {
+    const piplineQuery = pipeline.subscribe(_class, effectiveQuery, options, () => {
       // Refresh query if pipeline decide it is required.
       this.refreshClient()
     })
@@ -437,7 +508,7 @@ export class LiveQuery {
 
     const unsub = liveQuery.query(
       _class,
-      query,
+      effectiveQuery,
       (result) => {
         // If we have one more request after this one, no need to do something.
         if (id === this.reqId) {
