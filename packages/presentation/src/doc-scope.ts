@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import contact, { getGuestScopedAccounts } from '@hcengineering/contact'
+import contact, { getGuestScopedAccounts, type GuestPeopleScope } from '@hcengineering/contact'
 import core, {
   type Class,
   type Client,
@@ -72,7 +72,20 @@ export async function narrowQueryByDocScope<T extends Doc> (
   scope: DocScope,
   query: DocumentQuery<T>
 ): Promise<DocumentQuery<T>> {
-  const space = await getScopeSpace(client, scope)
-  const accounts = await getGuestScopedAccounts(client, { space, objectId: scope.objectId })
+  const accounts = await getGuestScopedAccounts(client, await getGuestPeopleScope(client, scope))
   return accounts !== undefined ? restrictPeopleQuery(query, accounts) : query
+}
+
+/**
+ * The scope in the form `getGuestScopedAccounts` and `getGuestScopedEmployees` take: with the space resolved
+ * when only the object is known. Undefined when the current account is not a guest, so nothing is narrowed.
+ */
+export async function getGuestPeopleScope (
+  client: Client,
+  scope: DocScope | undefined
+): Promise<GuestPeopleScope | undefined> {
+  if (scope === undefined) return undefined
+  const account = getCurrentAccount()
+  if (account == null || !isGuestRole(account.role)) return undefined
+  return { space: await getScopeSpace(client, scope), objectId: scope.objectId }
 }

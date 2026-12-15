@@ -15,7 +15,7 @@
 
 import type { Class, Doc, Ref, Space } from '@hcengineering/core'
 import { getContext, setContext } from 'svelte'
-import { type Readable, writable } from 'svelte/store'
+import { derived, type Readable, writable } from 'svelte/store'
 
 /**
  * The document or space a part of the UI works with: an opened document, a list of a space, a create dialog.
@@ -63,6 +63,10 @@ function isSameScope (a: DocScope | undefined, b: DocScope | undefined): boolean
   return a?.space === b?.space && a?.objectId === b?.objectId && a?.objectClass === b?.objectClass
 }
 
+function isEmptyScope (scope: DocScope | undefined): boolean {
+  return scope === undefined || (scope.space === undefined && scope.objectId === undefined)
+}
+
 function markElement (node: Element | null, store: DocScopeStore): { destroy: () => void } {
   if (node === null) return { destroy: () => {} }
   const previous = scopeByElement.get(node)
@@ -91,18 +95,25 @@ export function docScopeRoot (node: HTMLElement, store: DocScopeStore | undefine
 
 /**
  * Declares the scope for the content of the current component. Must be called during component initialization.
+ *
+ * While the component has nothing to declare (no space and no object), the scope of the closest host above
+ * stays in effect.
  * @public
  */
 export function provideDocScope (initial?: DocScope): DocScopeProvider {
-  const store = writable<DocScope | undefined>(initial)
-  let current = initial
+  const normalize = (scope: DocScope | undefined): DocScope | undefined => (isEmptyScope(scope) ? undefined : scope)
+  let current = normalize(initial)
+  const own = writable<DocScope | undefined>(current)
+  const parent = getDocScope()
+  const store: DocScopeStore = parent !== undefined ? derived([own, parent], ([$own, $parent]) => $own ?? $parent) : own
   setContext(contextKey, store)
   return {
     store,
     set: (scope) => {
+      scope = normalize(scope)
       if (isSameScope(current, scope)) return
       current = scope
-      store.set(scope)
+      own.set(scope)
     },
     action: (node) => markElement(node, store),
     parentAction: (node) => markElement(node.parentElement, store)
