@@ -371,7 +371,7 @@ export class LiveQuery {
   private reqId = 0
   unsubscribe: () => void = () => {}
   clientRecreated = false
-  // Scope of the component the query is created in, see `provideDocScope`
+  // See `provideDocScope`
   private docScope: DocScope | undefined
 
   constructor (noDestroy: boolean = false) {
@@ -394,7 +394,7 @@ export class LiveQuery {
     if (!changed || this.oldClass === undefined || this.oldQuery === undefined || this.oldCallback === undefined) {
       return
     }
-    // The scope has changed, e.g. another space is selected in a dialog: queries depending on it run again
+    // Scope changed: rerun the query if it depends on it
     if (pipeline !== undefined && isDocScopeQuery(client.getHierarchy(), this.oldClass, this.oldQuery)) {
       this.doQuery(++this.reqId, this.oldClass, this.oldQuery, this.oldCallback, this.oldOptions)
     }
@@ -450,7 +450,7 @@ export class LiveQuery {
       return
     }
 
-    // The scope is resolved asynchronously: remember the request, so it can be refreshed or cancelled meanwhile
+    // Resolved asynchronously: keep the request, so it can be refreshed or cancelled meanwhile
     this.unsubscribe()
     this.oldCallback = callback
     this.oldClass = _class
@@ -476,10 +476,7 @@ export class LiveQuery {
       })
   }
 
-  /**
-   * Subscribes to `effectiveQuery`, the requested `query` narrowed by the scope (or the query itself).
-   * The requested one is what the next requests are compared with.
-   */
+  // `query` is the requested one, `effectiveQuery` is the subscribed one (narrowed by the scope)
   private subscribeQuery<T extends Doc>(
     id: number,
     _class: Ref<Class<T>>,

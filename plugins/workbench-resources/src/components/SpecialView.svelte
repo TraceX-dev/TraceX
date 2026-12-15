@@ -49,7 +49,7 @@
   export let _class: Ref<Class<Doc>>
   export let space: Ref<Space> | undefined = undefined
 
-  // Filters and pickers of the view, popups included, work with the space of the view
+  // Scope: the space of the view
   const docScope = provideDocScope()
   $: docScope.set(space !== undefined ? { space } : undefined)
   export let icon: Asset | AnySvelteComponent | ComponentType | undefined = undefined
@@ -264,5 +264,5 @@
     />
   {/if}
 {/if}
-<!-- The view has no root element: marks the parent as the root of the scope -->
+<!-- No root element: marks the parent as the scope root -->
 <div style:display="none" use:docScope.parentAction />

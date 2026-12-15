@@ -8,7 +8,7 @@
 
   import { $controlledDocument as controlledDocument, addDocumentCommentFx } from '../../../stores/editors/document'
 
-  // Mentions of the comment work with the commented document
+  // Scope: the commented document
   const docScope = provideDocScope()
   $: docScope.set({ space: $controlledDocument?.space, objectId: $controlledDocument?._id })
 

@@ -49,7 +49,7 @@ export interface CompAndProps {
     refId?: string
   }
   dock?: boolean
-  // Scope of the place the popup is opened from, see `provideDocScope`
+  // Scope of the opener, see `provideDocScope`
   docScope?: DocScopeStore
   readonly layer?: ZIndexReservation
 

@@ -330,7 +330,7 @@ test.describe('Guest people scoped to the space', () => {
       await newIssueButton(page).click()
       const issuesPage = new IssuesPage(page)
 
-      // The picker is a popup opened from a popup: the people come from the project selected in the form.
+      // A popup opened from a popup: people come from the selected project.
       await issuesPage.buttonPopupCreateNewIssueProject().click()
       await issuesPage.selectMenuItem(page, projectA, true)
       await issuesPage.buttonPopupCreateNewIssueAssignee().click()
@@ -351,8 +351,7 @@ test.describe('Guest people scoped to the space', () => {
   })
 
   test('People of other spaces are still found outside of a space', async ({ browser }) => {
-    // No space around the search: the list is limited by the server only, so a person the guest shares
-    // any space with is found. Together with the tests above it proves the narrowing comes from the place.
+    // No scope: limited by the server only, so anybody sharing a space with the guest is found.
     const { page, context } = await openTrackerAsGuest(browser)
     try {
       const spotlight = new SpotlightPopup(page)
@@ -365,7 +364,7 @@ test.describe('Guest people scoped to the space', () => {
   })
 
   test('Regular user is offered everybody in a space', async ({ browser }) => {
-    // The same channel where the guest is not offered the person: only guests are narrowed.
+    // Only guests are narrowed: the same channel as in the guest test.
     const { page, context } = await openAsOwner(browser)
     try {
       const location = encodeURIComponent(`${channelA}|${CHANNEL}`)

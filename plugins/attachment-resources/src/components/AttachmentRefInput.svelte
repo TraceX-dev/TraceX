@@ -62,7 +62,7 @@
   export let _class: Ref<Class<Doc>>
   export let docId: Ref<Doc> | undefined = undefined
 
-  // Mentions and pickers of the input work with the object the message is written to
+  // Scope: the object the message is written to
   const docScope = provideDocScope()
   $: docScope.set({ space, objectId: docId })
   export let docClass: Ref<Class<Doc>> | undefined = undefined

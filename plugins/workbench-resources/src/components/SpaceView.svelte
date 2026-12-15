@@ -32,7 +32,7 @@
 
   export let currentSpace: Ref<Space> | undefined
 
-  // Filters and pickers of the view, popups included, work with the current space
+  // Scope: the current space
   const docScope = provideDocScope()
   $: docScope.set(currentSpace !== undefined ? { space: currentSpace } : undefined)
   export let currentView: ViewConfiguration | undefined
@@ -129,5 +129,5 @@
     <SpaceContent space={space._id} {_class} {createItemDialog} {viewOptions} {createItemLabel} bind:search {viewlet} />
   {/if}
 {/if}
-<!-- The view has no root element: marks the parent as the root of the scope -->
+<!-- No root element: marks the parent as the scope root -->
 <div style:display="none" use:docScope.parentAction />

@@ -38,11 +38,8 @@ function isDerived (hierarchy: Hierarchy, _class: Ref<Class<Doc>>, base: Ref<Cla
 }
 
 /**
- * Tells if the result of the query depends on the scope it is made in (see `DocScope`).
- *
- * For now these are only the lists of people offered to guests: a guest is offered the people related to the
- * place it works in, not everybody it is allowed to see. Any picker, filter or list made with `createQuery`
- * gets this without knowing about guests.
+ * Tells if the result of the query depends on its `DocScope`.
+ * For now: lists of people for guests, which are narrowed to the people of the scope.
  */
 export function isDocScopeQuery (hierarchy: Hierarchy, _class: Ref<Class<Doc>>, query: DocumentQuery<Doc>): boolean {
   const account = getCurrentAccount()
@@ -61,11 +58,8 @@ async function getScopeSpace (client: Client, scope: DocScope): Promise<Ref<Spac
 }
 
 /**
- * Narrows a query matching `isDocScopeQuery` to the scope.
- *
- * The people are resolved by `getGuestScopedAccounts`: the guest, members and owners of the space and
- * collaborators of the object. The query is returned as is when there is nothing to narrow by, so the list
- * stays limited by the server only.
+ * Narrows a query matching `isDocScopeQuery` to the people of the scope (see `getGuestScopedAccounts`).
+ * Returns the query as is when there is nothing to narrow by.
  */
 export async function narrowQueryByDocScope<T extends Doc> (
   client: Client,
@@ -77,8 +71,7 @@ export async function narrowQueryByDocScope<T extends Doc> (
 }
 
 /**
- * The scope in the form `getGuestScopedAccounts` and `getGuestScopedEmployees` take: with the space resolved
- * when only the object is known. Undefined when the current account is not a guest, so nothing is narrowed.
+ * The scope for `getGuestScopedAccounts`, with the space resolved by the object. Undefined for non-guests.
  */
 export async function getGuestPeopleScope (
   client: Client,

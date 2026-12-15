@@ -130,7 +130,7 @@
 
   let _space = draft?.space ?? space
 
-  // Pickers and mentions of the form work with the selected project
+  // Scope: the selected project
   const docScope = provideDocScope()
   $: docScope.set(_space !== undefined ? { space: _space } : undefined)
   // let project: Project | undefined

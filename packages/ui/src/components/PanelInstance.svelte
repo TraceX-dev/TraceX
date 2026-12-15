@@ -54,7 +54,7 @@
 
   let props: PanelProps | undefined
 
-  // Everything inside of the panel, popups included, works with the opened document
+  // Scope: the opened document
   const docScope = provideDocScope()
   $: docScope.set(
     props != null ? { objectId: props._id as Ref<Doc>, objectClass: props._class as Ref<Class<Doc>> } : undefined

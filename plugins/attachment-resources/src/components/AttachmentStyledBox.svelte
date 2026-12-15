@@ -51,7 +51,7 @@
   export let space: Ref<Space> | undefined = undefined
   export let _class: Ref<Class<Doc>> | undefined = undefined
 
-  // Mentions and pickers of the editor work with the edited object
+  // Scope: the edited object
   const docScope = provideDocScope()
   $: docScope.set({ space, objectId })
   export let content: Markup = EmptyMarkup

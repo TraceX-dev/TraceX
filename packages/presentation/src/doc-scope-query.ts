@@ -16,19 +16,19 @@
 import type { AccountUuid, Doc, DocumentQuery } from '@hcengineering/core'
 
 /**
- * A query that lists people, in contrast to a query for known ones (by `_id` or `personUuid`), which resolves
- * people already referenced from somewhere, e.g. the current value of a picker, and must not be narrowed.
+ * A query that lists people. Queries for known ones (by `_id` or `personUuid`) resolve people already
+ * referenced, e.g. the value of a picker, and must not be narrowed.
  */
 export function isPeopleListQuery (query: DocumentQuery<Doc>): boolean {
   const { _id, personUuid } = query as Record<string, unknown>
   if (typeof _id === 'string' || typeof personUuid === 'string') return false
-  // An explicit set of documents is the choice of the caller
+  // An explicit set is the choice of the caller
   if (_id !== null && typeof _id === 'object' && Array.isArray((_id as Record<string, unknown>).$in)) return false
   return true
 }
 
 /**
- * Limits a query for people to the given accounts, keeping the conditions the query already has.
+ * Limits a query for people to the given accounts, keeping its own conditions.
  */
 export function restrictPeopleQuery<T extends Doc> (
   query: DocumentQuery<T>,

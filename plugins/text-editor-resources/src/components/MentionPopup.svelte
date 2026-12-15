@@ -234,7 +234,7 @@
       console.error('Failed to load people for mention scope', err)
       return undefined
     })
-    // The scope has changed while the popup is open: the items are loaded for the previous one
+    // Scope changed while open: reload the items
     if (reload) void updateItems(query)
   }
 

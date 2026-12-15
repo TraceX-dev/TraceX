@@ -41,15 +41,14 @@
   export let close: () => void
   export let editor: Editor | undefined = undefined
 
-  // People suggested to guests are narrowed to the place the editor is in: the closest scope declared around
-  // the editor (see `provideDocScope`), otherwise the object the editor itself is bound to.
-  // The list is mounted outside of the editor, so the scope is found by the editor element.
+  // Guests are suggested people of the closest scope around the editor (found by its element: the list is
+  // mounted outside of it), otherwise of the object the editor is bound to.
   $: editorContext = editor !== undefined ? editorContextPluginKey.getState(editor.state) : undefined
   $: hostScope = getHostScope(editor)
   $: void updatePeopleScope($hostScope, editorContext)
 
   let peopleScope: GuestPeopleScope | undefined
-  // Suggestions wait for the scope, so a guest is not shown everybody for a moment
+  // Wait for the scope: a guest must not see everybody for a moment
   let peopleScopeReady = false
   let peopleScopeRequest = 0
 
