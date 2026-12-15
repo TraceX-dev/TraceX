@@ -28,7 +28,7 @@ import type {
 } from './types'
 
 import { Analytics } from '@hcengineering/analytics'
-import { type DocScopeStore, findDocScope } from './doc-scope'
+import { type DocScopeStore, findDocScope } from './doc-scope-element'
 import { modalStore } from './modals'
 import { reserveZIndex, type ZIndexReservation } from './z-index'
 

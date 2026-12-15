@@ -13,27 +13,18 @@
 // limitations under the License.
 //
 
-import type { Class, Doc, Ref, Space } from '@hcengineering/core'
 import { getContext, setContext } from 'svelte'
-import { derived, type Readable, writable } from 'svelte/store'
+import { derived, writable } from 'svelte/store'
+import {
+  type DocScope,
+  type DocScopeStore,
+  isEmptyScope,
+  isSameScope,
+  markElement,
+  withOuter
+} from './doc-scope-element'
 
-/**
- * The document or space a part of the UI works with. Declared by the hosting component (`provideDocScope`)
- * and seen by everything inside, popups included; queries use it to narrow what is offered to the user.
- * @public
- */
-export interface DocScope {
-  space?: Ref<Space>
-  objectId?: Ref<Doc>
-  objectClass?: Ref<Class<Doc>>
-  // Scope of the enclosing host: used when this one gives nothing to narrow by
-  outer?: DocScope
-}
-
-/**
- * @public
- */
-export type DocScopeStore = Readable<DocScope | undefined>
+export { type DocScope, type DocScopeStore, docScopeOf, findDocScope } from './doc-scope-element'
 
 /**
  * @public
@@ -49,48 +40,10 @@ export interface DocScopeProvider {
 
 const contextKey = 'doc-scope'
 const hostContextKey = 'doc-scope-host'
-const attribute = 'data-doc-scope'
 
 // A popup root: lets the content declare the scope of the whole popup
 interface DocScopeHost {
   claim: (store: DocScopeStore) => void
-}
-
-// Popups are mounted outside of their opener and lose its Svelte context:
-// the scope is found by the closest marked ancestor of the popup anchor.
-// Several providers may mark the same element: the last one is in effect.
-const scopesByElement = new WeakMap<Element, DocScopeStore[]>()
-
-function isSameScope (a: DocScope | undefined, b: DocScope | undefined): boolean {
-  return a?.space === b?.space && a?.objectId === b?.objectId && a?.objectClass === b?.objectClass
-}
-
-function isEmptyScope (scope: DocScope | undefined): boolean {
-  return scope === undefined || (scope.space === undefined && scope.objectId === undefined)
-}
-
-function withOuter (own: DocScope | undefined, outer: DocScope | undefined): DocScope | undefined {
-  if (own === undefined) return outer
-  return outer !== undefined ? { ...own, outer } : own
-}
-
-function markElement (node: Element | null, store: DocScopeStore): { destroy: () => void } {
-  if (node === null) return { destroy: () => {} }
-  const stores = scopesByElement.get(node) ?? []
-  stores.push(store)
-  scopesByElement.set(node, stores)
-  node.setAttribute(attribute, '')
-  return {
-    destroy: () => {
-      const index = stores.lastIndexOf(store)
-      if (index === -1) return
-      stores.splice(index, 1)
-      if (stores.length === 0 && scopesByElement.get(node) === stores) {
-        scopesByElement.delete(node)
-        node.removeAttribute(attribute)
-      }
-    }
-  }
 }
 
 /**
@@ -165,49 +118,9 @@ export function hostDocScope (inherited: DocScopeStore | undefined): {
 }
 
 /**
- * Action declaring the scope of a single element, e.g. a row of a list: popups opened from it get the scope.
- * @public
- */
-export function docScopeOf (
-  node: HTMLElement,
-  scope: DocScope | undefined
-): { update: (scope: DocScope | undefined) => void, destroy: () => void } {
-  let current = isEmptyScope(scope) ? undefined : scope
-  const own = writable<DocScope | undefined>(current)
-  // The enclosing scope is looked up on subscription: hosts above may be marked after the element is mounted
-  const store: DocScopeStore = {
-    subscribe: (run, invalidate) => {
-      const outer = findDocScope(node.parentElement)
-      const result: DocScopeStore =
-        outer !== undefined ? derived([own, outer], ([$own, $outer]) => withOuter($own, $outer)) : own
-      return result.subscribe(run, invalidate)
-    }
-  }
-  const mark = markElement(node, store)
-  return {
-    update: (scope) => {
-      scope = isEmptyScope(scope) ? undefined : scope
-      if (isSameScope(current, scope)) return
-      current = scope
-      own.set(scope)
-    },
-    destroy: mark.destroy
-  }
-}
-
-/**
  * Scope of the closest host. Must be called during component initialization.
  * @public
  */
 export function getDocScope (): DocScopeStore | undefined {
   return getContext<DocScopeStore | undefined>(contextKey)
-}
-
-/**
- * Scope of the closest marked ancestor of the element.
- * @public
- */
-export function findDocScope (element: Element | null | undefined): DocScopeStore | undefined {
-  const root = element?.closest?.(`[${attribute}]`)
-  return root != null ? scopesByElement.get(root)?.at(-1) : undefined
 }
