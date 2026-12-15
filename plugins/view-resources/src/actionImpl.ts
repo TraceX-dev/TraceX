@@ -42,6 +42,7 @@ import { markupToMarkdown } from '@hcengineering/text-markdown'
 import {
   type AnyComponent,
   type AnySvelteComponent,
+  type DocScope,
   type PopupAlignment,
   type PopupPosAlignment,
   closeTooltip,
@@ -308,7 +309,21 @@ async function Join (object: Space | Space[]): Promise<void> {
 }
 
 async function Move (docs: Doc | Doc[]): Promise<void> {
-  showPopup(MoveView, { selected: docs })
+  showPopup(MoveView, { selected: docs }, undefined, undefined, undefined, getPopupOptions(docs))
+}
+
+/**
+ * Popups of actions work with the documents the action is called for, also when it is called from the keyboard
+ * and there is no element to take the scope from. Documents of different spaces give no scope.
+ */
+function getPopupOptions (doc: Doc | Doc[] | undefined): { category: string, overlay: boolean, docScope?: DocScope } {
+  const docs = Array.isArray(doc) ? doc : doc !== undefined ? [doc] : []
+  const options = { category: 'popup', overlay: true }
+  const space = docs[0]?.space
+  if (space === undefined || docs.some((it) => it.space !== space)) return options
+  return docs.length === 1
+    ? { ...options, docScope: { space, objectId: docs[0]._id, objectClass: docs[0]._class } }
+    : { ...options, docScope: { space } }
 }
 
 let $focusStore: FocusSelection
@@ -525,7 +540,7 @@ async function ShowPopup (
     }
   }
 
-  showPopup(props.component, cprops, element)
+  showPopup(props.component, cprops, element, undefined, undefined, getPopupOptions(docs))
 }
 
 /**
@@ -593,7 +608,9 @@ async function ShowEditor (
               analyticsProps
             )
           }
-        }
+        },
+        undefined,
+        getPopupOptions(doc)
       )
     }
   }

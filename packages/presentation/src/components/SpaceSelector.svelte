@@ -15,7 +15,14 @@
 <script lang="ts">
   import { Class, DocumentQuery, FindOptions, Ref, Space } from '@hcengineering/core'
   import { Asset, IntlString } from '@hcengineering/platform'
-  import { AnyComponent, AnySvelteComponent, ButtonKind, ButtonShape, ButtonSize } from '@hcengineering/ui'
+  import {
+    AnyComponent,
+    AnySvelteComponent,
+    ButtonKind,
+    ButtonShape,
+    ButtonSize,
+    provideDocScope
+  } from '@hcengineering/ui'
   import { ComponentType, createEventDispatcher } from 'svelte'
   import { ObjectCreate } from '../types'
   import SpaceSelect from './SpaceSelect.svelte'
@@ -43,6 +50,10 @@
 
   export let create: ObjectCreate | undefined = undefined
   const dispatch = createEventDispatcher()
+
+  // Scope: the selected space. In a dialog it becomes the scope of the whole dialog (the first provider wins).
+  const docScope = provideDocScope()
+  $: docScope.set(space !== undefined ? { space } : undefined)
   let oldSpace = space
   $: if (oldSpace !== space) {
     oldSpace = space

@@ -76,7 +76,6 @@
     FocusHandler,
     IconAttachment,
     Label,
-    provideDocScope,
     showPopup,
     themeStore
   } from '@hcengineering/ui'
@@ -129,10 +128,6 @@
   const parentQuery = createQuery()
 
   let _space = draft?.space ?? space
-
-  // Scope: the selected project
-  const docScope = provideDocScope()
-  $: docScope.set(_space !== undefined ? { space: _space } : undefined)
   // let project: Project | undefined
   let object = getDefaultObjectFromDraft() ?? getDefaultObject(id)
   let isAssigneeTouched = false

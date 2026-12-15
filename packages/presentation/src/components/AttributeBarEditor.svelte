@@ -17,7 +17,7 @@
 <script lang="ts">
   import core, { type Class, type Doc, type Ref } from '@hcengineering/core'
   import type { AnySvelteComponent, ButtonKind, ButtonSize } from '@hcengineering/ui'
-  import { Icon, Label, tooltip } from '@hcengineering/ui'
+  import { Icon, Label, provideDocScope, tooltip } from '@hcengineering/ui'
   import { isEmptyMarkup } from '@hcengineering/text'
   import view from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
@@ -44,6 +44,10 @@
   const hierarchy = client.getHierarchy()
   const dispatch = createEventDispatcher()
   let editor: AnySvelteComponent | undefined
+
+  // Scope: the edited object
+  const docScope = provideDocScope()
+  $: docScope.set({ space: object.space, objectId: object._id, objectClass: object._class })
 
   function onChange (value: any): void {
     const doc = object as Doc
@@ -105,7 +109,7 @@
         {/if}
       {/if}
     </span>
-    <div class="flex flex-grow min-w-0">
+    <div class="flex flex-grow min-w-0" use:docScope.action>
       <svelte:component
         this={editor}
         readonly={isReadonly}
@@ -129,7 +133,7 @@
       />
     </div>
   {:else}
-    <div style="grid-column: 1/3;" class:required-empty={isRequiredAndEmpty}>
+    <div style="grid-column: 1/3;" class:required-empty={isRequiredAndEmpty} use:docScope.action>
       <svelte:component
         this={editor}
         type={attribute?.type}

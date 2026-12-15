@@ -15,7 +15,7 @@
 
 import { getResource } from '@hcengineering/platform'
 import { type ComponentType } from 'svelte'
-import { derived, get } from 'svelte/store'
+import { derived, get, readable } from 'svelte/store'
 import type {
   AnyComponent,
   AnySvelteComponent,
@@ -28,7 +28,7 @@ import type {
 } from './types'
 
 import { Analytics } from '@hcengineering/analytics'
-import { type DocScopeStore, findDocScope } from './doc-scope-element'
+import { type DocScope, type DocScopeStore, findDocScope, withOuter } from './doc-scope-element'
 import { modalStore } from './modals'
 import { reserveZIndex, type ZIndexReservation } from './z-index'
 
@@ -118,6 +118,15 @@ function wrapPopupCallback (
   }
 }
 
+function getPopupDocScope (
+  element: PopupAlignment | undefined,
+  explicit: DocScope | undefined
+): DocScopeStore | undefined {
+  const inherited = element instanceof HTMLElement ? findDocScope(element) : undefined
+  if (explicit === undefined) return inherited
+  return readable(withOuter(explicit, inherited !== undefined ? get(inherited) : undefined))
+}
+
 export function showPopup (
   component: AnySvelteComponent | AnyComponent | ComponentType,
   props: any,
@@ -130,6 +139,8 @@ export function showPopup (
     fixed?: boolean
     refId?: string
     id?: string
+    // Scope of the documents the popup works with, for popups opened from code, e.g. by an action
+    docScope?: DocScope
   } = {
     category: 'popup',
     overlay: true
@@ -161,7 +172,7 @@ export function showPopup (
     id,
     props,
     element: _element,
-    docScope: element instanceof HTMLElement ? findDocScope(element) : undefined,
+    docScope: getPopupDocScope(element, options?.docScope),
     onClose: wrapPopupCallback(onClose),
     onUpdate: wrapPopupCallback(onUpdate),
     close: closePopupOp,
