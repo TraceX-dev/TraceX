@@ -79,21 +79,34 @@ interface MarkState {
   italics?: boolean
   strike?: boolean
   underline?: boolean
+  superScript?: boolean
+  subScript?: boolean
   code?: boolean
   link?: string
 }
 
+const LIST_FORMATS: Record<string, (typeof LevelFormat)[keyof typeof LevelFormat] | undefined> = {
+  a: LevelFormat.LOWER_LETTER,
+  A: LevelFormat.UPPER_LETTER,
+  i: LevelFormat.LOWER_ROMAN,
+  I: LevelFormat.UPPER_ROMAN
+}
+
 // Each ordered list gets its own numbering instance, so two separate lists restart
 // at 1 instead of sharing one continuous counter. `level` still drives nesting indent.
-function allocateOrderedNumbering (ctx: DocxCtx): string {
+// The list's own `start` and `type` attributes apply to the level it is rendered at.
+function allocateOrderedNumbering (ctx: DocxCtx, list: MarkupNode, listLevel: number): string {
   const reference = `ordered-${ctx.configs.length}`
+  const start = toPositiveNumber(list.attrs?.start)
+  const format = LIST_FORMATS[String(list.attrs?.type)]
   ctx.configs.push({
     reference,
     levels: [0, 1, 2, 3].map((level) => ({
       level,
-      format: LevelFormat.DECIMAL,
+      format: level === listLevel && format !== undefined ? format : LevelFormat.DECIMAL,
       text: `%${level + 1}.`,
-      alignment: AlignmentType.START
+      alignment: AlignmentType.START,
+      ...(level === listLevel && start !== undefined ? { start: Math.floor(start) } : {})
     }))
   })
   return reference
@@ -175,16 +188,26 @@ function blocksFromContent (content: MarkupNode[], ctx: DocxCtx): Block[] {
   return out
 }
 
+const ALIGNMENTS: Record<string, (typeof AlignmentType)[keyof typeof AlignmentType] | undefined> = {
+  center: AlignmentType.CENTER,
+  right: AlignmentType.RIGHT
+}
+
+function alignmentOf (node: MarkupNode): (typeof AlignmentType)[keyof typeof AlignmentType] | undefined {
+  return ALIGNMENTS[String(node.attrs?.textAlign)]
+}
+
 function appendBlock (out: Block[], node: MarkupNode, ctx: DocxCtx): void {
   switch (node.type) {
     case MarkupNodeType.paragraph:
-      out.push(new Paragraph({ children: inlines(node.content ?? [], ctx) }))
+      out.push(new Paragraph({ children: inlines(node.content ?? [], ctx), alignment: alignmentOf(node) }))
       break
     case MarkupNodeType.heading: {
       const level = Number(node.attrs?.level ?? 1)
       out.push(
         new Paragraph({
           heading: HEADINGS[Math.min(Math.max(level, 1), 6) - 1],
+          alignment: alignmentOf(node),
           children: inlines(node.content ?? [], ctx)
         })
       )
@@ -232,7 +255,7 @@ function appendBlock (out: Block[], node: MarkupNode, ctx: DocxCtx): void {
 }
 
 function appendList (out: Block[], list: MarkupNode, ordered: boolean, level: number, ctx: DocxCtx): void {
-  const reference = ordered ? allocateOrderedNumbering(ctx) : undefined
+  const reference = ordered ? allocateOrderedNumbering(ctx, list, level) : undefined
   for (const item of list.content ?? []) {
     for (const child of item.content ?? []) {
       if (child.type === MarkupNodeType.bullet_list) {
@@ -243,6 +266,7 @@ function appendList (out: Block[], list: MarkupNode, ordered: boolean, level: nu
         out.push(
           new Paragraph({
             children: inlines(child.content ?? [], ctx),
+            alignment: alignmentOf(child),
             ...(reference !== undefined ? { numbering: { reference, level } } : { bullet: { level } })
           })
         )
@@ -339,6 +363,8 @@ function renderTable (node: MarkupNode, ctx: DocxCtx): Table {
   const tableRows = rows.map(
     (row) =>
       new TableRow({
+        // A row of header cells is a header row: repeated on each page, and read back as one.
+        ...(isHeaderRow(row) ? { tableHeader: true } : {}),
         children: (row.content ?? []).map((cell) => {
           const colspan = toSpan(cell.attrs?.colspan)
           const rowspan = toSpan(cell.attrs?.rowspan)
@@ -384,11 +410,12 @@ export function computeColumnWidths (rows: MarkupNode[]): number[] {
 
       const span = toSpan(cell.attrs?.colspan)
       const rowspan = toSpan(cell.attrs?.rowspan)
-      const width = toPositiveNumber(cell.attrs?.colwidth)
-      if (width !== undefined && colWidths[col] === undefined) {
-        colWidths[col] = Math.round(width * PX_TO_DXA)
-      }
+      const widths = cellColumnWidths(cell.attrs?.colwidth)
       for (let i = 0; i < span; i++) {
+        const width = widths[i]
+        if (width !== undefined && colWidths[col + i] === undefined) {
+          colWidths[col + i] = Math.round(width * PX_TO_DXA)
+        }
         carry[col + i] = rowspan
       }
       col += span
@@ -407,6 +434,18 @@ export function computeColumnWidths (rows: MarkupNode[]): number[] {
 function toSpan (value: unknown): number {
   const n = typeof value === 'number' ? value : typeof value === 'string' ? parseInt(value, 10) : NaN
   return Number.isFinite(n) && n > 0 ? n : 1
+}
+
+/**
+ * Widths (px) of the columns a cell spans. The editor stores `colwidth` as one entry per
+ * spanned column; a bare number is accepted for a single column.
+ */
+function cellColumnWidths (value: unknown): Array<number | undefined> {
+  if (Array.isArray(value)) {
+    return value.map(toPositiveNumber)
+  }
+  const single = toPositiveNumber(value)
+  return single !== undefined ? [single] : []
 }
 
 function toPositiveNumber (value: unknown): number | undefined {
@@ -430,6 +469,8 @@ function inlines (content: MarkupNode[], ctx: DocxCtx, inherited: MarkState = {}
         italics: state.italics,
         strike: state.strike,
         underline: state.underline === true ? {} : undefined,
+        superScript: state.superScript,
+        subScript: state.subScript,
         font: state.code === true ? 'Courier New' : undefined
       })
       if (state.link !== undefined && state.link !== '') {
@@ -449,6 +490,11 @@ function inlines (content: MarkupNode[], ctx: DocxCtx, inherited: MarkState = {}
     }
   }
   return runs
+}
+
+function isHeaderRow (row: MarkupNode): boolean {
+  const cells = row.content ?? []
+  return cells.length > 0 && cells.every((cell) => cell.type === MarkupNodeType.table_header)
 }
 
 function makeImageRun (node: MarkupNode, ctx: DocxCtx): ImageRun | undefined {
@@ -474,7 +520,14 @@ function makeImageRun (node: MarkupNode, ctx: DocxCtx): ImageRun | undefined {
   }
 
   const { width, height } = scaleToFit(dimensions.width, dimensions.height, MAX_IMAGE_WIDTH)
-  return new ImageRun({ type, data, transformation: { width, height } })
+  const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''
+  const title = typeof node.attrs?.title === 'string' ? node.attrs.title : ''
+  return new ImageRun({
+    type,
+    data,
+    transformation: { width, height },
+    ...(alt !== '' || title !== '' ? { altText: { name: title, title, description: alt } } : {})
+  })
 }
 
 function docxImageType (type?: string): DocxImageType | undefined {
@@ -516,6 +569,14 @@ function applyMarks (base: MarkState, marks: MarkupMark[]): MarkState {
         break
       case MarkupMarkType.underline:
         state.underline = true
+        break
+      case MarkupMarkType.superscript:
+        state.superScript = true
+        state.subScript = undefined
+        break
+      case MarkupMarkType.subscript:
+        state.subScript = true
+        state.superScript = undefined
         break
       case MarkupMarkType.code:
         state.code = true

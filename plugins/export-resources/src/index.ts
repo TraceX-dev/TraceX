@@ -44,7 +44,12 @@ export { buildTable, exportTable, type TableExportFormat, type TableExportScope 
 export * from './serializers'
 export { default as DocumentImportFormatPopup } from './document/components/DocumentImportFormatPopup.svelte'
 export { default as DocumentImportDiffPopup } from './document/components/DocumentImportDiffPopup.svelte'
-export { exportDocumentContent, importDocumentContent, type DocumentContentTarget } from './document/actions'
+export {
+  exportDocumentContent,
+  importDocumentContent,
+  type DocumentContentTarget,
+  type DocumentImportOptions
+} from './document/actions'
 
 export async function getExportResultTitle (_client: Client, _ref: Ref<Doc>, doc?: Doc): Promise<string> {
   const record = doc as ExportResultRecord | undefined
