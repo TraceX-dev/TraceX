@@ -236,6 +236,9 @@ export class TProcessToDo extends TToDo implements ProcessToDo {
   @Prop(TypeBoolean(), process.string.AskRequired)
     askRequired?: boolean
 
+  @Prop(TypeBoolean(), process.string.AskAllFields)
+    askAllFields?: boolean
+
   group?: string
   completionMode?: 'any' | 'all'
 }

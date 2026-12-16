@@ -32,7 +32,7 @@ import core, {
   type TxResult,
   type TxUpdateDoc
 } from '@hcengineering/core'
-import { getMetadata, translate } from '@hcengineering/platform'
+import { getMetadata } from '@hcengineering/platform'
 import { BasePresentationMiddleware, type PresentationMiddleware } from '@hcengineering/presentation'
 import {
   ExecutionStatus,
@@ -349,25 +349,7 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
       })
       if (execution === undefined) return
 
-      let results = todo.completionMode === 'all' ? [] : (todo.results ?? [])
-      if (results.length > 0) {
-        results = await Promise.all(
-          results.map(async (r) => {
-            if (r.key !== undefined) {
-              const _process = this.client.getModel().findObject(execution.process)
-              if (_process !== undefined) {
-                const attr = this.client.getModel().findAllSync(core.class.Attribute, { name: r.key })[0]
-                if (attr?.label !== undefined) {
-                  const name = await translate(attr.label, {})
-                  return { ...r, name }
-                }
-              }
-            }
-            return r
-          })
-        )
-      }
-
+      const results = todo.completionMode === 'all' ? [] : (todo.results ?? [])
       const context = await requestResult(execution, results, execution.context, todo.description)
 
       const transitions = this.client.getModel().findAllSync(process.class.Transition, {
