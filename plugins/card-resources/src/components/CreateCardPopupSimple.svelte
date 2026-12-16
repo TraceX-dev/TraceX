@@ -28,6 +28,7 @@
   import { canCreateObject } from '@hcengineering/view-resources'
   import card from '../plugin'
   import CreateCardFields from './CreateCardFields.svelte'
+  import { getVisibleCreateData } from '../field-visibility'
 
   export let title: string = ''
   export let type: Ref<MasterTag> | null = card.types.Document
@@ -75,10 +76,11 @@
 
     try {
       creating = true
+      const visibleData = getVisibleCreateData(hierarchy, type, data)
 
       if (extension?.canCreate != null) {
         const fn = await getResource(extension.canCreate)
-        const res = await fn(_space, data)
+        const res = await fn(_space, visibleData)
         if (res === false) {
           dispatch('close')
           return
@@ -88,7 +90,7 @@
         }
       }
 
-      await createCard(type, _space, data, description, _id)
+      await createCard(type, _space, visibleData, description, _id)
 
       dispatch('close', _id)
     } finally {

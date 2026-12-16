@@ -14,7 +14,7 @@
 // limitations under the License.
 //
 
-import core, { type Doc, type Hierarchy } from '@hcengineering/core'
+import core, { type AnyAttribute, type Doc, type Hierarchy } from '@hcengineering/core'
 import { getResource, type IntlString } from '@hcengineering/platform'
 import type { AttributeModel } from '@hcengineering/view'
 import type { ValueFormatter } from '../types'
@@ -92,6 +92,64 @@ describe('formatter/valueFormatter', () => {
     _id: 'card-1',
     _class: 'card:class:Card'
   } as unknown as Doc
+
+  it('keeps an export cell empty while the stored field is hidden', async () => {
+    const field: Partial<AnyAttribute> = {
+      name: 'note',
+      attributeOf: baseCard._class,
+      visibleIf: { decision: 'Reject' }
+    }
+    const column: Partial<AttributeModel> = { key: 'note', attribute: field as AnyAttribute }
+    const card = { ...baseCard, note: 'Saved explanation', decision: 'Accept' }
+    const hierarchy: Partial<Hierarchy> = {
+      findAttribute: () => undefined,
+      getBaseClass: (owner) => owner,
+      getClass: jest.fn(),
+      isDerived: (actual, expected) => actual === expected,
+      classHierarchyMixin: () => undefined
+    }
+    const formatter: ValueFormatter = jest.fn(async () => card.note)
+    const format = (): Promise<string> =>
+      formatValue(
+        column as AttributeModel,
+        card,
+        hierarchy as Hierarchy,
+        card._class,
+        'en',
+        false,
+        undefined,
+        formatter
+      )
+
+    expect(await format()).toBe('')
+    expect(formatter).not.toHaveBeenCalled()
+    card.decision = 'Reject'
+    expect(await format()).toBe('Saved explanation')
+  })
+
+  it('uses the linked card to check visibility of a lookup column', async () => {
+    const field: Partial<AnyAttribute> = {
+      name: 'note',
+      attributeOf: baseCard._class,
+      visibleIf: { decision: 'Reject' }
+    }
+    const column: Partial<AttributeModel> = { key: '$lookup.related.note', attribute: field as AnyAttribute }
+    const related = { ...baseCard, note: 'Related explanation', decision: 'Accept' }
+    const card = { ...baseCard, decision: 'Reject', $lookup: { related } }
+    const hierarchy: Partial<Hierarchy> = {
+      findAttribute: () => undefined,
+      getBaseClass: (owner) => owner,
+      getClass: jest.fn(),
+      isDerived: (actual, expected) => actual === expected,
+      classHierarchyMixin: () => undefined
+    }
+    const format = (): Promise<string> =>
+      formatValue(column as AttributeModel, card, hierarchy as Hierarchy, card._class, 'en')
+
+    expect(await format()).toBe('')
+    related.decision = 'Reject'
+    expect(await format()).toBe('Related explanation')
+  })
 
   it('formats cast property reference values using lookup', async () => {
     const attr = {

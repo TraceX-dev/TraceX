@@ -25,6 +25,7 @@ import core, {
   findProperty,
   generateId,
   getObjectValue,
+  isAttributeVisible,
   matchQuery,
   type Markup,
   type Ref,
@@ -69,6 +70,7 @@ import { showPopup } from '@hcengineering/ui'
 import { type AttributeCategory } from '@hcengineering/view'
 import process from './plugin'
 import { isRequiredValueFilled } from './required-value'
+import { getVisibleResults } from './result-visibility'
 import { resolveSelectionQuery, resolveSelectionSpace } from './selection-space'
 
 export function isTypeEqual (toCheck: any | undefined, attr: Type<any>, bindings?: Record<string, string>): boolean {
@@ -523,7 +525,7 @@ export function getArrayAggregates (
   client: Client,
   arrayElement: Ref<Class<Doc>>,
   to: Ref<Class<Doc>>
-): Ref<ProcessFunction>[] {
+): Array<Ref<ProcessFunction>> {
   return client
     .getModel()
     .findAllSync(process.class.ProcessFunction, { type: 'convert', arrayElement, to })
@@ -540,7 +542,7 @@ export function getDefaultArrayAggregate (client: Client, source: AnyAttribute, 
 export function setArraySourceMode (
   value: SelectedContext,
   mode: Func,
-  aggregates: Ref<ProcessFunction>[]
+  aggregates: Array<Ref<ProcessFunction>>
 ): SelectedContext {
   if (value.sourceFunction?.func === mode.func) return { ...value, sourceFunction: mode }
 
@@ -1021,7 +1023,7 @@ export async function requestResult (
   const targetDoc = isMixin ? h.as(doc, _process.masterTag) : doc
   const rankedResults = results.map((result) => {
     const attr = result.key !== undefined ? h.findAttribute(_process.masterTag, result.key) : undefined
-    return { result, rank: attr !== undefined ? (attr.rank ?? toRank(attr._id) ?? '') : undefined }
+    return { result, attr, rank: attr !== undefined ? (attr.rank ?? toRank(attr._id) ?? '') : undefined }
   })
   rankedResults.sort((a, b) => {
     if (a.rank === undefined) return b.rank === undefined ? 0 : 1
@@ -1029,10 +1031,11 @@ export async function requestResult (
     return a.rank.localeCompare(b.rank)
   })
   const resolvedResults = await Promise.all(
-    rankedResults.map(async ({ result }) => {
+    rankedResults.map(async ({ result, attr }) => {
       const selectionSpace = await resolveSelectionSpace(client, _process, targetDoc, context, result.selectionSpace)
       return {
         ...result,
+        attribute: attr,
         selectionSpace,
         docQuery: await resolveSelectionQuery(client, execution.card, selectionSpace, result.excludeRelation)
       }
@@ -1047,10 +1050,14 @@ export async function requestResult (
       resolve
     )
   })
-  if (values == null || !results.every((result) => isRequiredValueFilled(values[result._id], result.type))) {
+  const visible = values == null ? [] : getVisibleResults(resolvedResults, values, h, targetDoc)
+  if (values == null || !visible.every((result) => isRequiredValueFilled(values[result._id], result.type))) {
     throw new PlatformError(new Status(Severity.ERROR, process.error.ResultNotProvided, {}))
   }
-  return { ...context, ...values }
+  const next = { ...context }
+  for (const result of results) Reflect.deleteProperty(next, result._id)
+  for (const result of visible) next[result._id] = values[result._id]
+  return next
 }
 
 export async function todoTranstionCheck (
@@ -1222,7 +1229,10 @@ export function requiredFieldsFilledCheck (
     doc = hierarchy.as(doc, _process.masterTag)
   }
 
-  return attributes.every(([key, attr]) => isRequiredValueFilled(getObjectValue(key, doc), attr.type))
+  return attributes.every(
+    ([key, attr]) =>
+      !isAttributeVisible(hierarchy, attr, doc) || isRequiredValueFilled(getObjectValue(key, doc), attr.type)
+  )
 }
 
 export async function subProcessesDoneCheck (

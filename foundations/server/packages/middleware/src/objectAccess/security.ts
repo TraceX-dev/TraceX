@@ -67,6 +67,7 @@ import {
   type ObjectAccessState,
   type PendingRoots
 } from './state'
+import { isManager } from '../utils'
 
 const BROADCAST_TARGET = 'objectAccess'
 
@@ -357,8 +358,7 @@ export class ObjectSecurityMiddleware extends BaseMiddleware implements Middlewa
     info: AccessRootInfo,
     cache: AccessCache
   ): Promise<boolean> {
-    if (hasAccountRole(account, AccountRole.Owner)) return true
-    if (info.owners.has(account.uuid)) return true
+    if (isManager(account, info.owners)) return true
     if (!hasAccountRole(account, AccountRole.Maintainer)) return false
     return await this.canRead(ctx, account, info._id, cache)
   }

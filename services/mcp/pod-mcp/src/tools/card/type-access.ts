@@ -11,6 +11,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import card, { type MasterTag, type Tag } from '@hcengineering/card'
 import core, { AccountRole, roleOrder, type Class, type Doc, type Ref, type TxOperations } from '@hcengineering/core'
 
 export class CardTypeError extends Error {
@@ -34,4 +35,13 @@ export function requireCardTypeEditor (role: AccountRole): void {
 export async function findActiveModelClass (client: TxOperations, id: string): Promise<Class<Doc> | undefined> {
   const owner = await client.findOne(core.class.Class, { _id: id as Ref<Class<Doc>>, space: core.space.Model })
   return owner !== undefined && 'removed' in owner && owner.removed === true ? undefined : owner
+}
+
+/** Reads the current card type or tag from the workspace model. */
+export async function findActiveCardType (client: TxOperations, id: string): Promise<MasterTag | Tag> {
+  const owner = await findActiveModelClass(client, id)
+  if (owner?._class !== card.class.MasterTag && owner?._class !== card.class.Tag) {
+    throw new CardTypeError('invalid_card_type_id', 'Use an active card type or tag ID from card_master_tag_details.')
+  }
+  return owner
 }

@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import { DiscussionStatus } from '@hcengineering/chunter'
 import { Type, type Static } from 'typebox'
 import { ClassSummarySchema, DocumentReferenceSchema } from '../shared'
 
@@ -54,6 +55,11 @@ export const ChatSummarySchema = Type.Object(
       )
     ),
     resolved: Type.Optional(Type.Boolean({ description: 'Whether a discussion has been resolved.' })),
+    status: Type.Optional(
+      Type.Enum(Object.values(DiscussionStatus), {
+        description: 'Discussion status: open, waiting (someone is expected to reply) or resolved.'
+      })
+    ),
     parent: Type.Optional(
       Type.With(DocumentReferenceSchema, {
         description:

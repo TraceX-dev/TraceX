@@ -13,6 +13,10 @@
     <path d="M2.2 8h11.6" />
     <path d="M8 2.2c1.6 1.7 2.4 3.6 2.4 5.8S9.6 12.1 8 13.8C6.4 12.1 5.6 10.2 5.6 8S6.4 3.9 8 2.2z" />
   </symbol>
+  <symbol id="waiting" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="8" cy="8" r="5.8" />
+    <path d="M8 4.8V8l2.2 1.5" />
+  </symbol>
   <symbol id="collaborators" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="6" cy="5.5" r="2.5" />
     <path d="M1.5 13c0-2.5 2-4.2 4.5-4.2s4.5 1.7 4.5 4.2" />

@@ -18,7 +18,7 @@
   import { getCurrentAccount } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import { Button, EditBox } from '@hcengineering/ui'
-  import { confirmLeaveSpace } from '@hcengineering/view-resources'
+  import { confirmLeaveSpace, permissions } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import chunter from '../plugin'
   import EditChannelDescriptionAttachments from './EditChannelDescriptionAttachments.svelte'
@@ -28,12 +28,15 @@
   const client = getClient()
   const dispatch = createEventDispatcher()
 
+  // Topic and description are settings of the channel: the server rejects their change by other members.
+  $: readonly = !$permissions.canEditSpace(channel)
+
   function isCommonChannel (channel?: ChunterSpace): channel is Channel {
     return channel?._class === chunter.class.Channel
   }
 
   function onTopicChange (ev: Event) {
-    if (!isCommonChannel(channel)) {
+    if (readonly || !isCommonChannel(channel)) {
       return
     }
     const newTopic = (ev.target as HTMLInputElement).value
@@ -41,7 +44,7 @@
   }
 
   function onDescriptionChange (ev: Event) {
-    if (channel == null) {
+    if (readonly || channel == null) {
       return
     }
     const newDescription = (ev.target as HTMLInputElement).value
@@ -64,13 +67,15 @@
         label={chunter.string.Topic}
         bind:value={channel.topic}
         placeholder={chunter.string.Topic}
-        autoFocus
+        disabled={readonly}
+        autoFocus={!readonly}
         on:change={onTopicChange}
       />
       <EditBox
         label={chunter.string.ChannelDescription}
         bind:value={channel.description}
         placeholder={chunter.string.ChannelDescription}
+        disabled={readonly}
         on:change={onDescriptionChange}
       />
       <Button

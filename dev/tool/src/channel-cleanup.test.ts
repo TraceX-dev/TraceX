@@ -140,6 +140,8 @@ class WorkspaceClient {
   readonly transactions: Tx[] = []
   commitsBeforeFailure: number | undefined
   readonly deletionParticipants = new Set<string>([chunter.class.ChatMessage])
+  /** Records a server trigger removes together with the key record, like notification contexts of a message. */
+  readonly triggers = new Map<string, string[]>()
 
   constructor () {
     const channel = doc('channel-a', chunter.class.Channel, core.space.Space, {
@@ -303,6 +305,9 @@ class WorkspaceClient {
   /** Mirrors the server cascade: removing a document removes what is still attached to it. */
   private remove (id: string): void {
     if (!this.stored.delete(id)) throw new Error(`Removed twice or missing: ${id}`)
+    for (const related of this.triggers.get(id) ?? []) {
+      if (this.stored.has(related)) this.remove(related)
+    }
     for (const child of [...this.stored.values()]) {
       if (Reflect.get(child, 'attachedTo') === id && this.isDerived(child._class, core.class.AttachedDoc)) {
         this.remove(child._id)
@@ -397,6 +402,57 @@ describe('Channel cleanup', () => {
     expect(result.issues.join('\n')).toContain('default workspace channel')
   })
 
+  describe('default channels', () => {
+    const GENERAL = 'chunter:space:General'
+
+    function withGeneral (): WorkspaceClient {
+      const client = new WorkspaceClient()
+      const general = doc(GENERAL, chunter.class.Channel, core.space.Space, {
+        name: 'general',
+        archived: false,
+        private: false,
+        members: ['user-1']
+      })
+      client.add(general)
+      client.add(attached('msg-general', chunter.class.ChatMessage, GENERAL, general, 'messages', { message: SECRET }))
+      return client
+    }
+
+    it('removes a default channel selected by ID only with the explicit option', async () => {
+      const client = withGeneral()
+      const ops = client.operations()
+      const refused = await createChannelCleanupPlan(ops, WORKSPACE, parseChannelCleanupSelection(GENERAL))
+      expect(refused.issues.join()).toContain('--allow-default-channels')
+      const result = await createChannelCleanupPlan(
+        ops,
+        WORKSPACE,
+        parseChannelCleanupSelection(GENERAL, undefined, true)
+      )
+      expect(result.issues).toEqual([])
+      expect(result.selection).toEqual({ ids: [GENERAL], names: [], allowDefaultChannels: true })
+      const saved = parseChannelCleanupPlan(JSON.parse(JSON.stringify(result)))
+      expect(saved.selection.allowDefaultChannels).toBe(true)
+      await applyChannelCleanupPlan(ops, WORKSPACE, saved, OPTIONS)
+      expect(client.stored.has(GENERAL)).toBe(false)
+      expect(client.stored.has('msg-general')).toBe(false)
+      expect(client.stored.has('channel-a')).toBe(true)
+    })
+
+    it('keeps refusing a default channel selected by name', async () => {
+      const result = await createChannelCleanupPlan(
+        withGeneral().operations(),
+        WORKSPACE,
+        parseChannelCleanupSelection('chunter:space:Random', 'general', true)
+      )
+      expect(result.issues.join()).toContain(`${GENERAL} is a default workspace channel`)
+    })
+
+    it('rejects the option without a default channel ID and keeps old plan digests', async () => {
+      expect(() => parseChannelCleanupSelection('channel-a', undefined, true)).toThrow('--allow-default-channels')
+      expect(parseChannelCleanupSelection('channel-a')).toEqual({ ids: ['channel-a'], names: [] })
+    })
+  })
+
   it('removes everything through the transactor in batches and is idempotent', async () => {
     const client = new WorkspaceClient()
     const ops = client.operations()
@@ -410,9 +466,21 @@ describe('Channel cleanup', () => {
     expect(await applyChannelCleanupPlan(ops, WORKSPACE, saved, OPTIONS)).toEqual({
       alreadyApplied: true,
       removed: 0,
+      removedByServer: 0,
       batches: 0
     })
     expect(client.transactions).toHaveLength(count)
+  })
+
+  it('skips planned records that server triggers already removed', async () => {
+    const client = new WorkspaceClient()
+    client.triggers.set('reaction-1', ['update-1', 'ctx-1'])
+    const ops = client.operations()
+    const saved = parseChannelCleanupPlan(await plan(client))
+    const result = await applyChannelCleanupPlan(ops, WORKSPACE, saved, { ...OPTIONS, batchSize: 1 })
+    expect(result).toMatchObject({ alreadyApplied: false, removedByServer: 2, removed: REMOVED.length - 2 })
+    for (const id of REMOVED) expect(client.stored.has(id)).toBe(false)
+    for (const id of RETAINED) expect(client.stored.has(id)).toBe(true)
   })
 
   it('blocks when retained data references removed data', async () => {

@@ -22,6 +22,7 @@ import core, {
   type TxApplyIf
 } from '@hcengineering/core'
 import { getEmbeddedLabel } from '@hcengineering/platform'
+import view from '@hcengineering/view'
 import { fromJsonSchema } from '@modelcontextprotocol/server'
 import { adaptCardTool } from '../tools/card/card-adapters'
 
@@ -31,7 +32,12 @@ const TYPE = 'card-type' as Ref<MasterTag>
 const TAG = 'review-tag' as Ref<Tag>
 const CARD = 'card-id' as Ref<Card>
 const writableCard: Partial<Card> = { _id: CARD, _class: TYPE, space: core.space.Workspace, modifiedOn: 5 }
-const modelTag: Partial<Tag> = { _id: TAG, extends: TYPE, label: getEmbeddedLabel('Review: legal') }
+const modelTag: Partial<Tag> = {
+  _id: TAG,
+  extends: TYPE,
+  label: getEmbeddedLabel('Review: legal'),
+  icon: view.ids.IconWithEmoji
+}
 const tagSchema = {
   type: 'array',
   items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }
@@ -46,8 +52,14 @@ function fixture (active = false): { context: PlatformContext, findAll: jest.Moc
     getAncestors: () => [TYPE],
     getBaseClass: () => TYPE,
     hasMixin: () => active,
+    findClass: () => undefined,
     findAttribute: (_owner, key) => {
-      const attribute: Partial<AnyAttribute> = { showInForm: key === 'legal', showInCreate: false }
+      const attribute: Partial<AnyAttribute> = {
+        showInForm: key === 'legal',
+        showInCreate: false,
+        required: key === 'legal',
+        rank: key === 'legal' ? '0|b:' : '0|a:'
+      }
       return attribute as AnyAttribute
     }
   }
@@ -122,13 +134,16 @@ describe('MCP card adapters', () => {
     expect(tx).not.toHaveBeenCalled()
   })
 
-  it('adds visibility, relation IDs and names only to the MCP card type details', async () => {
+  it('reports ordered field settings, icons, tag parents and relation IDs in MCP card type details', async () => {
     const { context, findAll } = fixture()
     const relation = { _id: 'association', classA: TYPE, classB: TAG, nameA: 'Types', nameB: 'Tags', type: 'N:N' }
     findAll.mockImplementation(async (clazz) => (clazz === core.class.Association ? [relation] : [modelTag]))
     const output = {
       id: TYPE,
-      attributes: [{ key: 'legal', ownerId: TYPE }],
+      attributes: [
+        { key: 'legal', ownerId: TYPE, required: false },
+        { key: 'reviewer', ownerId: TYPE }
+      ],
       tags: [{ id: TAG, label: 'Review: legal', removed: false, attributes: [{ key: 'reviewer', ownerId: TAG }] }]
     }
     const fieldSchema = {
@@ -153,8 +168,19 @@ describe('MCP card adapters', () => {
     await expect(exposed.execute({ masterTagId: TYPE }, context)).resolves.toMatchObject({
       ok: true,
       output: {
-        attributes: [{ key: 'legal', showInForm: true, showInCreate: false }],
-        tags: [{ id: TAG, name: 'Review: legal', parentId: TYPE, attributes: [{ showInForm: false }] }],
+        attributes: [
+          { key: 'reviewer', showInForm: false, mandatory: false },
+          { key: 'legal', showInForm: true, showInCreate: false, mandatory: true, required: false }
+        ],
+        tags: [
+          {
+            id: TAG,
+            name: 'Review: legal',
+            parentId: TYPE,
+            icon: view.ids.IconWithEmoji,
+            attributes: [{ showInForm: false }]
+          }
+        ],
         relations: [{ id: 'association', classA: TYPE, classB: TAG }]
       }
     })

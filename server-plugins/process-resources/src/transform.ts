@@ -23,6 +23,7 @@ import core, {
   type DocumentQuery,
   type Ref,
   type SortingQuery,
+  type Space,
   type Timestamp,
   checkMixinKey,
   getObjectValue,
@@ -197,7 +198,7 @@ export async function RelationAggregate (
   return applyRelationAggregate(rowValues, props.aggregate)
 }
 
-/** Finds references of the requested type in the execution card's current space. */
+/** Finds references of the requested type in the selected space or the execution card's current space. */
 export async function FindObjects (
   value: unknown,
   props: Record<string, unknown>,
@@ -214,6 +215,7 @@ export async function FindObjects (
   const targetCard =
     control.cache.get(execution.card) ?? (await control.client.findOne(cardPlugin.class.Card, { _id: execution.card }))
   if (targetCard === undefined) throw processError(process.error.ObjectNotFound, { _id: execution.card })
+  control.cache.set(execution.card, targetCard)
 
   const rawQuery = props.query ?? {}
   if (typeof rawQuery !== 'object' || Array.isArray(rawQuery) || '$or' in rawQuery) {
@@ -221,12 +223,23 @@ export async function FindObjects (
   }
   const query: DocumentQuery<Doc> = {}
   for (const [key, rawValue] of Object.entries(rawQuery)) {
-    // Space is always owned by the card, including when a saved filter supplies another space.
+    // The search scope is configured separately from the criteria.
     if (key === 'space') continue
     const field = checkMixinKey(resolveAttributeId(definition, key), targetClass, hierarchy)
     query[field] = await resolveFindValue(rawValue, control, execution)
   }
   query.space = targetCard.space
+  if (props.selectionSpace != null) {
+    const selected: unknown =
+      typeof props.selectionSpace === 'string'
+        ? await getContextValue(props.selectionSpace, control, execution)
+        : undefined
+    const space = typeof selected === 'object' && selected !== null && '_id' in selected ? selected._id : selected
+    if (typeof space !== 'string' || space.trim() === '') {
+      throw processError(process.error.RequiredParamsNotProvided, { params: 'selectionSpace' })
+    }
+    query.space = space as Ref<Space>
+  }
 
   let sort: SortingQuery<Doc> | undefined
   if (props.$sort != null) {

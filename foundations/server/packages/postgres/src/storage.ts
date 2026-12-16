@@ -1368,6 +1368,17 @@ abstract class PostgresAdapterBase implements DbAdapter {
           val = Array.isArray(val) ? val.map((it) => (it == null ? null : `${it}`)) : val == null ? null : `${val}`
         }
 
+        if (
+          ((operator === '$in' && type === 'common') || operator === '$nin') &&
+          Array.isArray(val) &&
+          val.includes(null) &&
+          val.every((item) => item == null)
+        ) {
+          const { tlkey } = prepareJsonValue(tkey, '')
+          res.push(`${tlkey} IS ${operator === '$nin' ? 'NOT NULL' : 'NULL'}`)
+          continue
+        }
+
         let valType = inferType(val)
         const { tlkey, arrowCount } = prepareJsonValue(tkey, valType)
         if (arrowCount > 0 && valType === '::text') {

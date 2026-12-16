@@ -84,6 +84,11 @@ type ReadClient = Pick<TxOperations, 'findAll' | 'getHierarchy'>
 export interface ChannelCleanupSelection {
   ids: string[]
   names: string[]
+  /**
+   * Allow the default General and Random channels when they are selected by ID. Present only when true, so plans
+   * made without the option keep their digest.
+   */
+  allowDefaultChannels?: true
 }
 
 export interface ChannelCleanupChannel {
@@ -137,7 +142,10 @@ export interface ApplyChannelCleanupOptions {
 
 export interface ChannelCleanupResult {
   alreadyApplied: boolean
+  /** Records removed by the tool's own transactions. */
   removed: number
+  /** Planned records already removed by server triggers when a related record was removed. */
+  removedByServer: number
   batches: number
 }
 
@@ -193,10 +201,20 @@ function splitList (value: string | undefined): string[] {
   ].sort()
 }
 
-export function parseChannelCleanupSelection (ids?: string, names?: string): ChannelCleanupSelection {
+export function parseChannelCleanupSelection (
+  ids?: string,
+  names?: string,
+  allowDefaultChannels = false
+): ChannelCleanupSelection {
   const selection: ChannelCleanupSelection = { ids: splitList(ids), names: splitList(names) }
   if (selection.ids.length === 0 && selection.names.length === 0) {
     throw new Error('Select channels explicitly with --ids or --names')
+  }
+  if (allowDefaultChannels) {
+    if (!selection.ids.some((id) => PROTECTED_CHANNELS.has(id))) {
+      throw new Error('--allow-default-channels requires a default channel selected explicitly with --ids')
+    }
+    selection.allowDefaultChannels = true
   }
   return selection
 }
@@ -236,8 +254,14 @@ async function resolveChannels (
     if (channel._class !== chunter.class.Channel) {
       issues.push(`${channel._id} is a ${channel._class}, not a channel`)
     }
-    if (PROTECTED_CHANNELS.has(channel._id)) {
-      issues.push(`${channel._id} is a default workspace channel and cannot be removed by this tool`)
+    // A default channel found by name is still refused: removing one must be explicit, by ID.
+    if (
+      PROTECTED_CHANNELS.has(channel._id) &&
+      !(selection.allowDefaultChannels === true && selection.ids.includes(channel._id))
+    ) {
+      issues.push(
+        `${channel._id} is a default workspace channel; select it with --ids and --allow-default-channels to remove it`
+      )
     }
     if (Reflect.get(channel, '__migratedToCard') !== undefined) {
       issues.push(`Channel ${channel._id} was migrated to a card: its migrated messages are not covered by this tool`)
@@ -514,7 +538,7 @@ export function parseChannelCleanupPlan (value: unknown): ChannelCleanupPlanRefe
   return {
     workspaceUuid: plan.workspaceUuid as WorkspaceUuid,
     digest: plan.digest,
-    selection: parseChannelCleanupSelection(ids.join(','), names.join(',')),
+    selection: parseChannelCleanupSelection(ids.join(','), names.join(','), selection.allowDefaultChannels === true),
     removals: plan.removals.map((entry) => {
       const removal = record(entry)
       if (typeof removal.id !== 'string' || removal.id === '' || typeof removal._class !== 'string') {
@@ -559,7 +583,7 @@ export async function applyChannelCleanupPlan (
   if (!Number.isInteger(batchSize) || batchSize < 1) throw new Error('Batch size must be a positive integer')
 
   const present = await countPresent(client, reference.removals)
-  if (present.size === 0) return { alreadyApplied: true, removed: 0, batches: 0 }
+  if (present.size === 0) return { alreadyApplied: true, removed: 0, removedByServer: 0, batches: 0 }
   const resume = options.resume === true
   if (present.size !== reference.removals.length && !resume) {
     throw new Error('Cleanup is partially applied; rerun with --resume to continue the same reviewed plan')
@@ -579,11 +603,18 @@ export async function applyChannelCleanupPlan (
 
   const hierarchy = client.getHierarchy()
   let removed = 0
+  let removedByServer = 0
   let batches = 0
   const levels = [...new Set(plan.removals.map((entry) => entry.depth))].sort((a, b) => b - a)
   for (const level of levels) {
     const atLevel = plan.removals.filter((entry) => entry.depth === level)
-    for (const batch of chunks(atLevel, batchSize)) {
+    for (const planned of chunks(atLevel, batchSize)) {
+      // Server triggers remove some planned records together with others (notification contexts of a removed
+      // message, for example). They are approved by the plan, so skip them instead of failing the guard.
+      const stillPresent = await countPresent(client, planned)
+      const batch = planned.filter((entry) => stillPresent.has(entry.id))
+      removedByServer += planned.length - batch.length
+      if (batch.length === 0) continue
       const operations = client.apply('channel-cleanup')
       for (const entry of batch) {
         const document = documents.get(entry.id)
@@ -613,7 +644,7 @@ export async function applyChannelCleanupPlan (
       }
       if (!(await operations.commit()).result) {
         throw new Error(
-          `Cleanup guards failed after ${removed} removals in ${batches} batches; check the data and rerun with --resume`
+          `Cleanup guards failed after ${removed} removals in ${batches} batches; rerun with --resume to continue`
         )
       }
       removed += batch.length
@@ -625,5 +656,5 @@ export async function applyChannelCleanupPlan (
   if (remaining.size > 0) {
     throw new Error(`Cleanup verification failed: ${[...remaining].slice(0, 10).join(', ')} still exist`)
   }
-  return { alreadyApplied: false, removed, batches }
+  return { alreadyApplied: false, removed, removedByServer, batches }
 }

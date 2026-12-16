@@ -54,6 +54,7 @@
     buildConfigAssociation,
     buildConfigLookup,
     buildModel,
+    isViewAttributeVisible,
     parseRelationAttributeKey,
     resolveRelationTargets,
     restrictionStore
@@ -563,7 +564,7 @@
                     class:align-center={attribute.displayProps?.align === 'center'}
                     class:align-right={attribute.displayProps?.align === 'right'}
                   >
-                    {#if !cell}
+                    {#if !cell && isViewAttributeVisible(attribute, object, hierarchy)}
                       <div class="antiTable-cells__firstCell">
                         <!-- {getOnChange(object, attribute) !== undefined} -->
                         <svelte:component
@@ -582,10 +583,12 @@
                           )}
                         />
                       </div>
-                    {:else}
+                    {:else if cell}
                       {@const relAttr = parseRelationAttributeKey(attribute.key)}
                       {#if relAttr !== undefined}
-                        {@const relTargets = resolveRelationTargets(object, attribute.key)}
+                        {@const relTargets = resolveRelationTargets(object, attribute.key).filter((target) =>
+                          isViewAttributeVisible(attribute, target, hierarchy, true)
+                        )}
                         {#if relTargets.length === 1}
                           <svelte:component
                             this={attribute.presenter}
@@ -623,7 +626,7 @@
                             {/each}
                           </div>
                         {/if}
-                      {:else}
+                      {:else if isViewAttributeVisible(attribute, object, hierarchy)}
                         <svelte:component
                           this={attribute.presenter}
                           value={getValue(attribute, object)}

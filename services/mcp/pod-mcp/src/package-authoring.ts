@@ -66,6 +66,7 @@ import {
   packageAttachProcessesToolId,
   packageContractsToolId,
   packageCreateVersionDraftToolId,
+  packageEditCardDraftToolId,
   packageGetDraftToolId,
   packageInspectInstalledToolId,
   packageInspectToolId,
@@ -75,6 +76,8 @@ import {
   packageAddDependencyToolId
 } from './tools/package/tool-ids'
 import { meWorkspacesToolId } from './tools/me/tool-ids'
+import { CardTypeError } from './tools/card/type-access'
+import { cardDraftEditsSchema, editCardDraftSource, type CardDraftEditInput } from './tools/package/card-draft-edits'
 
 interface DraftInput {
   workspace: string
@@ -414,7 +417,11 @@ export function registerPackageAuthoringTools (
           capabilities: PACKAGE_AUTHORING_CAPABILITIES
         })
       } catch (error) {
-        if (error instanceof PackageAuthoringError || error instanceof PackageDiscoveryError) {
+        if (
+          error instanceof PackageAuthoringError ||
+          error instanceof PackageDiscoveryError ||
+          error instanceof CardTypeError
+        ) {
           return jsonText({ error: { code: error.code, message: error.message } }, true)
         }
         if (error instanceof MarketplaceError) {
@@ -619,6 +626,53 @@ export function registerPackageAuthoringTools (
           dependencies: release.dependencies ?? {},
           source: release.source
         }
+      })
+  )
+  server.registerTool(
+    packageEditCardDraftToolId,
+    {
+      title: 'Edit card definitions in a package draft',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+      description: `Read your card module with ${packageGetDraftToolId}, then submit ordered edits with its draftId and expectedRevision. Create a type, set an icon, change a tag parent, move a field, or set a field's Mandatory flag. Use draft block names as memberId and parentId, and stored field names as keys. Images are embedded in the package as PNG, JPEG or WebP, up to 512 KiB per image within the package size limit. Saves one private revision with the current package version and dependency locks.`,
+      inputSchema: fromJsonSchema<CardDraftEditInput>({
+        type: 'object',
+        properties: {
+          workspace,
+          draftId: { type: 'string', minLength: 1 },
+          expectedRevision: { type: 'integer', minimum: 1 },
+          edits: cardDraftEditsSchema,
+          review: { type: 'string', minLength: 1, maxLength: 32000 }
+        },
+        required: ['workspace', 'draftId', 'expectedRevision', 'edits'],
+        additionalProperties: false
+      })
+    },
+    async (args) =>
+      await execute(packageEditCardDraftToolId, args.workspace, async (connection) => {
+        const draft = await loadDraft(connection, connection.token.account, args.draftId)
+        if (draft.revision !== args.expectedRevision) {
+          throw new PackageAuthoringError(
+            'draft_conflict',
+            `The draft changed; reload it with ${packageGetDraftToolId}`
+          )
+        }
+        const release = await parseDefinitionPackageRelease(draft.release)
+        const source = await editCardDraftSource(release, args.edits, connection, ctx)
+        return await savePackageDraft(
+          {
+            workspace: args.workspace,
+            draftId: args.draftId,
+            expectedRevision: args.expectedRevision,
+            name: draft.name,
+            description: release.package.description ?? '',
+            review: args.review ?? draft.review,
+            source
+          },
+          connection,
+          undefined,
+          marketplaceUrl,
+          auth.extra.accountToken
+        )
       })
   )
   server.registerTool(

@@ -249,6 +249,7 @@ export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   showInForm?: boolean
   /** Included in the card creation popup only when explicitly enabled. */
   showInCreate?: boolean
+  visibleIf?: DocumentQuery<Doc>
   /** Expression over the stored names of fields on the same document. */
   formula?: string | null
   /** Template and numbering scope for a compound Identifier field. */
@@ -568,6 +569,15 @@ export interface UserGroup extends Doc {
  */
 export interface InviteAccess extends Doc {
   groups: Ref<UserGroup>[]
+}
+
+/**
+ * Spaces of the class are managed by every member, not only by their owners: e.g. a direct message belongs to
+ * its participants. Checked by SpaceSettingsMiddleware.
+ * @public
+ */
+export interface MemberManagedSpace extends Class<Space> {
+  managedByMembers: boolean
 }
 
 /**

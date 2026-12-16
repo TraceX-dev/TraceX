@@ -41,6 +41,18 @@ import {
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
 
+const versionSources = new WeakMap<Tx, VersionableDoc>()
+
+/** Returns the previous version selected by the server for each version creation in the batch. */
+export function getVersionSources (txes: Tx[]): Map<Ref<Doc>, VersionableDoc> {
+  const sources = new Map<Ref<Doc>, VersionableDoc>()
+  for (const tx of txes) {
+    const source = versionSources.get(tx)
+    if (source !== undefined) sources.set((tx as TxCreateDoc<VersionableDoc>).objectId, source)
+  }
+  return sources
+}
+
 /**
  * @public
  */
@@ -167,6 +179,7 @@ export class VersioningMiddleware extends BaseMiddleware implements Middleware {
       tx.attributes.versionCreationDisabled = versionCreationDisabled ?? tx.attributes.versionCreationDisabled === true
       tx.attributes.version = (latest.version ?? 1) + 1
       tx.attributes.docCreatedBy = latest.docCreatedBy
+      versionSources.set(tx, latest)
       const txes: Array<TxCUD<Doc>> = []
       const factory = new TxFactory(core.account.System, true)
       for (const prev of base) {

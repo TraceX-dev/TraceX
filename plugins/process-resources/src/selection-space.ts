@@ -30,6 +30,7 @@ export interface ResolvedUserRequest extends Omit<SelectedUserRequest, 'selectio
 }
 
 export interface ResolvedUserResult extends Omit<UserResult, 'selectionSpace'> {
+  attribute?: AnyAttribute
   selectionSpace?: Ref<Space>
   docQuery?: DocumentQuery<Doc>
 }

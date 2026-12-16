@@ -13,11 +13,11 @@
 // limitations under the License.
 //
 
-import card from '@hcengineering/card'
 import core, {
   DateRangeMode,
   generateId,
   IndexKind,
+  toRank,
   type AnyAttribute,
   type ApplyOperations,
   type ArrOf,
@@ -35,6 +35,7 @@ import core, {
   type TypeDate
 } from '@hcengineering/core'
 import { getEmbeddedLabel } from '@hcengineering/platform'
+import { genRanks, makeRank } from '@hcengineering/rank'
 import { fromJsonSchema, type CallToolResult, type McpServer } from '@modelcontextprotocol/server'
 import type { TraceXAuthInfo } from '../../auth'
 import { jsonStructuredText, jsonText } from '../../mcp'
@@ -42,7 +43,7 @@ import type { WorkspaceManager } from '../../workspace'
 import { meWorkspacesToolId } from '../me/tool-ids'
 import { packageAuthoringGuideToolId } from '../package/tool-ids'
 import { ENUM_DEFINITION_PROPERTIES, LIST_ENUMS_TOOL, stageEnum, type EnumDefinition } from './enums'
-import { CardTypeError, findActiveModelClass, requireCardTypeEditor } from './type-access'
+import { CardTypeError, findActiveCardType, requireCardTypeEditor } from './type-access'
 
 const DATE_TYPE: TypeDate = {
   _class: core.class.TypeDate,
@@ -98,6 +99,15 @@ interface RenameFieldInput extends ExistingFieldInput {
 interface SetFieldVisibilityInput extends ExistingFieldInput {
   showInForm?: boolean
   showInCreate?: boolean
+}
+
+interface SetFieldRequiredInput extends ExistingFieldInput {
+  required: boolean
+}
+
+interface MoveFieldInput extends ExistingFieldInput {
+  beforeKey?: string
+  afterKey?: string
 }
 
 interface FieldIdentity {
@@ -277,6 +287,99 @@ async function setFieldVisibility (
   return { id: attribute._id, key: attribute.name, showInForm, showInCreate }
 }
 
+async function setFieldRequired (
+  client: TxOperations,
+  owner: Class<Doc>,
+  args: SetFieldRequiredInput
+): Promise<FieldIdentity & { required: boolean }> {
+  const attribute = await loadField(client, owner, args.key)
+  const required = attribute.required === true
+  if (required !== args.required) {
+    if (args.required && (attribute.formula != null || attribute.identifierFormat != null)) {
+      throw new CardTypeError(
+        'generated_field_required',
+        'Calculated fields and automatic identifiers cannot be required.'
+      )
+    }
+    await updateField(
+      client,
+      owner,
+      attribute,
+      { required: required ? true : { $ne: true }, modifiedOn: attribute.modifiedOn },
+      { required: args.required }
+    )
+  }
+  return { id: attribute._id, key: attribute.name, required: args.required }
+}
+
+function fieldRank (field?: AnyAttribute): string {
+  return field?.rank ?? toRank(field?._id) ?? ''
+}
+
+function rankBetween (previous: string, next: string): string | undefined {
+  try {
+    let rank = makeRank(previous || undefined, next || undefined)
+    if (next === '' && previous !== '' && rank.localeCompare(previous) <= 0) {
+      rank = makeRank(previous, `${previous}${previous.includes(':') ? '' : ':'}z`)
+    }
+    if (rank.localeCompare(previous) > 0 && (next === '' || rank.localeCompare(next) < 0)) return rank
+  } catch {
+    // Older fields can have ID-derived ranks that cannot be parsed as LexoRank values.
+  }
+}
+
+async function moveField (
+  client: TxOperations,
+  owner: Class<Doc>,
+  args: MoveFieldInput
+): Promise<FieldIdentity & { order: string[] }> {
+  const { beforeKey, afterKey, key } = args
+  const anchorKey = beforeKey ?? afterKey
+  if (anchorKey === undefined || (beforeKey !== undefined && afterKey !== undefined) || anchorKey === key) {
+    throw new CardTypeError('invalid_field_position', 'Supply either beforeKey or afterKey for a different field.')
+  }
+  const query: DocumentQuery<AnyAttribute> = { space: core.space.Model, attributeOf: owner._id }
+  const fields = await client.findAll(core.class.Attribute, query)
+  fields.sort((a, b) => fieldRank(a).localeCompare(fieldRank(b)) || a._id.localeCompare(b._id))
+  const field = fields.find(({ name }) => name === key)
+  const ordered = fields.filter(({ name }) => name !== key)
+  const anchor = ordered.findIndex(({ name }) => name === anchorKey)
+  if (field === undefined || anchor === -1) {
+    throw new CardTypeError('card_type_field_not_found', 'Both field keys must belong to the supplied ownerId.')
+  }
+  const index = beforeKey !== undefined ? anchor : anchor + 1
+  ordered.splice(index, 0, field)
+  const result = { id: field._id, key, order: ordered.map(({ name }) => name) }
+
+  const previous = fieldRank(ordered[index - 1])
+  const next = fieldRank(ordered[index + 1])
+  const currentRank = fieldRank(field)
+  if (fields[index]?._id === field._id && currentRank !== previous && currentRank !== next) return result
+  const rank = rankBetween(previous, next)
+  const batch = editCardType(client, owner)
+  batch.notMatch(core.class.Attribute, { ...query, _id: { $nin: fields.map(({ _id }) => _id) } })
+  for (const current of fields) {
+    batch.match(core.class.Attribute, {
+      ...query,
+      _id: current._id,
+      rank: current.rank === undefined ? { $exists: false } : current.rank
+    })
+  }
+  if (rank !== undefined) {
+    await batch.update(field, { rank })
+  } else {
+    const ranks = genRanks(ordered.length)
+    for (const [index, current] of ordered.entries()) await batch.update(current, { rank: ranks[index] })
+  }
+  if (!(await batch.commit()).result) {
+    throw new CardTypeError(
+      'card_type_field_changed',
+      'Field order changed. Reload the card type details before retrying.'
+    )
+  }
+  return result
+}
+
 /** Registers workspace model edits for authenticated MCP users with a maintainer role or higher. */
 export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, manager: WorkspaceManager): void {
   async function execute<T extends FieldInput, R extends FieldIdentity> (
@@ -287,13 +390,7 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
     try {
       const { client, role } = await manager.getConnection(auth.extra.accountToken, workspace, auth.extra.workspaceId)
       requireCardTypeEditor(role)
-      const owner = await findActiveModelClass(client, typeId)
-      if (owner === undefined || (owner._class !== card.class.MasterTag && owner._class !== card.class.Tag)) {
-        throw new CardTypeError(
-          'invalid_card_type_id',
-          'Use an active card type or tag ID from card_master_tag_details.'
-        )
-      }
+      const owner = await findActiveCardType(client, typeId)
       return jsonStructuredText({ workspace, typeId, ...(await operation(client, owner, args)) })
     } catch (error) {
       if (error instanceof CardTypeError) {
@@ -326,6 +423,7 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
     showInForm: { type: 'boolean', description: 'Show in public form. Set false to switch it off.' },
     showInCreate: { type: 'boolean', description: 'Show when creating a card. Set false to switch it off.' }
   }
+  const requiredProperty = { type: 'boolean', description: 'Whether the field must have a value.' }
   const resultProperties = {
     workspace: { type: 'string' },
     typeId: { type: 'string' },
@@ -388,7 +486,7 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
             ]
           },
           description: { type: 'string' },
-          required: { type: 'boolean', description: 'Require a value in the card editor.' },
+          required: requiredProperty,
           ...visibilityProperties
         },
         required: ['workspace', 'typeId', 'label', 'type'],
@@ -443,5 +541,56 @@ export function registerCardTypeTools (server: McpServer, auth: TraceXAuthInfo, 
       })
     },
     async (args) => await execute(args, setFieldVisibility)
+  )
+
+  server.registerTool(
+    'card_type_set_field_required',
+    {
+      title: 'Set card type field requirement',
+      description:
+        'Make an existing card type or tag field mandatory or optional. Use its key and ownerId from ' +
+        'card_master_tag_details. Mandatory card type fields shown in the creation form are validated at creation.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      inputSchema: fromJsonSchema<SetFieldRequiredInput>({
+        type: 'object',
+        properties: { ...existingFieldProperties, required: requiredProperty },
+        required: ['workspace', 'typeId', 'key', 'required'],
+        additionalProperties: false
+      }),
+      outputSchema: fromJsonSchema({
+        type: 'object',
+        properties: { ...resultProperties, required: requiredProperty },
+        required: ['workspace', 'typeId', 'id', 'key', 'required']
+      })
+    },
+    async (args) => await execute(args, setFieldRequired)
+  )
+
+  server.registerTool(
+    'card_type_move_field',
+    {
+      title: 'Reorder a card type field',
+      description:
+        'Move a field directly before or after another field with the same ownerId. Use the stable keys and ownerId ' +
+        'from card_master_tag_details. Returns ordered field keys for that owner.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      inputSchema: fromJsonSchema<MoveFieldInput>({
+        type: 'object',
+        properties: {
+          ...existingFieldProperties,
+          beforeKey: { type: 'string', minLength: 1, description: 'Put the field directly above this key.' },
+          afterKey: { type: 'string', minLength: 1, description: 'Put the field directly below this key.' }
+        },
+        required: ['workspace', 'typeId', 'key'],
+        oneOf: [{ required: ['beforeKey'] }, { required: ['afterKey'] }],
+        additionalProperties: false
+      }),
+      outputSchema: fromJsonSchema({
+        type: 'object',
+        properties: { ...resultProperties, order: { type: 'array', items: { type: 'string' } } },
+        required: ['workspace', 'typeId', 'id', 'key', 'order']
+      })
+    },
+    async (args) => await execute(args, moveField)
   )
 }

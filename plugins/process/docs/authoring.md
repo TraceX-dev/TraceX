@@ -37,6 +37,7 @@ Turn the manager's business request into a validated private draft. Choose techn
 | Actual child executions and cancellation | Repeating and stopping a child process |
 | Adding an existing Marketplace process to a card type | Reusing a Marketplace process |
 | Editing an existing package | Editing packages and creating versions |
+| Changing card definitions in a saved draft | Editing card definitions in a draft |
 | A contract still appears missing | Checking support before stopping |
 
 The response lists available sections and examples. Fetch specific headings or `example:<filename>` as needed. The installed catalog confirms availability; this guide supplies the documented runtime semantics.
@@ -111,6 +112,20 @@ Review the result under **Settings → Package drafts → Package dependencies**
 Parent updates review nested process changes and local conflicts together while preserving each child's local identities. Removing a dependency link retains its installed definitions and active executions as an independent installation; it does not uninstall data or disable existing process configuration, including automatic starts. The update review explicitly displays this retention behavior. Replacing the author/package identity under an existing alias is rejected: use a new alias and remove the old link explicitly. Changing a dependency's version requires a new parent release. An independently upgraded child cannot be silently downgraded to an older parent lock; update the parent's lock to the intended release. Exporting a new version retains dependency locks and excludes their process graphs from the parent card module.
 
 If a process is already installed on the intended workspace type, inspect it with `package_installed` / `package_inspect_installed` and avoid creating a duplicate. To attach an additional independent package to an existing type without changing a parent package draft, use **Processes → From Marketplace** in the UI. For a request to launch a child execution, use a compatible installed process ID in an explicit process slot and verify `RunSubProcess`, completion and data-exchange contracts separately. Dependency installation does not imply child execution, sequencing, result aggregation or runtime version pinning.
+
+### Editing card definitions in a draft
+
+Read the owned card module with `package_get_draft`. Use its `draftId` and `expectedRevision` with `package_edit_card_draft` for a batch of changes. The tool validates the resulting module and saves one private revision with its original package version and dependency locks. The optional `review` replaces the saved review. Use the block names in `cardTypes` and `tags` for `memberId` and any `parentId`. For a field, use its stored `name` as `key`.
+
+| Operation | Edit properties |
+| --- | --- |
+| `createType` | New `memberId`, display `name`, optional `parentId` of a card type in the draft and optional `description`. |
+| `setIcon` | Type or tag `memberId` and `icon: {emoji}`, `icon: {blobId}` for an image in this workspace, or `icon: {contentType, base64}` for an image upload. |
+| `setTagParent` | Tag `memberId` and new `parentId` within the same card type. |
+| `moveField` | Declaring `memberId`, `key` and either `beforeKey` or `afterKey` on that same owner. |
+| `setFieldRequired` | Declaring `memberId`, `key` and boolean `required`. |
+
+Images are embedded in the package so they remain available when installed in another workspace. Supported formats are PNG, JPEG and WebP, up to 512 KiB per image and subject to the 1 MiB YAML limit. For a new card package, define types in `cardTypes`, put each tag's parent in `extends`, order fields by their YAML block order and use `required: true` for Mandatory. In YAML, an embedded icon uses `icon: view:ids:IconWithEmoji` and `color` with a raster image data URL or an array of emoji code points. Keep existing member identities and field names when editing.
 
 ### Editing packages and creating versions
 
@@ -246,6 +261,8 @@ Built-in method/trigger names expand to `process:method:<name>` and `process:tri
 Card modules use the same `processes` grammar plus named `cardTypes`, `tags`, `enums`, `views`, `roles`, `relations`, `permissions`, `attributePermissions` and `sequences`. Declare each type's attributes in its own `fields` map, including fields owned by tags. The enclosing card type or tag supplies `attributeOf`; do not repeat it inside the field. Field block names remain globally unique attribute identities, while `name` is the stored card key used by `$card.name`. Inherited fields stay with their declaring base type. Field order within each owner determines its display order, and full exports keep fields nested under their owners.
 
 The section implies the document class and each block name is its reference identity. Model space is implicit; a non-model `space` remains explicit. A root `fields` section is used when the attribute owner is outside the module; earlier flat declarations remain importable, and local fields are nested on export. New document classes use `documents: {"plugin:class:NewClass": {named_document: {...}}}`. All additional model properties are retained. If an extension property collides with a DSL name (for example a native process property named `states`, or a native card-type property named `fields`), the exporter places it under `native` on that block. This escape is for extension data, not ordinary process authoring. Earlier v2 `model` document lists remain importable but are no longer exported.
+
+Set a field's optional `visibleIf` to a platform `DocumentQuery` over stored card field names, such as `{amount: {$gte: 100000}, decision: {$in: [Rejected, Needs changes]}}`. The card evaluates the query against its current data. Linked ToDo results overlay the current form entries on the card for this check. Conditions on different fields must all match. A hidden field is skipped during required-field checks and leaves an empty table or export cell. Its stored value is available again when the query matches.
 
 Card module files and Marketplace packages include the default discussion settings declared on each exported card type. YAML stores them under `documents` → `chunter:class:DefaultDiscussion`. Each setting has an `ofClass` reference to its declaring card type, a `name` and a `visibility` of `public` or `participants`. Copying a module or installing a package rebinds `ofClass` to the new type. Subtypes inherit their ancestors' settings through the class hierarchy. Existing threads and messages are card data.
 
@@ -407,17 +424,18 @@ expr:
   pipe: [ArraySum]
 ```
 
-#### Finding references in the current card space
+#### Finding references in a space
 
-The `FindObjects` context function searches the referenced document type using a native `DocumentQuery` and optional `SortingQuery`. In the visual context selector, **Find objects** is available for `Ref` and `Arr<Ref>` fields. Clicking it opens a separate popup that stays open when the pointer leaves it. The target type comes from the field; filters reuse the process criteria editor, and sorting can contain several fields in priority order. The saved context configuration can be reopened to edit the filters and ordering.
+The `FindObjects` context function searches the referenced document type using a native `DocumentQuery` and optional `SortingQuery`. In the visual context selector, **Find objects** is available for `Ref` and `Arr<Ref>` fields. Clicking it opens a separate popup that stays open when the pointer leaves it. The target type comes from the field. Use **Space** to select where to search, and leave it empty to search the execution card's current space. The saved context configuration can be reopened to edit the space, filters and ordering.
 
 Function properties:
 
 - `_class`: required target class or mixin id, including a bound type slot.
+- `selectionSpace`: optional space id or a value expression that resolves to a single space. An empty or invalid result from a configured expression fails the action.
 - `query`: optional native filter, default `{}`. Values may read card fields or process context, including inside operators and arrays. The criteria editor's wildcard-wrapped `$like` context values are resolved too. Field keys resolve process bindings and mixin ownership. Storage-supported operators are accepted; top-level `$or` is unsupported.
 - `$sort`: optional native sorting map. Its key order defines priority; `1` means ascending and `-1` descending. Field keys resolve bindings and mixin ownership.
 
-The server always restricts the query to the execution card's current `space`, loaded from the card rather than the execution document. A supplied `query.space` cannot change this scope. The query uses the target class/mixin and its normal storage inheritance behavior.
+The server searches a single space. Set it with `selectionSpace`, or leave that property unset to use the execution card's current `space`. The query uses the target class/mixin and its normal storage inheritance behavior.
 
 The function returns an ordered array of document ids. An `Arr<Ref>` field receives that array, including `[]` when nothing matches. A `Ref` field uses the existing `FirstValue` source reduction to take the first id; no matches raise the normal empty-function-result error unless a literal fallback is configured. Without `$sort`, storage order is used.
 
@@ -533,7 +551,7 @@ In the card field editor, enable **Calculated field** on a text, number, or bool
 
 Enable **Compound identifier** on an Identifier field to assemble its value from literal text, field labels in brackets, and one counter. In the editor, `REQ-[Region]-[counter:3]-[Department]` uses a minimum of three digits for the counter. The editor resolves labels to stored field names when saving. Select the fields that define a series under **Number separately by**. For example, a series grouped by Region shares numbering across departments within each region. Choose **Card type** to separate the series by the card's concrete type. An empty group uses one series for that Identifier field.
 
-The server assigns an ID when all its template and grouping fields have values. When an ID depends on a formula, the server evaluates its required formulas from the current inputs and saves their results with the ID. Later edits keep the assigned ID. Concurrent writes to a series receive distinct numbers. Failed writes and overlapping formats may leave gaps. Existing cards acquire generated values when the server next processes a card write.
+The server assigns an ID when all its template and grouping fields have values. When an ID depends on a formula, the server evaluates its required formulas from the current inputs and saves their results with the ID. Later edits keep the assigned ID. A new version inherits any assigned Identifier from the previous version without advancing its series. Concurrent writes to a series receive distinct numbers. Failed writes and overlapping formats may leave gaps. Existing cards acquire generated values when the server next processes a card write.
 
 In a v2 card module, add `formula` to a field definition, or add `identifierFormat: {template: 'REQ-{region}-{counter:3}-{department}', groupBy: [region]}` to an Identifier field. For a compound Identifier use `type: {class: core.TypeIdentifier}`. Set `readonly: true` and `automationOnly: true` on generated fields. Use `_class` in `groupBy` to group by card type. Formula references, placeholders, and group keys use the field's stored `name`.
 

@@ -145,15 +145,14 @@ export class WorkspaceClient {
     this.ctx.info('Upload avatar file', { workspace: this.wsIds })
 
     try {
-      const stat = fs.statSync(config.BotAvatarPath)
-      const lastModified = stat.mtime.getTime()
-
       const uploadInfo = await this.storage.stat(this.ctx, this.wsIds, config.BotAvatarName)
+      const data = fs.readFileSync(config.BotAvatarPath)
 
-      const shouldUpload = uploadInfo === undefined || uploadInfo.modifiedOn !== lastModified
+      // Storage sets modifiedOn to the upload time, so it never matches the local file mtime and comparing them
+      // re-uploaded the avatar on every workspace init. Compare the stored bytes instead: size and content type
+      // reported by storage are not reliable enough (e.g. datalake reports size 0 when it is unknown).
+      const shouldUpload = uploadInfo === undefined || !(await this.isStoredAvatarEqual(data))
       if (shouldUpload) {
-        const data = fs.readFileSync(config.BotAvatarPath)
-
         await this.storage.put(
           this.ctx,
           this.wsIds,
@@ -169,6 +168,15 @@ export class WorkspaceClient {
     }
 
     await this.checkPersonData(client)
+  }
+
+  private async isStoredAvatarEqual (data: Buffer): Promise<boolean> {
+    try {
+      const stored = await this.storage.read(this.ctx, this.wsIds, config.BotAvatarName)
+      return Buffer.concat(stored).equals(data)
+    } catch {
+      return false
+    }
   }
 
   private async checkPersonData (client: TxOperations): Promise<void> {

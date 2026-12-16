@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { chunterId, type Discussion, type ThreadMessage } from '@hcengineering/chunter'
+import { chunterId, type Discussion, DiscussionStatus, type ThreadMessage } from '@hcengineering/chunter'
 import core, {
   TxOperations,
   type Class,
@@ -48,6 +48,27 @@ import { DOMAIN_CHUNTER } from './index'
 import chunter from './plugin'
 
 export const DOMAIN_COMMENT = 'comment' as Domain
+
+/**
+ * Discussions had a resolve flag before they got a status: the flag becomes the status and is removed.
+ */
+async function migrateDiscussionStatus (client: MigrationClient): Promise<void> {
+  await client.update<Discussion>(
+    DOMAIN_CHUNTER,
+    { _class: chunter.class.Discussion, status: { $exists: false }, resolved: true },
+    { status: DiscussionStatus.Resolved }
+  )
+  await client.update<Discussion>(
+    DOMAIN_CHUNTER,
+    { _class: chunter.class.Discussion, status: { $exists: false } },
+    { status: DiscussionStatus.Open }
+  )
+  await client.update<Discussion>(
+    DOMAIN_CHUNTER,
+    { _class: chunter.class.Discussion, resolved: { $exists: true } },
+    { $unset: { resolved: true } }
+  )
+}
 
 /**
  * Object access: every discussion is a security root from its creation (see
@@ -413,6 +434,11 @@ export const chunterOperation: MigrateOperation = {
         state: 'discussions-object-access-v1',
         mode: 'upgrade',
         func: markDiscussionsAsRoots
+      },
+      {
+        state: 'discussions-status-v1',
+        mode: 'upgrade',
+        func: migrateDiscussionStatus
       }
     ])
   },

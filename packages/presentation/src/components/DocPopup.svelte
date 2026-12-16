@@ -132,8 +132,6 @@
     dispatch('update', selectAllAction.result)
   }
 
-  $: isVersionable = (h.classHierarchyMixin(_class, core.mixin.VersionableClass)?.enabled ?? false) && showVersions
-
   function getReferenceVersionsProvider (doc: Doc): ReferenceVersionsProvider | undefined {
     return h.classHierarchyMixin(doc._class, view.mixin.ReferenceVersionsProvider)
   }
@@ -263,8 +261,8 @@
     }
   }
 
-  function isHasVersions (isVersionable: boolean, doc: Doc): VersionableDoc | undefined {
-    if (!isVersionable) return
+  function getVersionedDoc (showVersions: boolean, doc: Doc): VersionableDoc | undefined {
+    if (!showVersions || h.classHierarchyMixin(doc._class, core.mixin.VersionableClass)?.enabled !== true) return
     const vDoc = doc as VersionableDoc
     if (vDoc.baseId === undefined) return
     if (vDoc.isLatest === true && vDoc.baseId === vDoc._id) return
@@ -356,7 +354,7 @@
         <svelte:fragment slot="item" let:item>
           {@const obj = objects[item]}
           {@const isDeselectDisabled = selectedElements.has(obj._id) && forbiddenDeselectItemIds.has(obj._id)}
-          {@const versionedDoc = isHasVersions(isVersionable, obj)}
+          {@const versionedDoc = getVersionedDoc(showVersions, obj)}
           {@const referenceVersionsProvider = getReferenceVersionsProvider(obj)}
           {#if referenceVersionsProvider !== undefined}
             <Submenu

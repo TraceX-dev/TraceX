@@ -82,11 +82,16 @@ card_list_master_tags
 card_master_tag_details
 card_list_enums
 card_create_enum
+card_type_create
+card_type_set_icon
 card_type_add_field
 card_type_rename_field
 card_type_set_field_visibility
+card_type_set_field_required
+card_type_move_field
 card_type_create_relation
 card_type_create_tag
+card_type_set_tag_parent
 card_get
 card_search
 card_create
@@ -96,7 +101,7 @@ card_change_type
 
 Use `card_list_spaces` to discover visible card spaces. Use `card_list_master_tags` and `card_master_tag_details` to discover available card types, master attributes, versioning settings, and tag mixins before creating or updating cards.
 
-In `card_master_tag_details`, an attribute's `required` flag means creation needs a filled value, which a configured `defaultValue` can supply. The `nullable` flag tells whether `card_update` accepts an explicit `null` for that attribute.
+In `card_master_tag_details`, the attributes are ordered by field rank. The `mandatory` flag reports the field setting. The `required` flag for a card type field means creation needs a filled value, which a configured `defaultValue` can supply. The `nullable` flag tells whether `card_update` accepts an explicit `null` for that attribute.
 
 For Select fields, send the exact stored option from `type.values`. For Reference fields, pass the object ID. To resolve a name, call `object_lookup` with `classId` from `type.referenceOf.id` and the requested `name`. Use the returned ID when `nameMatch` is `unique`, and ask the user to clarify when it is `none` or `ambiguous`. `card_create` and `card_update` return `invalid_attribute_value` with the field key and reason in `error.details` when the value fails validation.
 
@@ -110,11 +115,20 @@ Maintainers and owners can edit the schema of an installed card type or tag in t
 | --- | --- |
 | `card_list_enums` | Optional exact `name`. Returns enum IDs and their allowed values. |
 | `card_create_enum` | `name` and ordered `values`. Returns `enumId` and whether the tool created it. |
+| `card_type_create` | `name`, optional `description` and `parentTypeId`. Returns the type ID and whether it was created. |
+| `card_type_set_icon` | `typeId` and `icon` with `emoji`, `blobId`, or both `contentType` and `base64`. |
 | `card_type_add_field` | `typeId`, `label`, `type`, and optional `description`, `required`, `showInForm`, `showInCreate` |
 | `card_type_rename_field` | `typeId` from the field's `ownerId`, its stable `key`, and the new `label` |
 | `card_type_set_field_visibility` | `typeId` from the field's `ownerId`, its stable `key`, and one or both of `showInForm` and `showInCreate` |
+| `card_type_set_field_required` | `typeId` from the field's `ownerId`, its stable `key`, and `required` |
+| `card_type_move_field` | `typeId` from the fields' shared `ownerId`, the field's stable `key`, and either `beforeKey` or `afterKey` |
 | `card_type_create_relation` | `classA`, `classB`, `nameA`, `nameB`, and optional `type`, `description`, `automationOnly` |
 | `card_type_create_tag` | `parentId` of an existing card type or tag, `name`, and optional `description` |
+| `card_type_set_tag_parent` | `tagId` of the tag to move, and `parentId` of the new parent under the same card type |
+
+Use `card_type_create` with just a name for a top-level type. Supplying `parentTypeId` creates a subtype. An active type with the same name under the same parent is returned with `created: false`. Use its returned ID to configure the type.
+
+For a custom image icon, pass the raw base64 bytes and MIME type of a PNG, JPEG or WebP image up to 512 KiB. To apply the same image to more types or tags in that workspace, pass the returned `iconColor` as `icon.blobId`. The details tool reports the stored icon on the type and its tags.
 
 Use a card type or tag ID from `card_master_tag_details`. To add a text field, pass `type: {"kind":"string"}`. Other kinds are `number`, `boolean`, `date`, `markup`, `hyperlink`, `collaborative`, `reference` (with `targetClassId` and optional `multiple`) and `enum`. The add tool generates a stable field key. If the result of an add call is uncertain, reload the type details before retrying.
 
@@ -124,9 +138,13 @@ Add and rename return the field `id`, `key` and `label`. Field edits apply where
 
 Use `card_type_set_field_visibility` with `showInForm: false` to switch off **Show in public form** and `showInCreate: false` to switch off **Show when creating a card**. A request can set both switches or change one independently. The tool returns the field ID, key and both visibility flags. `card_master_tag_details` also reports those settings for card type and tag fields.
 
+Set `required: true` with `card_type_set_field_required` to switch on **Mandatory** for an existing field. To require a value in the creation form as well, enable **Show when creating a card**. To move one field directly below another, pass its key as `key` and the anchor field's key as `afterKey` to `card_type_move_field`. Both fields must have the same `ownerId`.
+
 Use `card_type_create_relation` to add a definition to the **Relations** section for an existing card type or tag. Use the model class IDs for `classA` and `classB`. For `1:N`, use A for the one side and B for the many side. `nameA` appears on B, and `nameB` appears on A. The default is `N:N`. Use `card_master_tag_details` to discover relation definitions or verify the created association ID. For a card package draft, use the `relations` map in the YAML v2 module and validate the draft as usual.
 
 Use `card_type_create_tag` to add a tag under a card type or an existing tag. `card_master_tag_details` lists its ID, displayed name and parent ID. In `card_create` or `card_update`, use `tags: [{"name":"Review"}]` to assign a tag by its displayed name, or pass its `id` if several applicable tags share that name. Attribute values are optional when assigning a tag.
+
+Use `card_type_set_tag_parent` to move a tag and its descendants within the same card type. Pass the card type ID as `parentId` to make the tag a direct child of that type. The move requires that the tag and its descendants are unused on cards.
 
 ### Package authoring
 
@@ -159,6 +177,7 @@ The tools are:
 | `package_list_drafts` | Find your private drafts by exact display name or browse them in the selected workspace |
 | `package_add_dependency` | Add or update an exact Marketplace dependency and its parent destination bindings in an owned private draft |
 | `package_get_draft` | Read the authenticated author's draft and revision before editing |
+| `package_edit_card_draft` | Apply an ordered batch of type creation, icon, tag hierarchy, field order and Mandatory edits to an owned card module draft |
 | `package_create_version_draft` | Create a separate private next-patch-version draft from an owned draft or the verified latest owned catalog release |
 
 Catalog discovery requires `MARKETPLACE_URL` on the MCP service. Local Compose configures `http://marketplace:4008`; a host-run MCP process can use `http://tracex.local:4008`. The URL comes only from server configuration. Calls use the authenticated human account token, so catalog visibility, private reader grants and ownership rules apply normally. No service identity or client-supplied catalog URL is used. Installed-package discovery remains available without a catalog URL. Catalog errors return safe codes; an inaccessible private package and a missing package both return `marketplace_package_not_found`.
@@ -174,6 +193,8 @@ To add a Marketplace package to a draft, inspect its release, read the draft and
 Every tool requires an explicit `workspace` from `my_workspaces`. The default `package_authoring_guide` response is a short Start here entry point with the section/example index. Technical decisions belong to the agent: use requirements, relevant guide sections, reusable packages and installed contracts, record ordinary assumptions in the draft review, and ask only material business questions or explain an unconfirmed required capability. The detailed policy is canonical in **Manager-facing authoring** and **Design preferences**. Named sections return their complete content without repeating the index and startup instructions; call without a section to obtain the index again. Read only the sections needed for the task and reuse already retrieved guidance instead of repeatedly loading the entire guide. Package creation proceeds through validation to a private draft without asking managers to choose technical mechanics.
 
 In a fresh session, use `package_list_drafts` with the `workspace` and the draft's exact display `name`. Omit `name` to browse your drafts. If the result includes `nextCursor`, pass it as `after` with the same filter. Ask the user to identify the intended draft by its modification time if several drafts have the same name. Call `package_get_draft` with the selected `draftId` to read the current YAML and revision. Draft discovery works without `MARKETPLACE_URL`.
+
+Call `package_edit_card_draft` with `draftId`, `expectedRevision` and an ordered `edits` array. For example, `{"operation":"moveField","memberId":"change_control","key":"qualityManager","afterKey":"changeOwner"}` moves the field directly below its anchor in that draft. The tool validates the complete module and saves one revision. Read **Editing card definitions in a draft** through `package_authoring_guide` for the other operations and portable image inputs.
 
 `package_save_draft` takes `name`, `description`, `review` and plain definition `source`. The review should explain the design and manual acceptance scenarios in the manager's language. The service assigns the package identity, author, initial version and content hash. For updates, pass both `draftId` and `expectedRevision` from the draft read; concurrent edits are rejected. Editing a draft increments only its revision and keeps its release version. To prepare a new release of an existing package, use `package_create_version_draft` as described below. Neither operation changes existing published releases or installed processes.
 
