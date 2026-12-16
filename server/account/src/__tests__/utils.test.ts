@@ -2872,15 +2872,14 @@ describe('invite workspace access', () => {
     } as unknown as AccountDB
   }
 
-  const invite = (accessRef?: string | null): WorkspaceInvite =>
-    ({
-      id: 'invite-1',
-      workspaceUuid: workspace,
-      expiresOn: -1,
-      role: AccountRole.Guest,
-      createdBy: creator,
-      accessRef
-    })
+  const invite = (accessRef?: string | null): WorkspaceInvite => ({
+    id: 'invite-1',
+    workspaceUuid: workspace,
+    expiresOn: -1,
+    role: AccountRole.Guest,
+    createdBy: creator,
+    accessRef
+  })
 
   describe('normalizeInviteAccessRef', () => {
     test('treats a missing or empty reference as no access', () => {
