@@ -41,8 +41,12 @@ const attribute = 'data-doc-scope'
 
 // Popups are mounted outside of their opener and lose its Svelte context:
 // the scope is found by the closest marked ancestor of the popup anchor.
-// Several providers may mark the same element: the last one is in effect.
-const scopesByElement = new WeakMap<Element, DocScopeStore[]>()
+// Several providers may mark the same element: the last one is in effect, a popup root before the others.
+interface ScopeMark {
+  store: DocScopeStore
+  root: boolean
+}
+const scopesByElement = new WeakMap<Element, ScopeMark[]>()
 
 export function isSameScope (a: DocScope | undefined, b: DocScope | undefined): boolean {
   return a?.space === b?.space && a?.objectId === b?.objectId && a?.objectClass === b?.objectClass
@@ -57,18 +61,34 @@ export function withOuter (own: DocScope | undefined, outer: DocScope | undefine
   return outer !== undefined ? { ...own, outer } : own
 }
 
-export function markElement (node: Element | null, store: DocScopeStore): { destroy: () => void } {
+/**
+ * Scope of a popup: of the first provider inside that declares something (providers are given in the order
+ * of their creation, outer ones first), otherwise of the opener.
+ * `own` is what a provider declares itself, `scope` is the same with the scopes above it.
+ */
+export function resolvePopupScope (
+  providers: Array<{ own: DocScope | undefined, scope: DocScope | undefined }>,
+  inherited: DocScope | undefined
+): DocScope | undefined {
+  for (const provider of providers) {
+    if (provider.own !== undefined) return provider.scope
+  }
+  return inherited
+}
+
+export function markElement (node: Element | null, store: DocScopeStore, root = false): { destroy: () => void } {
   if (node === null) return { destroy: () => {} }
-  const stores = scopesByElement.get(node) ?? []
-  stores.push(store)
-  scopesByElement.set(node, stores)
+  const marks = scopesByElement.get(node) ?? []
+  const mark: ScopeMark = { store, root }
+  marks.push(mark)
+  scopesByElement.set(node, marks)
   node.setAttribute(attribute, '')
   return {
     destroy: () => {
-      const index = stores.lastIndexOf(store)
+      const index = marks.indexOf(mark)
       if (index === -1) return
-      stores.splice(index, 1)
-      if (stores.length === 0 && scopesByElement.get(node) === stores) {
+      marks.splice(index, 1)
+      if (marks.length === 0 && scopesByElement.get(node) === marks) {
         scopesByElement.delete(node)
         node.removeAttribute(attribute)
       }
@@ -112,6 +132,12 @@ export function docScopeOf (
  * @public
  */
 export function findDocScope (element: Element | null | undefined): DocScopeStore | undefined {
-  const root = element?.closest?.(`[${attribute}]`)
-  return root != null ? scopesByElement.get(root)?.at(-1) : undefined
+  const marked = element?.closest?.(`[${attribute}]`)
+  if (marked == null) return undefined
+  const marks = scopesByElement.get(marked) ?? []
+  // The last mark is in effect, the mark of a popup root goes before the others
+  for (let i = marks.length - 1; i >= 0; i--) {
+    if (marks[i].root) return marks[i].store
+  }
+  return marks[marks.length - 1]?.store
 }

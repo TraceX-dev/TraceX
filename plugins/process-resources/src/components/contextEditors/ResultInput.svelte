@@ -25,7 +25,7 @@
     MessageViewer
   } from '@hcengineering/presentation'
   import { ContextId, ExecutionContext, UserResult } from '@hcengineering/process'
-  import { type AnyComponent, Component, EditBox, provideDocScope, tooltip } from '@hcengineering/ui'
+  import { type AnyComponent, Component, WithDocScope, EditBox, tooltip } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import plugin from '../../plugin'
@@ -36,10 +36,6 @@
   export let results: ResolvedUserResult[]
   export let context: ExecutionContext
   export let doc: Doc
-
-  // Scope: the document the result is entered for
-  const docScope = provideDocScope()
-  $: docScope.set({ space: doc.space, objectId: doc._id, objectClass: doc._class })
   export let description: Markup | undefined = undefined
 
   const dispatch = createEventDispatcher()
@@ -117,70 +113,72 @@
   $: canSaveValue = !loading && visibleResults.every((result) => isRequiredValueFilled(values[result._id], result.type))
 </script>
 
-<Card
-  width={'small'}
-  on:close
-  label={plugin.string.Result}
-  canSave={canSaveValue}
-  okAction={save}
-  okLabel={presentation.string.Save}
->
-  {#if description !== undefined && description.trim() !== ''}
-    <div class="description">
-      <MessageViewer message={description} />
-    </div>
-  {/if}
-  <div class="grid">
-    {#each visibleResults as result (result._id)}
-      {@const editor = getEditor(result)}
-      {@const value = values[result._id]}
-      {@const onChange = getOnChange(result._id)}
-      {@const isNumber = result.type._class === core.class.TypeNumber}
-      {@const liveInput =
-        result.key !== undefined &&
-        visibilitySources.has(result.key) &&
-        (isNumber || result.type._class === core.class.TypeString)}
-      <span
-        class="labelOnPanel"
-        class:required-empty={!loading && !isRequiredValueFilled(value, result.type)}
-        use:tooltip={{
-          props: { text: result.name }
-        }}
-      >
-        {result.name}
-        <span class="required-asterisk">*</span>
-      </span>
-      {#if !loading && liveInput}
-        <EditBox
-          format={isNumber ? 'number' : 'text'}
-          value={typeof value === 'string' || typeof value === 'number' ? value : undefined}
-          placeholder={plugin.string.Result}
-          on:value={({ detail }) => onChange(isNumber && !Number.isFinite(detail) ? undefined : detail)}
-        />
-      {:else if editor && !loading}
-        <div class="w-full">
-          <Component
-            is={editor}
-            props={{
-              label: plugin.string.Result,
-              placeholder: plugin.string.Result,
-              kind: 'ghost',
-              size: 'large',
-              width: '100%',
-              justify: 'left',
-              type: result.type,
-              docQuery: result.docQuery,
-              value,
-              onChange,
-              onInput: onChange,
-              focus
-            }}
+<WithDocScope {doc}>
+  <Card
+    width={'small'}
+    on:close
+    label={plugin.string.Result}
+    canSave={canSaveValue}
+    okAction={save}
+    okLabel={presentation.string.Save}
+  >
+    {#if description !== undefined && description.trim() !== ''}
+      <div class="description">
+        <MessageViewer message={description} />
+      </div>
+    {/if}
+    <div class="grid">
+      {#each visibleResults as result (result._id)}
+        {@const editor = getEditor(result)}
+        {@const value = values[result._id]}
+        {@const onChange = getOnChange(result._id)}
+        {@const isNumber = result.type._class === core.class.TypeNumber}
+        {@const liveInput =
+          result.key !== undefined &&
+          visibilitySources.has(result.key) &&
+          (isNumber || result.type._class === core.class.TypeString)}
+        <span
+          class="labelOnPanel"
+          class:required-empty={!loading && !isRequiredValueFilled(value, result.type)}
+          use:tooltip={{
+            props: { text: result.name }
+          }}
+        >
+          {result.name}
+          <span class="required-asterisk">*</span>
+        </span>
+        {#if !loading && liveInput}
+          <EditBox
+            format={isNumber ? 'number' : 'text'}
+            value={typeof value === 'string' || typeof value === 'number' ? value : undefined}
+            placeholder={plugin.string.Result}
+            on:value={({ detail }) => onChange(isNumber && !Number.isFinite(detail) ? undefined : detail)}
           />
-        </div>
-      {/if}
-    {/each}
-  </div>
-</Card>
+        {:else if editor && !loading}
+          <div class="w-full">
+            <Component
+              is={editor}
+              props={{
+                label: plugin.string.Result,
+                placeholder: plugin.string.Result,
+                kind: 'ghost',
+                size: 'large',
+                width: '100%',
+                justify: 'left',
+                type: result.type,
+                docQuery: result.docQuery,
+                value,
+                onChange,
+                onInput: onChange,
+                focus
+              }}
+            />
+          </div>
+        {/if}
+      {/each}
+    </div>
+  </Card>
+</WithDocScope>
 
 <style lang="scss">
   .required-empty,

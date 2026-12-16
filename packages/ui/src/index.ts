@@ -300,6 +300,7 @@ export { default as TraceXLogo } from './components/TraceXLogo.svelte'
 
 export { default as Blurhash } from './components/Blurhash.svelte'
 export { default as Dock } from './components/Dock.svelte'
+export { default as WithDocScope } from './components/WithDocScope.svelte'
 export { default as Image } from './components/Image.svelte'
 export { default as Video } from './components/Video.svelte'
 

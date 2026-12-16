@@ -13,14 +13,15 @@
 // limitations under the License.
 //
 
-import { getContext, setContext } from 'svelte'
-import { derived, writable } from 'svelte/store'
+import { getContext, onDestroy, setContext } from 'svelte'
+import { derived, readable, writable } from 'svelte/store'
 import {
   type DocScope,
   type DocScopeStore,
   isEmptyScope,
   isSameScope,
   markElement,
+  resolvePopupScope,
   withOuter
 } from './doc-scope-element'
 
@@ -43,7 +44,8 @@ const hostContextKey = 'doc-scope-host'
 
 // A popup root: lets the content declare the scope of the whole popup
 interface DocScopeHost {
-  claim: (store: DocScopeStore) => void
+  // `own` is what the provider declares itself, `store` is the same with the scopes above
+  claim: (own: DocScopeStore, store: DocScopeStore) => () => void
 }
 
 /**
@@ -59,8 +61,9 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
   const store: DocScopeStore =
     parent !== undefined ? derived([own, parent], ([$own, $parent]) => withOuter($own, $parent)) : own
   setContext(contextKey, store)
-  // The outermost provider of a popup (e.g. a create dialog) declares the scope of the whole popup
-  getContext<DocScopeHost | undefined>(hostContextKey)?.claim(store)
+  // Inside of a popup the scope of the whole popup is taken from its providers, see `hostDocScope`
+  const release = getContext<DocScopeHost | undefined>(hostContextKey)?.claim(own, store)
+  if (release !== undefined) onDestroy(release)
   setContext(hostContextKey, undefined)
   return {
     store,
@@ -76,45 +79,36 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
 }
 
 /**
- * For a popup root: the content gets the scope of the opener until a component inside declares its own.
- * The action marks the root element. Must be called during component initialization.
+ * For a popup root. The content gets the scope of the opener. The popup itself, i.e. the popups opened from
+ * any part of it, gets the scope of the first provider inside that declares something (e.g. a create dialog
+ * or its space selector), otherwise the scope of the opener. The action marks the root element.
+ * Must be called during component initialization.
  * @public
  */
 export function hostDocScope (inherited: DocScopeStore | undefined): {
   action: (node: HTMLElement) => { destroy: () => void }
 } {
-  let store = inherited
-  let node: HTMLElement | undefined
-  let mark: { destroy: () => void } | undefined
-  const apply = (): void => {
-    mark?.destroy()
-    mark = node !== undefined && store !== undefined ? markElement(node, store) : undefined
-  }
+  const none: DocScopeStore = readable(undefined)
+  const claims = writable<Array<{ own: DocScopeStore, store: DocScopeStore }>>([])
+  const store: DocScopeStore = derived(claims, ($claims, set: (value: DocScope | undefined) => void) => {
+    const stores = [...$claims.flatMap((it) => [it.own, it.store]), inherited ?? none]
+    return derived(stores, (values) => {
+      const providers = $claims.map((_, i) => ({ own: values[2 * i], scope: values[2 * i + 1] }))
+      return resolvePopupScope(providers, values[values.length - 1])
+    }).subscribe(set)
+  })
   if (inherited !== undefined) setContext(contextKey, inherited)
-  let claimed = false
   const host: DocScopeHost = {
-    claim: (own) => {
-      // The first provider wins
-      if (claimed) return
-      claimed = true
-      store = own
-      apply()
-    }
-  }
-  setContext(hostContextKey, host)
-  return {
-    action: (element) => {
-      node = element
-      apply()
-      return {
-        destroy: () => {
-          mark?.destroy()
-          mark = undefined
-          node = undefined
-        }
+    claim: (own, store) => {
+      const claim = { own, store }
+      claims.update((it) => [...it, claim])
+      return () => {
+        claims.update((it) => it.filter((c) => c !== claim))
       }
     }
   }
+  setContext(hostContextKey, host)
+  return { action: (node) => markElement(node, store, true) }
 }
 
 /**

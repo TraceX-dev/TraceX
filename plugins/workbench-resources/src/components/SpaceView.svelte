@@ -16,7 +16,7 @@
   import core, { Class, Doc, Ref, Space, WithLookup } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
   import { getClient, reduceCalls } from '@hcengineering/presentation'
-  import { AnyComponent, Component, provideDocScope, resolvedLocationStore } from '@hcengineering/ui'
+  import { AnyComponent, Component, WithDocScope, resolvedLocationStore } from '@hcengineering/ui'
   import view, { ViewOptions, Viewlet } from '@hcengineering/view'
   import {
     activeViewlet,
@@ -31,10 +31,6 @@
   import SpaceHeader from './SpaceHeader.svelte'
 
   export let currentSpace: Ref<Space> | undefined
-
-  // Scope: the current space
-  const docScope = provideDocScope()
-  $: docScope.set(currentSpace !== undefined ? { space: currentSpace } : undefined)
   export let currentView: ViewConfiguration | undefined
   export let createItemDialog: AnyComponent | undefined = undefined
   export let createItemLabel: IntlString | undefined = undefined
@@ -106,28 +102,36 @@
   }
 </script>
 
-{#if _class && space}
-  {#if header}
-    <Component
-      is={header}
-      props={{ spaceId: space._id, viewlets, viewlet, createItemDialog, createItemLabel }}
-      on:change={setViewlet}
-    />
-  {:else}
-    <SpaceHeader
-      viewletQuery={{ attachTo: currentView?.class, variant: { $exists: false } }}
-      spaceId={space._id}
-      {_class}
-      {createItemDialog}
-      {createItemLabel}
-      bind:viewOptions
-      bind:search
-      bind:viewlet
-    />
+<WithDocScope space={currentSpace}>
+  {#if _class && space}
+    {#if header}
+      <Component
+        is={header}
+        props={{ spaceId: space._id, viewlets, viewlet, createItemDialog, createItemLabel }}
+        on:change={setViewlet}
+      />
+    {:else}
+      <SpaceHeader
+        viewletQuery={{ attachTo: currentView?.class, variant: { $exists: false } }}
+        spaceId={space._id}
+        {_class}
+        {createItemDialog}
+        {createItemLabel}
+        bind:viewOptions
+        bind:search
+        bind:viewlet
+      />
+    {/if}
+    {#if viewOptions}
+      <SpaceContent
+        space={space._id}
+        {_class}
+        {createItemDialog}
+        {viewOptions}
+        {createItemLabel}
+        bind:search
+        {viewlet}
+      />
+    {/if}
   {/if}
-  {#if viewOptions}
-    <SpaceContent space={space._id} {_class} {createItemDialog} {viewOptions} {createItemLabel} bind:search {viewlet} />
-  {/if}
-{/if}
-<!-- No root element: marks the parent as the scope root -->
-<div style:display="none" use:docScope.parentAction />
+</WithDocScope>
