@@ -38,8 +38,8 @@ import core, {
   TxProcessor,
   type Type
 } from '@hcengineering/core'
-import { getResource, type IntlString, PlatformError, Severity, Status } from '@hcengineering/platform'
-import { getClient } from '@hcengineering/presentation'
+import { getResource, type IntlString, PlatformError, Severity, Status, translate } from '@hcengineering/platform'
+import { getAttrEditor, getClient } from '@hcengineering/presentation'
 import {
   type Context,
   type ContextId,
@@ -1021,10 +1021,14 @@ export async function requestResult (
   const h = client.getHierarchy()
   const isMixin = h.isMixin(_process.masterTag)
   const targetDoc = isMixin ? h.as(doc, _process.masterTag) : doc
-  const rankedResults = results.map((result) => {
-    const attr = result.key !== undefined ? h.findAttribute(_process.masterTag, result.key) : undefined
-    return { result, attr, rank: attr !== undefined ? (attr.rank ?? toRank(attr._id) ?? '') : undefined }
-  })
+  const targetClass = isMixin ? _process.masterTag : doc._class
+  const rankedResults = results
+    .filter((result) => result.required === undefined || getAttrEditor(result.type, h) !== undefined)
+    .map((result) => {
+      const attr = result.key !== undefined ? h.findAttribute(targetClass, result.key) : undefined
+      return { result, attr, rank: attr !== undefined ? (attr.rank ?? toRank(attr._id) ?? '') : undefined }
+    })
+  if (rankedResults.length === 0) return
   rankedResults.sort((a, b) => {
     if (a.rank === undefined) return b.rank === undefined ? 0 : 1
     if (b.rank === undefined) return -1
@@ -1035,6 +1039,7 @@ export async function requestResult (
       const selectionSpace = await resolveSelectionSpace(client, _process, targetDoc, context, result.selectionSpace)
       return {
         ...result,
+        name: attr?.label !== undefined ? await translate(attr.label, {}) : result.name,
         attribute: attr,
         selectionSpace,
         docQuery: await resolveSelectionQuery(client, execution.card, selectionSpace, result.excludeRelation)
@@ -1051,12 +1056,18 @@ export async function requestResult (
     )
   })
   const visible = values == null ? [] : getVisibleResults(resolvedResults, values, h, targetDoc)
-  if (values == null || !visible.every((result) => isRequiredValueFilled(values[result._id], result.type))) {
+  if (
+    values == null ||
+    visible.some((result) => result.required !== false && !isRequiredValueFilled(values[result._id], result.type))
+  ) {
     throw new PlatformError(new Status(Severity.ERROR, process.error.ResultNotProvided, {}))
   }
   const next = { ...context }
   for (const result of results) Reflect.deleteProperty(next, result._id)
-  for (const result of visible) next[result._id] = values[result._id]
+  for (const result of visible) {
+    const value = values[result._id]
+    if (value !== undefined) next[result._id] = value
+  }
   return next
 }
 

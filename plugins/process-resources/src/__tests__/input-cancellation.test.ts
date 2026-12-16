@@ -35,6 +35,7 @@ import { ProcessMiddleware } from '../middleware'
 
 jest.mock('@hcengineering/presentation', () => ({
   ...jest.requireActual('../../../../packages/presentation/src/pipeline'),
+  getAttrEditor: () => 'Editor',
   getClient: jest.fn()
 }))
 jest.mock('@hcengineering/contact-resources', () => ({}))
@@ -291,4 +292,23 @@ test('confirming a todo result submits the result and completion together', asyn
     tx
   ])
   expect(execution.context).toEqual({ __contextId: true })
+})
+
+test('completing a todo allows a blank optional field and drops its stale context value', async () => {
+  const optional: UserResult = { ...result, _id: firstInput, key: 'notes', required: false }
+  execution.context[firstInput] = 'stale answer'
+  findOne.mockResolvedValueOnce({ ...todo, results: [result, optional] })
+  respond({ [todoResult]: 'answer', [firstInput]: undefined })
+
+  const tx = factory.createTxUpdateDoc(todo._class, todo.space, todo._id, { doneOn: 1 })
+  await ProcessMiddleware.create(client as Client).tx(tx)
+
+  const sent = sendTx.mock.calls[0][0] as TxApplyIf
+  expect(sent.txes).toEqual([
+    expect.objectContaining({
+      objectId: execution._id,
+      operations: { context: { __contextId: true, [todoResult]: 'answer' } }
+    }),
+    tx
+  ])
 })

@@ -243,6 +243,7 @@
     "RequiredSlots": "Slots requis",
     "Bindings": "Bindings",
     "AskRequired": "Demander les champs requis",
+    "AskAllFields": "Demander tous les champs",
     "TableFromRelation": "Tableau depuis la relation",
     "DiagnosticTitle": "What is the process waiting for?",
     "DiagnosticLastChecked": "Last checked",
