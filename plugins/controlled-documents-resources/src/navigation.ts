@@ -167,6 +167,8 @@ export async function resolveLocation (loc: Location): Promise<ResolvedLocation 
 }
 
 function isSpecial (value: string): boolean {
-  const app = getClient().getModel().findObject(documents.app.Documents as Ref<Application>)
+  const app = getClient()
+    .getModel()
+    .findObject(documents.app.Documents as Ref<Application>)
   return app?.navigatorModel?.specials?.some((special) => special.id === value) ?? false
 }
