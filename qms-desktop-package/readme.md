@@ -47,6 +47,24 @@ prod opens `app.tracex.co`, staging opens `stg.tracex.co`, and their local data
 is separate. Local macOS packages are unsigned; CI signs the release build
 with `dist-signed` or `dist-staging-signed`.
 
+### Windows code signing
+
+CI signs the Windows binaries and installers with Azure Artifact Signing
+(formerly Trusted Signing) through [jsign](https://ebourg.github.io/jsign/),
+using the custom signer `scripts/sign-windows.js`. It signs only when
+`AZURE_SIGNING=true`, so local builds stay unsigned. To sign locally, install
+`jsign` and the Azure CLI, run `az login` with an account that has the
+*Artifact Signing Certificate Profile Signer* role, and set
+`AZURE_SIGNING=true`, `AZURE_SIGNING_ENDPOINT` (for example
+`https://weu.codesigning.azure.net/`), `AZURE_SIGNING_ACCOUNT` and
+`AZURE_SIGNING_PROFILE`.
+
+The `qms-dist-build` job runs in the GitHub environment `release`, so the app
+registration needs one federated credential with the subject
+`repo:<org>/<repo>:environment:release`. CI needs the secrets
+`AZURE_CLIENT_ID` and `AZURE_TENANT_ID` and the variables
+`AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE`.
+
 For a quick source checkout run against staging without separate application
 identities, first run the Rush package command above, then use `--server`:
 
