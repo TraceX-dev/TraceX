@@ -539,11 +539,13 @@ Standalone imports generate fresh graph/action/result/context identities. Card m
 
 ### Card identifier prefixes
 
+In a sequential card ID example such as `CH-XXX`, repeated `X` characters usually stand for digits. Use their count as the minimum width unless the user requests a different format. For example, `CH-XXX` yields `CH-001`, `CH-002`, and eventually `CH-1000`. For a prefix alone, use an unpadded counter such as `CH-1` and `CH-2`.
+
 For a request such as “ID = CCR- plus an incrementing number”, declare a card module with `kind: card`. In the card type's `fields`, use `type: {class: core.TypeIdentifier, of: change_request_sequence}`. The `of` value is the block name of the sequence declared in the top-level `sequences` map. That block represents a `CustomSequence` in `core:space:Workspace` with `attachedTo: core:class:CustomSequence`, `prefix: CCR`, and `sequence: 0`. The server adds the hyphen and fills the ID field when a new card is created without a supplied value. The card's internal `_id` is generated separately.
 
 Read [`change-request.card.yaml`](./examples/change-request.card.yaml) for a complete definition. Through MCP, request `example:change-request.card.yaml` from `package_authoring_guide`, then submit the adapted module to `package_validate`. Check the sequence's `prefix` and the field's `type.of` in the returned YAML before saving the private draft with `package_save_draft`. A new Marketplace installation starts its own counter at zero. After installation through the UI, create two cards and check that the ID field shows `CCR-1` and `CCR-2`.
 
-A standalone process (`kind: process`) can read the Identifier field configured on its destination card type. For an already installed type, use the Identifier field editor in TraceX to configure the prefix. The field types listed by `card_type_add_field` apply to direct workspace edits through that tool.
+A standalone process (`kind: process`) can read the Identifier field configured on its destination card type. On an installed type, use the Identifier field editor or MCP. Pass `type: {"kind":"identifier","template":"CH-{counter}"}` to `card_type_add_field` for plain numbering or use `CH-{counter:3}` for a three-digit minimum. Omit `groupBy` for a single series. Use `card_type_set_field_identifier_format` for an unconfigured or compound custom Identifier. The same template works in a card module's `identifierFormat` when padded numbering is needed.
 
 ### Calculated fields and compound identifiers
 

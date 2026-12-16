@@ -492,6 +492,45 @@ describe('card creation required fields', () => {
     )
   })
 
+  it('requires a conditional field only when its checkbox is checked, including its configured default', async () => {
+    const { context, client, collaborator } = createFieldContext(createCard())
+    const attributes = context.hierarchy.getAllAttributes(masterTagId)
+    const plain = attributes.get('plain')
+    if (plain === undefined) throw new Error('Missing plain field')
+    attributes.set('plain', { ...plain, required: true, showInCreate: true, visibleIf: { related: true } })
+    const related = createAttribute('related', 'Related', core.class.TypeBoolean, masterTagId)
+    attributes.set('related', { ...related, defaultValue: true })
+    collaborator.createMarkup.mockResolvedValue('created-content-ref')
+    const args = { spaceId, masterTagId, title: 'New card' }
+
+    await expect(cardCreateTool.execute(args, context)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'missing_required_fields', details: { missingFields: [{ key: 'plain', label: 'Plain' }] } }
+    })
+    await expect(
+      cardCreateTool.execute({ ...args, attributes: [{ key: 'related', value: false }] }, context)
+    ).resolves.toMatchObject({ ok: true })
+    expect(client.createDoc).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects manual values for automation-only fields on create and update', async () => {
+    const doc = createCard()
+    const { context, client } = createFieldContext(doc)
+    const fields = context.hierarchy.getAllAttributes(masterTagId)
+    const field = fields.get('plain')
+    if (field === undefined) throw new Error('Missing plain field')
+    fields.set('plain', { ...field, readonly: true, automationOnly: true })
+    const attributes = [{ key: 'plain', value: 'Manual value' }]
+    const error = { ok: false, error: { code: 'automation_only_attribute', details: { key: 'plain' } } }
+
+    await expect(
+      cardCreateTool.execute({ spaceId, masterTagId, title: 'New card', attributes }, context)
+    ).resolves.toMatchObject(error)
+    await expect(cardUpdateTool.execute({ cardId: doc._id, attributes }, context)).resolves.toMatchObject(error)
+    expect(client.createDoc).not.toHaveBeenCalled()
+    expect(client.diffUpdate).not.toHaveBeenCalled()
+  })
+
   it('accepts false and zero, preserves defaults, and skips fields excluded from the create form', async () => {
     const { context, client } = createFieldContext(createCard())
     const attributes = context.hierarchy.getAllAttributes(masterTagId)

@@ -87,6 +87,10 @@ card_type_set_icon
 card_type_add_field
 card_type_rename_field
 card_type_set_field_visibility
+card_type_set_field_automation_only
+card_type_convert_field_to_checkbox
+card_type_set_field_default
+card_type_set_field_identifier_format
 card_type_set_field_required
 card_type_move_field
 card_type_create_relation
@@ -117,9 +121,13 @@ Maintainers and owners can edit the schema of an installed card type or tag in t
 | `card_create_enum` | `name` and ordered `values`. Returns `enumId` and whether the tool created it. |
 | `card_type_create` | `name`, optional `description` and `parentTypeId`. Returns the type ID and whether it was created. |
 | `card_type_set_icon` | `typeId` and `icon` with `emoji`, `blobId`, or both `contentType` and `base64`. |
-| `card_type_add_field` | `typeId`, `label`, `type`, and optional `description`, `required`, `showInForm`, `showInCreate` |
+| `card_type_add_field` | `typeId`, `label`, `type`, and optional `description`, `required`, `showInForm`, `showInCreate`, `automationOnly` |
 | `card_type_rename_field` | `typeId` from the field's `ownerId`, its stable `key`, and the new `label` |
-| `card_type_set_field_visibility` | `typeId` from the field's `ownerId`, its stable `key`, and one or both of `showInForm` and `showInCreate` |
+| `card_type_set_field_visibility` | `typeId` from the field's `ownerId`, its stable `key`, and at least one of `showInForm`, `showInCreate`, or `showWhen` |
+| `card_type_set_field_automation_only` | `typeId` from the field's `ownerId`, its stable `key`, and `automationOnly` |
+| `card_type_convert_field_to_checkbox` | `typeId` from the field's `ownerId`, its stable `key`, and the exact `checkedValue` and `uncheckedValue` Select options |
+| `card_type_set_field_default` | `typeId` from the field's `ownerId`, its stable `key`, and a `defaultValue` (or `null` to clear it) |
+| `card_type_set_field_identifier_format` | `typeId` from an Identifier field's `ownerId`, its stable `key`, a `template`, and optional `groupBy` |
 | `card_type_set_field_required` | `typeId` from the field's `ownerId`, its stable `key`, and `required` |
 | `card_type_move_field` | `typeId` from the fields' shared `ownerId`, the field's stable `key`, and either `beforeKey` or `afterKey` |
 | `card_type_create_relation` | `classA`, `classB`, `nameA`, `nameB`, and optional `type`, `description`, `automationOnly` |
@@ -136,7 +144,15 @@ To add a Select field with a new enum in one operation, pass `type: {"kind":"enu
 
 Add and rename return the field `id`, `key` and `label`. Field edits apply wherever the field is inherited.
 
-Use `card_type_set_field_visibility` with `showInForm: false` to switch off **Show in public form** and `showInCreate: false` to switch off **Show when creating a card**. A request can set both switches or change one independently. The tool returns the field ID, key and both visibility flags. `card_master_tag_details` also reports those settings for card type and tag fields.
+Use `card_type_set_field_visibility` with `showInForm: false` to switch off **Show in public form** and `showInCreate: false` to switch off **Show when creating a card**. To set **Show when** for a checked checkbox, pass `showWhen: {"key":"<source-field-key>","operator":"eq","value":true}`. Use the source field's stable key from `card_master_tag_details`. The filter also accepts `ne` and `exists`, numeric comparisons (`gt`, `gte`, `lt`, `lte`), and `in` for Select options. Omit the value with `exists`. Pass `showWhen: null` to clear the filter. Omitted settings keep their values. The tool and `card_master_tag_details` return the stored filter as `visibleIf`. Card creation checks mandatory fields when their filters match the draft.
+
+Use `card_type_set_field_automation_only` to set or clear **Automation only** on a custom, non-generated field. It also sets or clears the manual editing restriction. `card_master_tag_details` reports the switch independently of `readonly`.
+
+Use `card_type_convert_field_to_checkbox` for an unused custom Select with exactly two options. The operation preserves the field ID and key and maps any configured default to a boolean. A field with stored card values or a referencing Show when rule requires a migration. Review automations that expect Select values before converting a field.
+
+Use `card_type_set_field_default` to set a custom Text, Number, Checkbox, or Select default. For a Select, pass an exact stored value such as `"Open"` from `type.values`. The default applies to new cards when the caller omits the field.
+
+Pass `type: {"kind":"identifier","template":"CH-{counter}"}` in `card_type_add_field` to generate `CH-1`, `CH-2`, and so on. For a sample pattern like `CH-XXX`, use `CH-{counter:3}` to generate `CH-001` and `CH-002`. Use `card_type_set_field_identifier_format` for an unconfigured or compound custom Identifier. The server preserves previously assigned identifiers. Omit `groupBy` for a single series. Existing legacy sequences require a migration. See [Card identifier prefixes and compound identifiers](../../../plugins/process/docs/authoring.md#card-identifier-prefixes).
 
 Set `required: true` with `card_type_set_field_required` to switch on **Mandatory** for an existing field. To require a value in the creation form as well, enable **Show when creating a card**. To move one field directly below another, pass its key as `key` and the anchor field's key as `afterKey` to `card_type_move_field`. Both fields must have the same `ownerId`.
 
