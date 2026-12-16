@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -23,6 +24,7 @@ import { getClient } from '@hcengineering/presentation'
 import { getCurrentResolvedLocation, getPanelURI, type Location, type ResolvedLocation } from '@hcengineering/ui'
 import view, { type ObjectPanel } from '@hcengineering/view'
 import { accessDeniedStore } from '@hcengineering/view-resources'
+import { type Application } from '@hcengineering/workbench'
 import slugify from 'slugify'
 
 export function getPanelFragment<T extends Doc> (object: Pick<T, '_class' | '_id'>): string {
@@ -41,7 +43,7 @@ async function generateDocumentLocation (
   const doc = await client.findOne(documents.class.ControlledDocument, { _id: document }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find document ${document}.`)
+    console.warn(`Could not find document ${document}.`)
     return undefined
   }
 
@@ -70,14 +72,14 @@ async function generateProjectDocumentLocation (
   const doc = await client.findOne(documents.class.ControlledDocument, { _id: document }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find document ${document}.`)
+    console.warn(`Could not find document ${document}.`)
     return undefined
   }
 
   const prjdoc = await client.findOne(documents.class.ProjectDocument, { document, project }, { showArchived: true })
   if (prjdoc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find project document ${project} ${document}.`)
+    console.warn(`Could not find project document ${project} ${document}.`)
     return undefined
   }
 
@@ -142,11 +144,16 @@ export function getDocumentIdFromFragment (fragment: string): Ref<ProjectDocumen
 }
 
 export async function resolveLocation (loc: Location): Promise<ResolvedLocation | undefined> {
-  if (loc.path[2] !== documentsId) {
+  if (loc.path[2] !== documentsId || loc.path[3] === undefined) {
     return undefined
   }
 
   const shortLink = loc.path[3]
+
+  if (isSpecial(shortLink)) {
+    return undefined
+  }
+
   const id = parseDocumentId(shortLink)
   const projectId = loc.path[4] as Ref<Project>
 
@@ -157,4 +164,11 @@ export async function resolveLocation (loc: Location): Promise<ResolvedLocation 
   }
 
   return undefined
+}
+
+function isSpecial (value: string): boolean {
+  const app = getClient()
+    .getModel()
+    .findObject(documents.app.Documents as Ref<Application>)
+  return app?.navigatorModel?.specials?.some((special) => special.id === value) ?? false
 }
