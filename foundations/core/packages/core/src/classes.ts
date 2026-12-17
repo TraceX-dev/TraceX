@@ -562,6 +562,16 @@ export interface UserGroup extends Doc {
 }
 
 /**
+ * Workspace access given by an invite: a member who joined by the invite is added to the groups on the first
+ * sign-in. The account service keeps only an opaque reference to this document on the invite.
+ * Lives in `core.space.UserGroups`; managed by workspace maintainers and owners; not readable by guests.
+ * @public
+ */
+export interface InviteAccess extends Doc {
+  groups: Ref<UserGroup>[]
+}
+
+/**
  * Spaces of the class are managed by every member, not only by their owners: e.g. a direct message belongs to
  * its participants. Checked by SpaceSettingsMiddleware.
  * @public
@@ -1125,6 +1135,9 @@ export interface ClassCollaborators<T extends Doc> extends Doc {
   fields: (keyof T)[] // PersonId | Ref<Employee> | PersonId[] | Ref<Employee>[]
   provideSecurity?: boolean // If true, will provide security for collaborators
   provideAttachedSecurity?: boolean // If true, will provide security for collaborators of attached doc
+  // If true, collaborators of the owner (attachedTo) follow the object as well. They are resolved when
+  // a notification is sent and never copied, so a user leaves by muting the object.
+  inheritAttachedTo?: boolean
 }
 
 export interface Collaborator extends AttachedDoc {

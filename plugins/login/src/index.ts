@@ -100,6 +100,7 @@ export default plugin(loginId, {
     InviteLinkExpires: '' as IntlString,
     InvitePeople: '' as IntlString,
     JoinAs: '' as IntlString,
+    AddToGroups: '' as IntlString,
     LinkExpires: '' as IntlString,
     LimitUses: '' as IntlString,
     UsesLimit: '' as IntlString<{ count: number }>,

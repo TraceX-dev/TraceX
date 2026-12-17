@@ -113,6 +113,7 @@
     "InviteLinkExpires": "Expira a {date}",
     "InvitePeople": "Convidar pessoas",
     "JoinAs": "Entrar como",
+    "AddToGroups": "Adicionar a grupos",
     "LinkExpires": "Expiração",
     "LimitUses": "Limite de utilizações",
     "UsesLimit": "{count, plural, =1 {Até # utilização} other {Até # utilizações}}",

@@ -25,10 +25,9 @@ import chunter, {
   DiscussionStatus,
   getDefaultDiscussionVisibility,
   getEffectiveDefaultDiscussions,
-  getDiscussionTitle,
   ThreadMessage
 } from '@hcengineering/chunter'
-import contact, { Employee, Person } from '@hcengineering/contact'
+import contact, { Employee, formatName, Person } from '@hcengineering/contact'
 import core, {
   AccountUuid,
   Class,
@@ -81,6 +80,10 @@ import { workbenchId } from '@hcengineering/workbench'
 import { NOTIFICATION_BODY_SIZE } from '@hcengineering/server-notification'
 import view, { encodeObjectURI } from '@hcengineering/view'
 
+import { DiscussionTextPresenter } from './discussion-notifications'
+
+export * from './discussion-notifications'
+
 export {
   CreateChannelMessage,
   CreateChannelMessageByName,
@@ -108,26 +111,38 @@ export async function channelHTMLPresenter (doc: Doc, control: TriggerControl): 
   const front = control.branding?.front ?? getMetadata(serverCore.metadata.FrontUrl) ?? ''
   const path = `${workbenchId}/${control.workspace.url}/${chunterId}/${encodeObjectURI(channel._id, channel._class)}`
   const link = concatLink(front, path)
-  const name = await channelTextPresenter(channel)
+  const name = await channelTextPresenter(channel, control)
   return `<a href='${link}'>${name}</a>`
 }
 
 /**
  * @public
  */
-export async function channelTextPresenter (doc: Doc): Promise<string> {
+export async function channelTextPresenter (doc: Doc, control?: TriggerControl): Promise<string> {
   const channel = doc as ChunterSpace
 
   if (channel._class === chunter.class.DirectMessage) {
-    return await translate(chunter.string.Direct, {})
+    const direct = await translate(chunter.string.Direct, {})
+    const names = control !== undefined ? await getMemberNames(control, channel.members) : []
+    // The receiver is unknown here, so every member is named: "Direct: Alice, Bob".
+    return names.length > 0 ? `${direct}: ${names.join(', ')}` : direct
   }
 
   return `#${channel.name}`
 }
 
-// Used as the notification title for messages posted in a discussion.
-export async function DiscussionTextPresenter (doc: Doc): Promise<string> {
-  return getDiscussionTitle(doc as Discussion) ?? (await translate(chunter.string.UntitledDiscussion, {}))
+async function getMemberNames (control: TriggerControl, members: AccountUuid[]): Promise<string[]> {
+  if (members.length === 0) return []
+  try {
+    const persons = await control.findAll(control.ctx, contact.class.Person, { personUuid: { $in: members } })
+    return persons
+      .map((it) => formatName(it.name, control.branding?.lastNameFirst))
+      .filter((it) => it !== '')
+      .sort((a, b) => a.localeCompare(b))
+  } catch (err: any) {
+    control.ctx.warn('Cannot get direct message member names', { err: err?.message })
+    return []
+  }
 }
 
 export async function ChatMessageTextPresenter (doc: ChatMessage): Promise<string> {

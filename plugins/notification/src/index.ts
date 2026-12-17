@@ -318,6 +318,9 @@ export interface DocNotifyContext extends Doc<PersonSpace> {
 
   isPinned: boolean
   hidden: boolean
+  // The user refused to follow the object through its owner (see ClassCollaborators.inheritAttachedTo).
+  // Mentions are still delivered.
+  muted?: boolean
   lastViewedTimestamp?: Timestamp
   lastUpdateTimestamp?: Timestamp
 

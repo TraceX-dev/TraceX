@@ -46,7 +46,7 @@
   import { EmptyMarkup, isEmptyMarkup } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
   import { AttachIcon, ReferenceInput } from '@hcengineering/text-editor-resources'
-  import { Loading, type AnySvelteComponent } from '@hcengineering/ui'
+  import { Loading, WithDocScope, type AnySvelteComponent } from '@hcengineering/ui'
   import {
     type FileUploadCallbackParams,
     type UploadHandlerDefinition,
@@ -522,88 +522,89 @@
 </script>
 
 <div class="flex-col no-print" bind:this={refContainer}>
-  <input
-    bind:this={inputFile}
-    disabled={inputFile == null}
-    multiple
-    type="file"
-    name="file"
-    id="file"
-    style="display: none"
-    on:change={fileSelected}
-  />
-  <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div
-    class="flex-col"
-    on:dragover|preventDefault={() => {}}
-    on:dragleave={() => {}}
-    on:drop|preventDefault|stopPropagation={fileDrop}
-  >
-    <ReferenceInput
-      {focusIndex}
-      bind:this={refInput}
-      bind:content
-      {iconSend}
-      {labelSend}
-      {showSend}
-      {showActions}
-      autofocus={autofocus ? 'end' : false}
-      loading={loading || progress || loadingLinks || loadingAttachments}
-      {boundary}
-      {docClass}
-      extraActions={[
-        ...extraActions,
-        {
-          label: textEditor.string.Attach,
-          icon: AttachIcon,
-          action: () => {
-            dispatch('focus')
-            inputFile.click()
-          },
-          order: 1001
-        },
-        ...uploadActions
-      ]}
-      showHeader={attachments.size > 0 || progress}
-      haveAttachment={attachments.size > 0}
-      on:focus
-      on:blur
-      on:message={onMessage}
-      on:update={onUpdate}
-      onPaste={pasteAction}
-      onKeyDown={(_, ev) => onKeyDown?.(ev) ?? false}
-      {placeholder}
-      kitOptions={{
-        file: false,
-        image: false,
-        peopleScope: { space, objectId: docId }
-      }}
+  <WithDocScope {space} objectId={docId}>
+    <input
+      bind:this={inputFile}
+      disabled={inputFile == null}
+      multiple
+      type="file"
+      name="file"
+      id="file"
+      style="display: none"
+      on:change={fileSelected}
+    />
+    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <div
+      class="flex-col"
+      on:dragover|preventDefault={() => {}}
+      on:dragleave={() => {}}
+      on:drop|preventDefault|stopPropagation={fileDrop}
     >
-      <div slot="header">
-        {#if attachments.size > 0 || progress}
-          <div class="flex-row-center list scroll-divider-color">
-            {#if progress}
-              <div class="flex p-3">
-                <Loading />
-              </div>
-            {/if}
-            {#each Array.from(attachments.values()) as attachment}
-              <div class="item flex">
-                <AttachmentPresenter
-                  value={attachment}
-                  showPreview
-                  removable
-                  on:remove={(result) => {
-                    if (result !== undefined) void removeAttachment(attachment)
-                  }}
-                />
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </div>
-    </ReferenceInput>
-  </div>
+      <ReferenceInput
+        {focusIndex}
+        bind:this={refInput}
+        bind:content
+        {iconSend}
+        {labelSend}
+        {showSend}
+        {showActions}
+        autofocus={autofocus ? 'end' : false}
+        loading={loading || progress || loadingLinks || loadingAttachments}
+        {boundary}
+        {docClass}
+        extraActions={[
+          ...extraActions,
+          {
+            label: textEditor.string.Attach,
+            icon: AttachIcon,
+            action: () => {
+              dispatch('focus')
+              inputFile.click()
+            },
+            order: 1001
+          },
+          ...uploadActions
+        ]}
+        showHeader={attachments.size > 0 || progress}
+        haveAttachment={attachments.size > 0}
+        on:focus
+        on:blur
+        on:message={onMessage}
+        on:update={onUpdate}
+        onPaste={pasteAction}
+        onKeyDown={(_, ev) => onKeyDown?.(ev) ?? false}
+        {placeholder}
+        kitOptions={{
+          file: false,
+          image: false
+        }}
+      >
+        <div slot="header">
+          {#if attachments.size > 0 || progress}
+            <div class="flex-row-center list scroll-divider-color">
+              {#if progress}
+                <div class="flex p-3">
+                  <Loading />
+                </div>
+              {/if}
+              {#each Array.from(attachments.values()) as attachment}
+                <div class="item flex">
+                  <AttachmentPresenter
+                    value={attachment}
+                    showPreview
+                    removable
+                    on:remove={(result) => {
+                      if (result !== undefined) void removeAttachment(attachment)
+                    }}
+                  />
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </ReferenceInput>
+    </div>
+  </WithDocScope>
 </div>
 
 <style lang="scss">

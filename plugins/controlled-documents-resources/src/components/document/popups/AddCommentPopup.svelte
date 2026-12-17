@@ -4,7 +4,7 @@
   import chunter, { type ChatMessage } from '@hcengineering/chunter'
   import { Ref, generateId } from '@hcengineering/core'
   import { ReferenceInput } from '@hcengineering/text-editor-resources'
-  import { popupstore as popups } from '@hcengineering/ui'
+  import { popupstore as popups, WithDocScope } from '@hcengineering/ui'
 
   import { $controlledDocument as controlledDocument, addDocumentCommentFx } from '../../../stores/editors/document'
 
@@ -47,12 +47,13 @@
 <svelte:window on:click|capture={handleClick} />
 
 <div class="text-editor-popup w-85" bind:this={popup}>
-  <ReferenceInput
-    autofocus
-    focusable
-    kindSend="primary"
-    placeholder={chunter.string.AddCommentPlaceholder}
-    kitOptions={{ peopleScope: { space: $controlledDocument?.space, objectId: $controlledDocument?._id } }}
-    on:message={handleMessage}
-  />
+  <WithDocScope space={$controlledDocument?.space} objectId={$controlledDocument?._id}>
+    <ReferenceInput
+      autofocus
+      focusable
+      kindSend="primary"
+      placeholder={chunter.string.AddCommentPlaceholder}
+      on:message={handleMessage}
+    />
+  </WithDocScope>
 </div>

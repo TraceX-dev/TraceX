@@ -24,6 +24,8 @@
   import { classIcon, DocNavLink } from '@hcengineering/view-resources'
   import { markupToText } from '@hcengineering/text'
 
+  import { toSingleLineMarkup } from '../preview'
+
   export let text: string | undefined = undefined
   export let intlLabel: IntlString | undefined = undefined
   export let readonly = false
@@ -40,6 +42,8 @@
 
   const client = getClient()
   const limit = 300
+  // Below this width a long "less than a minute ago" leaves almost no room for the message itself.
+  const shortTimeLimit = 600
   const tooltipLimit = 512
 
   let isActionsOpened = false
@@ -64,6 +68,8 @@
     isActionsOpened = false
   }
   let tooltipLabel: IntlString | undefined = undefined
+
+  $: previewMarkup = text !== undefined && text !== '' ? toSingleLineMarkup(text) : undefined
 
   $: if (headerObject !== undefined) {
     tooltipLabel = header ?? client.getHierarchy().getClass(headerObject._class).label
@@ -141,8 +147,8 @@
         {#if intlLabel}
           <Label label={intlLabel} />
         {/if}
-        {#if text}
-          <LiteMessageViewer message={text} />
+        {#if previewMarkup !== undefined}
+          <LiteMessageViewer message={previewMarkup} />
         {/if}
       </span>
     {/if}
@@ -160,7 +166,7 @@
     <slot name="right" />
     {#if type === 'full'}
       <div class="time">
-        <TimeSince value={timestamp} />
+        <TimeSince value={timestamp} short={width < shortTimeLimit} />
       </div>
     {/if}
   </div>

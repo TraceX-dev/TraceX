@@ -53,6 +53,7 @@
     "CreatedToDo": "Created Action Item",
     "NewToDoDetails": "New Action Item: {details}",
     "MarkedAsDone": "Completed",
+    "GuestCompleteToDosPermission": "Complete assigned action items",
     "WorkSchedule": "Work schedule",
     "SummaryDuration": "Summary",
 

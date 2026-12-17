@@ -22,7 +22,6 @@ import core, {
   type ModulePermissionGroup
 } from '@hcengineering/core'
 import { createQuery } from '@hcengineering/presentation'
-import { type ProcessToDo } from '@hcengineering/process'
 import { readable, type Readable } from 'svelte/store'
 import process from './plugin'
 
@@ -34,11 +33,6 @@ export function isProcessParticipationGranted (account: Account, groups: ModuleP
   if (hasAccountRole(account, AccountRole.User)) return true
   if (account.role !== AccountRole.Guest) return false
   return isModulePermissionGranted(groups, AccountRole.Guest, process.permission.GuestParticipate)
-}
-
-/** Guests can not write the execution context yet, so they can not complete tasks that ask for input. */
-export function isGuestInputRequired (account: Account, todo: ProcessToDo): boolean {
-  return !hasAccountRole(account, AccountRole.User) && (todo.results?.length ?? 0) > 0
 }
 
 export const canParticipateInProcessesStore: Readable<boolean> = readable<boolean>(false, (set) => {

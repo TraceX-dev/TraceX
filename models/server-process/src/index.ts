@@ -15,7 +15,7 @@
 import cardPlugin from '@hcengineering/card'
 import core, { type Doc } from '@hcengineering/core'
 import { Mixin, type Builder } from '@hcengineering/model'
-import { TMethod, TProcessFunction, TTrigger } from '@hcengineering/model-process'
+import modelProcess, { TMethod, TProcessFunction, TTrigger } from '@hcengineering/model-process'
 import type { Resource } from '@hcengineering/platform'
 import process, { ExecutionStatus } from '@hcengineering/process'
 import serverCore from '@hcengineering/server-core'
@@ -64,6 +64,13 @@ export function createModel (builder: Builder): void {
     commands: {
       'emit-event': serverProcess.workspaceApi.EmitProcessEvent
     }
+  })
+
+  // Guest task input.
+  builder.createDoc(serverCore.class.GuestTxValidator, core.space.Model, {
+    validator: serverProcess.func.ValidateGuestTx,
+    application: modelProcess.app.Process,
+    classes: [process.class.ProcessToDo]
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {

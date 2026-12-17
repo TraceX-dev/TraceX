@@ -18,7 +18,7 @@ import core, { TxOperations, TxProcessor } from '@hcengineering/core'
 import type { MeasureContext, TxApplyIf, TxUpdateDoc, WorkspaceUuid } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import process, { ExecutionStatus, processError } from '@hcengineering/process'
-import type { Execution, Transition } from '@hcengineering/process'
+import type { ContextId, Execution, Transition } from '@hcengineering/process'
 import { reportProcessDiagnostic, type ProcessControl, type ProcessMessage } from '@hcengineering/server-process'
 import { getContextValue } from '@hcengineering/server-process-resources'
 import { messageHandler } from '../main'
@@ -45,7 +45,8 @@ const ctx = {
   counter: jest.fn(),
   debug: jest.fn(),
   error: jest.fn(),
-  info: jest.fn()
+  info: jest.fn(),
+  warn: jest.fn()
 } as unknown as MeasureContext
 let sequence = 0
 let record: ProcessMessage
@@ -330,4 +331,71 @@ describe('approval trigger failures', () => {
       expect(tx).toHaveBeenCalledTimes(state === 'approved' ? 1 : 0)
     }
   )
+})
+
+describe('task input', () => {
+  function completion (todoInput?: Record<string, unknown>, stored?: Record<string, unknown>): Record<string, unknown> {
+    return {
+      todo: {
+        _id: 'todo',
+        _class: process.class.ProcessToDo,
+        execution: record.execution,
+        results: [{ _id: 'result', name: 'Result', type: { _class: core.class.TypeString } }],
+        input: stored
+      },
+      todoInput
+    }
+  }
+  const contextUpdate = expect.objectContaining({ context: expect.anything() })
+
+  it('merges the values submitted with a task completion into the execution context', async () => {
+    const { update, check } = transitionFixture()
+    record.context = completion({ result: 'value' })
+    await handle()
+    expect(update).toHaveBeenCalledWith(expect.anything(), { context: { result: 'value' } })
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies the requested values and ignores the rest', async () => {
+    const { update, check } = transitionFixture()
+    record.context = completion({ result: 'value', other: 'value' })
+    await handle()
+    expect(update).toHaveBeenCalledWith(expect.anything(), { context: { result: 'value' } })
+    expect(ctx.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ keys: ['other'] }))
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores input without a requested value and still handles the completion', async () => {
+    const { update, check } = transitionFixture()
+    record.context = completion({ other: 'value', result: 1 })
+    await handle()
+    expect(update).not.toHaveBeenCalledWith(expect.anything(), contextUpdate)
+    expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts the sub-process placeholders the client fills and does not apply them', async () => {
+    const { update, check, transition } = transitionFixture()
+    // The completion of the task starts a sub-process, the transition itself is not taken in this test.
+    check.mockResolvedValue(false)
+    transition.triggerParams = { _id: 'todo' }
+    transition.actions = [
+      {
+        _id: 'start' as Transition['actions'][number]['_id'],
+        context: { _id: 'sub-step' as ContextId },
+        methodId: process.method.RunSubProcess,
+        params: { _id: 'sub' }
+      }
+    ]
+    record.context = completion({ result: 'value', 'sub-step': { context: {}, changed: true } })
+    await handle()
+    expect(update).toHaveBeenCalledWith(expect.anything(), { context: { result: 'value' } })
+  })
+
+  it('does not apply input left on the task by an earlier completion', async () => {
+    const { update, check } = transitionFixture()
+    record.context = completion(undefined, { result: 'stale' })
+    await handle()
+    expect(update).not.toHaveBeenCalledWith(expect.anything(), contextUpdate)
+    expect(check).toHaveBeenCalledTimes(1)
+  })
 })

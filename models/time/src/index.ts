@@ -25,6 +25,7 @@ import {
   IndexKind,
   type Class,
   type ClassCollaborators,
+  type ClassPermission,
   type Domain,
   type Markup,
   type Ref,
@@ -214,6 +215,23 @@ export function createModel (builder: Builder): void {
     time.app.Me
   )
 
+  // Guests complete the todos assigned to them. Process tasks have a rule of their own.
+  builder.createDoc<ClassPermission>(
+    core.class.ClassPermission,
+    core.space.Model,
+    {
+      label: time.string.GuestCompleteToDosPermission,
+      targetClass: time.class.ToDo,
+      guestAssignee: {
+        field: 'user',
+        attributes: ['doneOn'],
+        openField: 'doneOn',
+        requireAttachedToAccess: true
+      }
+    },
+    time.ids.GuestCompleteToDosPermission as Ref<ClassPermission>
+  )
+
   // Module permissions for guests/anonymous guests.
   // Planner is allowed for guests, but disabled for anonymous guests.
   builder.createDoc(
@@ -222,7 +240,7 @@ export function createModel (builder: Builder): void {
     {
       application: time.app.Me,
       role: AccountRole.Guest,
-      permissions: [],
+      permissions: [time.ids.GuestCompleteToDosPermission],
       spaceClass: tracker.class.Project,
       enabled: true
     },
