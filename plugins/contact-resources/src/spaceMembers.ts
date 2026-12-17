@@ -43,3 +43,20 @@ export function getSpaceMembersUpdate (
   if (groups !== undefined && !sameItems(space.groups ?? [], groups)) result.groups = groups
   return result
 }
+
+/**
+ * The membership part of the data of a space created by a dialog with `SpaceSettingsForm`.
+ *
+ * The server computes `members` of the created space from `directMembers` and `groups`, so members given by the
+ * selected groups do not become direct ones. Without `directMembers` (no user groups) only `members` is written.
+ */
+export function getSpaceMembersData (
+  members: AccountUuid[],
+  directMembers: AccountUuid[] | undefined,
+  groups?: Array<Ref<UserGroup>>
+): Pick<Space, 'members' | 'directMembers' | 'groups'> {
+  const result: Pick<Space, 'members' | 'directMembers' | 'groups'> = { members }
+  if (directMembers !== undefined) result.directMembers = directMembers
+  if (groups !== undefined && groups.length > 0) result.groups = groups
+  return result
+}

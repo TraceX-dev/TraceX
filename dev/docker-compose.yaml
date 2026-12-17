@@ -679,6 +679,8 @@ services:
       - REGION=pg
       - BUCKET_NAME=backups
       - INTERVAL=60
+      - SKIP_BLOB_CONTENT_TYPES=${SKIP_BLOB_CONTENT_TYPES:-}
+      - BLOB_DOWNLOAD_LIMIT_MIB=${BLOB_DOWNLOAD_LIMIT_MIB:-}
       - STORAGE=minio|minio?accessKey=minioadmin&secretKey=minioadmin
       - WORKSPACE_STORAGE=${STORAGE_CONFIG}
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces

@@ -16,7 +16,12 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { Employee } from '@hcengineering/contact'
-  import { AssigneeBox, SpaceSettingsForm, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
+  import {
+    AssigneeBox,
+    SpaceSettingsForm,
+    getSpaceMembersData,
+    getSpaceMembersUpdate
+  } from '@hcengineering/contact-resources'
   import core, {
     AccountRole,
     AccountUuid,
@@ -74,7 +79,7 @@
   let defaultAssignee: Ref<Employee> | null | undefined = project?.defaultAssignee ?? null
   let members: AccountUuid[] =
     project?.members !== undefined ? hierarchy.clone(project.members) : [getCurrentAccount().uuid]
-  /** Set by SpaceSettingsForm when the edited space supports user groups. */
+  /** Set by SpaceSettingsForm when the space supports user groups. */
   let directMembers: AccountUuid[] | undefined = undefined
   let groups: Array<Ref<UserGroup>> | undefined = undefined
   let owners: AccountUuid[] =
@@ -226,6 +231,8 @@
     autoJoin = typeType.autoJoin ?? false
     if (typeType.members === undefined || typeType.members.length === 0) return
     members = typeType.members
+    // The form edits direct members apart from `members`: keep both on the defaults of the type.
+    directMembers = typeType.members
   }
 
   function findTaskTypes (typeId: Ref<SpaceType>): TaskType[] {
@@ -248,7 +255,12 @@
         .notMatch(tracker.class.Project, { identifier: projectData.identifier.toUpperCase() })
 
       isSaving = true
-      await ops.createDoc(tracker.class.Project, core.space.Space, { ...projectData, type: typeId }, projectId)
+      await ops.createDoc(
+        tracker.class.Project,
+        core.space.Space,
+        { ...projectData, ...getSpaceMembersData(projectData.members, directMembers, groups), type: typeId },
+        projectId
+      )
       const succeeded = await ops.commit()
       Analytics.handleEvent(TrackerEvents.ProjectCreated, {
         ok: succeeded.result,
@@ -345,6 +357,7 @@
 >
   <SpaceSettingsForm
     space={project}
+    spaceClass={tracker.class.Project}
     bind:owners
     bind:members
     bind:directMembers

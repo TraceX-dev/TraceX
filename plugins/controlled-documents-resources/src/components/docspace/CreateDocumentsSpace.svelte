@@ -16,7 +16,7 @@
 <script lang="ts">
   import { deepEqual } from 'fast-equals'
   import { createEventDispatcher } from 'svelte'
-  import { SpaceSettingsForm, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
+  import { SpaceSettingsForm, getSpaceMembersData, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
   import core, {
     Data,
     DocumentUpdate,
@@ -52,7 +52,7 @@
   let isPrivate: boolean = docSpace?.private ?? true
   let members: AccountUuid[] =
     docSpace?.members !== undefined ? hierarchy.clone(docSpace.members) : [getCurrentAccount().uuid]
-  /** Set by SpaceSettingsForm when the edited space supports user groups. */
+  /** Set by SpaceSettingsForm when the space supports user groups. */
   let directMembers: AccountUuid[] | undefined = undefined
   let groups: Array<Ref<UserGroup>> | undefined = undefined
   let owners: AccountUuid[] =
@@ -162,7 +162,12 @@
     const docSpaceId = generateId<DocumentSpace>()
     const docSpaceData = getDocSpaceData()
 
-    await client.createDoc(clazz, core.space.Space, { ...docSpaceData, type: typeId }, docSpaceId)
+    await client.createDoc(
+      clazz,
+      core.space.Space,
+      { ...docSpaceData, ...getSpaceMembersData(docSpaceData.members, directMembers, groups), type: typeId },
+      docSpaceId
+    )
 
     // Create space type's mixin with roles assignments
     await client.createMixin(docSpaceId, clazz, core.space.Space, spaceType.targetClass, rolesAssignment)
@@ -202,6 +207,7 @@
 >
   <SpaceSettingsForm
     space={docSpace}
+    spaceClass={clazz}
     bind:owners
     bind:members
     bind:directMembers

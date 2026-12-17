@@ -50,15 +50,16 @@ export function getRelationCandidatesClass (association: Association, direction:
 }
 
 /**
- * Builds the query of documents eligible for one side of an association: the side's class narrowed
- * by the association's `filterA`/`filterB` and, for versionable classes, the latest version only.
+ * Builds the query for one side of an association using `filterA` or `filterB`.
+ * For versionable classes the query defaults to the latest version.
  *
  * @public
  */
 export async function buildRelationCandidatesQuery (
   association: Association,
   direction: 'A' | 'B',
-  excluded: Array<Ref<Doc>> = []
+  excluded: Array<Ref<Doc>> = [],
+  versions: 'latest' | 'all' = 'latest'
 ): Promise<DocumentQuery<Doc>> {
   const hierarchy = getClient().getHierarchy()
   const _class = getRelationCandidatesClass(association, direction)
@@ -66,7 +67,7 @@ export async function buildRelationCandidatesQuery (
 
   let query: DocumentQuery<Doc> = excluded.length > 0 ? { _id: { $nin: excluded } } : {}
   if (isVersionable) {
-    query = { isLatest: true, ...query }
+    query.isLatest = versions === 'all' ? { $in: [true, false] } : true
   }
 
   const filter = direction === 'B' ? association.filterB : association.filterA

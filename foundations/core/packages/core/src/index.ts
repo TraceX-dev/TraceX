@@ -20,6 +20,7 @@ export * from './classes'
 export * from './autoJoinRoles'
 export * from './client'
 export * from './collaboration'
+export * from './field-expression'
 export {
   coreId,
   systemAccountUuid,
@@ -35,6 +36,7 @@ export * from '@hcengineering/measurements'
 export * from './memdb'
 export * from './modulePermissions'
 export * from './objvalue'
+export * from './field-visibility'
 export * from './operations'
 export * from './operator'
 export * from './query'

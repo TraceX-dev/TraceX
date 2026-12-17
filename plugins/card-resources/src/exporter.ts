@@ -31,7 +31,7 @@ import core, {
   type TypeIdentifier
 } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
-import { getClient } from '@hcengineering/presentation'
+import { getClient, isEmbeddedRasterImage } from '@hcengineering/presentation'
 import marketplace, {
   hasDefinitionPackageTagDestination,
   stripDefinitionPackageInfo,
@@ -277,7 +277,7 @@ async function exportAttribute (
   docs.push(...m.findAllSync(core.class.AttributePermission, { attribute: attr._id }))
   if (attr.type._class === core.class.TypeIdentifier) {
     const of = (attr.type as TypeIdentifier).of
-    const seq = await client.findOne(core.class.Sequence, { _id: of })
+    const seq = of === undefined ? undefined : await client.findOne(core.class.Sequence, { _id: of })
     if (seq !== undefined) {
       const exportedSequence = { ...seq, sequence: 0 }
       docs.push(exportedSequence)
@@ -336,7 +336,10 @@ async function exportType (
   res.push(...m.findAllSync(view.class.Viewlet, { attachTo: _id }))
 
   res.push(
-    !preserveIcon && type.icon === view.ids.IconWithEmoji && typeof type.color === 'string'
+    !preserveIcon &&
+      type.icon === view.ids.IconWithEmoji &&
+      typeof type.color === 'string' &&
+      !isEmbeddedRasterImage(type.color)
       ? { ...type, icon: card.icon.Card }
       : type
   )

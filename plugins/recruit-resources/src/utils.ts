@@ -69,13 +69,13 @@ async function generateIdLocation (loc: Location, shortLink: string): Promise<Re
     }
   }
   if (_class === undefined) {
-    console.error(`Not found class with short label ${classLabel}`)
+    console.warn(`Not found class with short label ${classLabel}`)
     return undefined
   }
   const doc = await client.findOne(_class, { _id: _id as Ref<Doc> }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find ${_class} with id ${_id}.`)
+    console.warn(`Could not find ${_class} with id ${_id}.`)
     return undefined
   }
   const appComponent = loc.path[0] ?? ''
@@ -157,13 +157,13 @@ async function generateLocation (loc: Location, shortLink: string): Promise<Reso
   const [_class, classLabel, number] = data
 
   if (_class === undefined) {
-    console.error(`Not found class with short label ${classLabel}`)
+    console.warn(`Not found class with short label ${classLabel}`)
     return undefined
   }
   const doc = await client.findOne(_class, { number }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find ${_class} with number ${number}.`)
+    console.warn(`Could not find ${_class} with number ${number}.`)
     return undefined
   }
   const appComponent = loc.path[0] ?? ''

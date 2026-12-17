@@ -15,6 +15,7 @@
 
 import core, {
   type Account,
+  type AuditEventName,
   AccountRole,
   type AccountUuid,
   type Class,
@@ -45,6 +46,7 @@ import {
   BaseMiddleware,
   type Middleware,
   type PipelineContext,
+  recordAuditEvent,
   type ServerFindOptions,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
@@ -165,7 +167,7 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     const requested = attributes.groups ?? []
     if (!isStringArray(requested)) badRequest()
     if (requested.length > 0) {
-      this.checkGroupsBinding(ctx, tx.objectClass)
+      this.checkGroupsBinding(ctx, tx)
     }
     const members = attributes.members ?? []
     const direct = attributes.directMembers ?? members
@@ -204,7 +206,7 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     const ops = tx.operations as Record<string, any>
     const touchesGroups = touchesAttribute(ops, 'groups')
     if (touchesGroups) {
-      this.checkGroupsBinding(ctx, tx.objectClass)
+      this.checkGroupsBinding(ctx, tx)
     }
     normalizeMembershipOperations(ops, ['members', 'directMembers', 'groups'])
     if (touchesGroups) {
@@ -317,8 +319,10 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     }
   }
 
-  private checkGroupsBinding (ctx: MeasureContext<SessionData>, _class: Ref<Class<Space>>): void {
+  private checkGroupsBinding (ctx: MeasureContext<SessionData>, tx: TxCUD<Space>): void {
+    const _class = tx.objectClass
     if (!canManageGroups(ctx)) {
+      this.auditDenied(ctx, tx, 'workspace.user-group.bindings.change', 'space')
       this.forbid(ctx, 'bind-groups-not-allowed', { _class })
     }
     if (!supportsUserGroups(this.context.hierarchy, _class)) {
@@ -328,6 +332,15 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
 
   private checkUserGroupTx (ctx: MeasureContext<SessionData>, tx: TxCUD<UserGroup>): void {
     if (!canManageGroups(ctx)) {
+      const event =
+        tx._class === core.class.TxCreateDoc
+          ? 'workspace.user-group.create'
+          : tx._class === core.class.TxRemoveDoc
+            ? 'workspace.user-group.delete'
+            : touchesAttribute((tx as TxUpdateDoc<UserGroup>).operations, 'members')
+              ? 'workspace.user-group.members.change'
+              : 'workspace.user-group.rename'
+      this.auditDenied(ctx, tx, event, 'user-group')
       this.forbid(ctx, 'manage-groups-not-allowed', { _class: tx.objectClass })
     }
     // Only the space hidden from guests keeps groups from them: a group can be neither put elsewhere nor moved.
@@ -350,6 +363,25 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     }
     // Anonymous access is granted per space; a group would spread it to every bound space.
     if (members.includes(readOnlyGuestAccountUuid)) badRequest()
+  }
+
+  /** A rejected attempt to manage groups; successful changes are audited next to the storage. */
+  private auditDenied (
+    ctx: MeasureContext<SessionData>,
+    tx: TxCUD<Doc>,
+    event: AuditEventName,
+    targetType: string
+  ): void {
+    // Not awaited and never rejects: audit delivery must not delay or replace the refusal.
+    void recordAuditEvent(ctx, {
+      event,
+      outcome: 'denied',
+      targetType,
+      targetId: tx.objectId,
+      workspaceUuid: this.context.workspace?.uuid,
+      actorAccountUuid: ctx.contextData?.account?.uuid,
+      operationId: tx._id
+    })
   }
 
   private forbid (ctx: MeasureContext<SessionData>, reason: string, params: Record<string, any>): never {

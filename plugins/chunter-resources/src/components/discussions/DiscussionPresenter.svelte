@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type Discussion, getDiscussionTitle } from '@hcengineering/chunter'
+  import { type Discussion, DiscussionStatus, getDiscussionTitle } from '@hcengineering/chunter'
   import { Icon, IconCheckCircle, Label } from '@hcengineering/ui'
   import { type ObjectPresenterType } from '@hcengineering/view'
   import { DocNavLink } from '@hcengineering/view-resources'
@@ -35,6 +35,12 @@
 
   $: title = value !== undefined ? getDiscussionTitle(value) : undefined
   $: visibility = value !== undefined ? getDiscussionVisibility(value) : 'public'
+  $: icon =
+    value?.status === DiscussionStatus.Resolved
+      ? IconCheckCircle
+      : value?.status === DiscussionStatus.Waiting
+        ? chunter.icon.Waiting
+        : chunter.icon.Thread
   // Read-only lists restrict editing, but discussions must still open for reading.
   $: navigationDisabled = disabled && !readonly
 
@@ -61,7 +67,7 @@
       <span class="flex-presenter flex-gap-2">
         {#if !inline}
           {#if shouldShowAvatar}
-            <Icon icon={value.resolved ? IconCheckCircle : chunter.icon.Thread} size="small" />
+            <Icon {icon} size="small" />
             {#if visibility !== 'public'}
               <Icon icon={visibility === 'private' ? chunter.icon.Lock : chunter.icon.Collaborators} size="x-small" />
             {/if}

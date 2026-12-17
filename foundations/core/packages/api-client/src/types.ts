@@ -37,6 +37,7 @@ import {
   type WithLookup
 } from '@hcengineering/core'
 import { type MarkupContent, type MarkupOperations } from './markup'
+import { type SubscriptionOperations } from './subscriptions'
 
 type WithPropertyType<T, X, Y> = {
   [P in keyof T]: T[P] extends X ? Y : T[P]
@@ -66,6 +67,7 @@ export type PlatformClient = {
   CollectionOperations &
   MixinOperations &
   MarkupOperations &
+  SubscriptionOperations &
   AsyncDisposable
 
 /**

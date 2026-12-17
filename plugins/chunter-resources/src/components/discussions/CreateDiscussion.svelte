@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type Discussion, withDiscussionVisibility } from '@hcengineering/chunter'
+  import { type Discussion, DiscussionStatus, withDiscussionVisibility } from '@hcengineering/chunter'
   import { AccountArrayEditor } from '@hcengineering/contact-resources'
   import core, {
     AccountRole,
@@ -46,7 +46,7 @@
 
   let name = ''
   let members: AccountUuid[] = [me]
-  let visibility: ObjectVisibility = isGuest ? 'participants' : 'public'
+  let visibility: ObjectVisibility = 'participants'
   // StyledTextArea updates its bound content only on blur.
   let draftMessage: Markup = EmptyMarkup
   let collaborators: AccountUuid[] = []
@@ -78,7 +78,7 @@
     const discussionVisibility = isGuest ? 'participants' : visibility
     const data: AttachedData<Discussion> = {
       ...(title !== '' ? { name: title } : {}),
-      resolved: false,
+      status: DiscussionStatus.Open,
       // Members exist only for a private discussion.
       members: discussionVisibility !== 'private' ? [] : members.includes(me) ? members : [me, ...members]
     }

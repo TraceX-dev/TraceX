@@ -354,9 +354,12 @@ export class DatalakeClient {
     })
   }
 
-  async getS3UploadParams (ctx: MeasureContext, workspace: WorkspaceUuid): Promise<R2UploadParams> {
+  async getS3UploadParams (ctx: MeasureContext, workspace: WorkspaceUuid, location?: string): Promise<R2UploadParams> {
     const path = `/upload/s3/${workspace}`
-    const url = concatLink(this.endpoint, path)
+    const url = new URL(concatLink(this.endpoint, path))
+    if (location !== undefined && location !== '') {
+      url.searchParams.set('location', location)
+    }
 
     const response = await fetchSafe(ctx, url, { headers: { ...this.headers } })
     const json = (await response.json()) as R2UploadParams
@@ -369,6 +372,7 @@ export class DatalakeClient {
     objectName: string,
     params: {
       filename: string
+      location?: string
     }
   ): Promise<void> {
     const path = `/upload/s3/${workspace}/${encodeURIComponent(objectName)}`

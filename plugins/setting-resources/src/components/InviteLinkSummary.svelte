@@ -26,9 +26,15 @@
   export let role: IntlString | undefined = undefined
   /** Smaller, secondary text instead of the caption color. */
   export let muted: boolean = false
+  /** Keep all parts on one line; a part with `min-w-0` shrinks when there is not enough space. */
+  export let singleLine: boolean = false
 </script>
 
-<div class="flex-row-center flex-wrap flex-gap-1-5 {muted ? 'text-md content-dark-color' : 'caption-color'}">
+<div
+  class="flex-row-center flex-gap-1-5 {muted ? 'text-md content-dark-color' : 'caption-color'}"
+  class:flex-wrap={!singleLine}
+  class:whitespace-nowrap={singleLine}
+>
   {#if role !== undefined}
     <span class="invite-summary-part font-medium caption-color"><Label label={role} /></span>
   {/if}

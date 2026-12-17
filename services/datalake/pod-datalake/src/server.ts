@@ -65,7 +65,7 @@ import {
   handleBlobSetParent,
   handleWorkspaceStats
 } from './handlers'
-import { Datalake, Location } from './datalake'
+import { Datalake, Location, assertUniqueLocations, isLocation } from './datalake'
 import { DatalakeImpl } from './datalake/datalake'
 import { Config } from './config'
 import { createBucket, createClient, isStorageUnavailable, S3Bucket } from './s3'
@@ -127,17 +127,12 @@ export async function createServer (
 ): Promise<{ app: Express, close: () => void }> {
   await ensureAccountReady(ctx, config)
 
+  assertUniqueLocations(config.Buckets)
+
   const buckets: Array<{ location: Location, bucket: S3Bucket }> = []
   for (const cbucket of config.Buckets) {
-    const location = cbucket.location as Location
-    if (
-      location === 'eu' ||
-      location === 'weur' ||
-      location === 'eeur' ||
-      location === 'wnam' ||
-      location === 'enam' ||
-      location === 'apac'
-    ) {
+    const location = cbucket.location
+    if (isLocation(location)) {
       const client = createClient(cbucket)
       try {
         const bucket = await createBucket(ctx, client, cbucket.bucket, config.S3AvailabilityCheckInterval)

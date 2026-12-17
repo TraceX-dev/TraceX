@@ -109,14 +109,18 @@
   }
 
   export async function overrideAttribute (source: AnyAttribute): Promise<void> {
-    const newSeq = await client.createDoc(core.class.CustomSequence, core.space.Workspace, {
-      prefix: '',
-      sequence: 0,
-      attachedTo: core.class.CustomSequence
-    })
+    let type = source.type
+    if (source.identifierFormat == null) {
+      const newSeq = await client.createDoc(core.class.CustomSequence, core.space.Workspace, {
+        prefix: '',
+        sequence: 0,
+        attachedTo: core.class.CustomSequence
+      })
+      type = TypeIdentifier(newSeq)
+    }
     const _id = await client.createDoc(core.class.Attribute, core.space.Model, {
       ...source,
-      type: TypeIdentifier(newSeq),
+      type,
       attributeOf: _class
     })
     const attribute = await client.findOne(core.class.Attribute, _id)

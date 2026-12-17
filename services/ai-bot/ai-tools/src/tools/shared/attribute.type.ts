@@ -80,6 +80,8 @@ export async function buildAttributeType (
       return { kind: 'number' }
     case core.class.TypeBoolean:
       return { kind: 'boolean' }
+    case core.class.TypeIdentifier:
+      return { kind: 'identifier' }
     case core.class.TypeDate:
     case core.class.TypeTimestamp:
       return { kind: 'date' }

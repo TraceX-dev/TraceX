@@ -1117,7 +1117,11 @@ abstract class PostgresAdapterBase implements DbAdapter {
         const key = escape(_key)
         if (attr !== undefined && NumericTypes.includes(attr.type._class)) {
           res.push(`(${this.getKey(_class, baseDomain, key, joins)})::numeric ${val === 1 ? 'ASC' : 'DESC'}`)
-        } else if (attr !== undefined && attr.type._class === core.class.TypeIdentifier) {
+        } else if (
+          attr !== undefined &&
+          attr.type._class === core.class.TypeIdentifier &&
+          attr.identifierFormat == null
+        ) {
           res.push(
             `regexp_replace(COALESCE(${this.getKey(_class, baseDomain, key, joins)}, ''), '-?\\d+$', '') ${val === 1 ? 'ASC' : 'DESC'}`
           )
@@ -1362,6 +1366,17 @@ abstract class PostgresAdapterBase implements DbAdapter {
         let val = value[operator]
         if (tkeyData && (Array.isArray(val) || (typeof val !== 'object' && typeof val !== 'string'))) {
           val = Array.isArray(val) ? val.map((it) => (it == null ? null : `${it}`)) : val == null ? null : `${val}`
+        }
+
+        if (
+          ((operator === '$in' && type === 'common') || operator === '$nin') &&
+          Array.isArray(val) &&
+          val.includes(null) &&
+          val.every((item) => item == null)
+        ) {
+          const { tlkey } = prepareJsonValue(tkey, '')
+          res.push(`${tlkey} IS ${operator === '$nin' ? 'NOT NULL' : 'NULL'}`)
+          continue
         }
 
         let valType = inferType(val)

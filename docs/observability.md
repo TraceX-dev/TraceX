@@ -140,6 +140,13 @@ in the permanent journal and are excluded from owner queries before pagination.
 
 Audit events use a separate Redpanda → PostgreSQL delivery path. Delivery failures do not
 change the business result; events can be lost before broker acceptance.
+The transactor audits administrative document changes by rules (`TxAuditMiddleware`; currently
+user groups and their space bindings) by comparing the stored
+document with the applied transactions under the per-document transaction order lock.
+Delivery is not awaited, so a slow broker does not delay the write or access revocation.
+Group deletion covers the derived removal of its bindings, and recomputed space membership
+does not produce separate audit events. Rejected attempts are recorded as `denied` where the
+permission is checked, and account lists longer than 100 are split into chunks of one operation.
 See [Audit events](./audit.md) for API examples, the record schema, topic provisioning and recovery.
 
 ## Explicit metrics and dimensions

@@ -29,6 +29,7 @@ import {
 import { Analytics } from '@hcengineering/analytics'
 import chunter, { type ThreadMessage } from '@hcengineering/chunter'
 import core, {
+  type AttachedDoc,
   type Class,
   type Doc,
   getCurrentAccount,
@@ -285,6 +286,58 @@ export async function subscribeDoc (
 export async function unsubscribe (context: DocNotifyContext): Promise<void> {
   const client = getClient()
   await subscribeDoc(client, context.objectClass, context.objectId, 'remove')
+  // An inherited subscription has no record to remove, so the refusal is stored on the context.
+  if (inheritsCollaborators(context) && context.muted !== true) {
+    await client.update(context, { muted: true })
+  }
+}
+
+/**
+ * Follows the object again after {@link unsubscribe}.
+ * @public
+ */
+export async function subscribeContext (context: DocNotifyContext): Promise<void> {
+  const client = getClient()
+  if (context.muted === true) {
+    await client.update(context, { muted: false })
+  }
+  // Following the owner is enough: an own record would only add a "collaborators changed" activity line.
+  if (inheritsCollaborators(context) && (await followsOwner(context))) return
+  await subscribeDoc(client, context.objectClass, context.objectId, 'add')
+}
+
+async function followsOwner (context: DocNotifyContext): Promise<boolean> {
+  const client = getClient()
+  const doc = await client.findOne(context.objectClass, { _id: context.objectId })
+  if (doc === undefined) return false
+  const attachedTo = (doc as Partial<AttachedDoc>).attachedTo
+  if (attachedTo === undefined) return false
+  const collaborator = await client.findOne(core.class.Collaborator, {
+    attachedTo,
+    collaborator: getCurrentAccount().uuid
+  })
+  return collaborator !== undefined
+}
+
+function inheritsCollaborators (context: DocNotifyContext): boolean {
+  const client = getClient()
+  const hierarchy = client.getHierarchy()
+  if (!hierarchy.hasClass(context.objectClass)) return false
+  return getClassCollaborators(client.getModel(), hierarchy, context.objectClass)?.inheritAttachedTo === true
+}
+
+// Exactly one of the three is offered for a context: "Unsubscribe" for an object with own subscriptions
+// only, "Mute" / "Unmute" for an object followed through its owner.
+export async function canUnsubscribe (context: DocNotifyContext): Promise<boolean> {
+  return !inheritsCollaborators(context) && context.muted !== true
+}
+
+export async function canMute (context: DocNotifyContext): Promise<boolean> {
+  return inheritsCollaborators(context) && context.muted !== true
+}
+
+export async function canUnmute (context: DocNotifyContext): Promise<boolean> {
+  return context.muted === true
 }
 
 /**

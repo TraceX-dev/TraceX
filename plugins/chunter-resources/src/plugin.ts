@@ -51,6 +51,7 @@ export default mergeIds(chunterId, chunter, {
   function: {
     HideResolvedDiscussions: '' as ViewQueryAction,
     CanManageDiscussion: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
+    CanSetDiscussionWaiting: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
     CanDeleteDiscussion: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
     GetDmName: '' as Resource<(client: Client, space: Space) => Promise<string>>,
     DirectTitleProvider: '' as Resource<(client: Client, id: Ref<Doc>) => Promise<string>>,
@@ -60,7 +61,7 @@ export default mergeIds(chunterId, chunter, {
     >
   },
   actionImpl: {
-    SetDiscussionResolved: '' as ViewAction,
+    SetDiscussionStatus: '' as ViewAction,
     SubscribeMessage: '' as ViewAction,
     UnsubscribeMessage: '' as ViewAction,
     SubscribeComment: '' as ViewAction,

@@ -238,6 +238,7 @@
     "RequiredSlots": "Gerekli slotlar",
     "Bindings": "Bağlamalar",
     "AskRequired": "Gerekli alanları sor",
+    "AskAllFields": "Tüm alanları sor",
     "TableFromRelation": "İlişkiden tablo",
     "DiagnosticTitle": "What is the process waiting for?",
     "DiagnosticLastChecked": "Last checked",

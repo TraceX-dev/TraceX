@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -96,7 +97,7 @@ export async function backup (
     timeout: number
     connectTimeout: number
     skipBlobContentTypes: string[]
-    blobDownloadLimit: number
+    blobDownloadLimit?: number // MiB
     // Return true in case
     isCanceled?: () => boolean
     progress?: (progress: number) => Promise<void>
@@ -115,6 +116,7 @@ export async function backup (
     keepSnapshots: 7 * 12
   }
 ): Promise<BackupResult> {
+  const blobLimit = options.blobDownloadLimit === undefined ? undefined : options.blobDownloadLimit * 1024 * 1024
   const result: BackupResult = {
     result: false,
     dataSize: 0,
@@ -222,7 +224,7 @@ export async function backup (
       // We need to perform compaction
       ctx.warn('Compacting backup')
       await compactBackup(ctx, storage, true, {
-        blobLimit: options.blobDownloadLimit * 1024 * 1024,
+        blobLimit,
         skipContentTypes: options.skipBlobContentTypes,
         msg: { workspaceId, url: wsIds.url }
       })
@@ -383,7 +385,7 @@ export async function backup (
               continue
             }
 
-            if (domain === DOMAIN_BLOB && size !== undefined && size > options.blobDownloadLimit * 1024 * 1024) {
+            if (domain === DOMAIN_BLOB && blobLimit !== undefined && size !== undefined && size > blobLimit) {
               blobInfo[id] = [contentType ?? '', size ?? 0]
               continue
             }
@@ -792,7 +794,7 @@ export async function backup (
             const blob = d as Blob
             const descrJson = JSON.stringify(d)
 
-            if (blob.size > options.blobDownloadLimit * 1024 * 1024) {
+            if (blobLimit !== undefined && blob.size > blobLimit) {
               ctx.info('skip blob download, limit exceeded', {
                 blob: blob._id,
                 provider: blob.provider,

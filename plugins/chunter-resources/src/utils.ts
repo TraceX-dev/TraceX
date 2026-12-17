@@ -28,6 +28,7 @@ import {
   defaultDiscussionVisibilityLevels,
   type DirectMessage,
   type Discussion,
+  DiscussionStatus,
   ensureObjectCollaborator,
   getDiscussionTitle,
   type ThreadMessage
@@ -256,9 +257,24 @@ export async function setDiscussionVisibility (discussion: Discussion, visibilit
   }
 }
 
-export async function setDiscussionResolved (discussion: Discussion, resolved: boolean): Promise<void> {
-  if (discussion.resolved === resolved) return
-  await getClient().update(discussion, { resolved })
+// Readers may write (the server allows it to users), so any user who sees the discussion marks it as waiting.
+export function canSetDiscussionWaiting (): boolean {
+  return hasAccountRole(getCurrentAccount(), AccountRole.User)
+}
+
+/**
+ * Resolving and reopening are for managers; marking as waiting and clearing it are open to every user.
+ */
+export function canSetDiscussionStatus (discussion: Discussion, status: DiscussionStatus): boolean {
+  const waitingChange =
+    (discussion.status === DiscussionStatus.Open && status === DiscussionStatus.Waiting) ||
+    (discussion.status === DiscussionStatus.Waiting && status === DiscussionStatus.Open)
+  return waitingChange ? canSetDiscussionWaiting() : canManageDiscussion(discussion)
+}
+
+export async function setDiscussionStatus (discussion: Discussion, status: DiscussionStatus): Promise<void> {
+  if (discussion.status === status || !canSetDiscussionStatus(discussion, status)) return
+  await getClient().update(discussion, { status })
 }
 
 // The discussion is created from a default discussion still configured for its owner class.

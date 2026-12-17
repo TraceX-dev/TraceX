@@ -46,6 +46,7 @@ export {
 } from './rest'
 export * from './base'
 export * from './benchmark'
+export * from './calculated-fields'
 export type * from './configuration'
 export * from './limitter'
 export * from './mem'

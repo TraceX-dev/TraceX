@@ -13,12 +13,13 @@
 // limitations under the License.
 //
 
-import {
+import core, {
   AccountRole,
   type Doc,
   DOMAIN_CONFIGURATION,
   type MeasureContext,
   type Tx,
+  type TxApplyIf,
   type TxCUD,
   TxProcessor,
   type SessionData
@@ -55,17 +56,27 @@ export class ConfigurationMiddleware extends BaseMiddleware implements Middlewar
 
   tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
     for (const tx of txes) {
-      if (TxProcessor.isExtendsCUD(tx._class)) {
-        const txCUD = tx as TxCUD<Doc>
-        const domain = this.context.hierarchy.getDomain(txCUD.objectClass)
-        if (this.targetDomains.includes(domain)) {
-          const account = ctx.contextData.account
-          if (account.role !== AccountRole.Owner && ctx.contextData.admin !== true) {
-            throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-          }
-        }
-      }
+      this.checkTx(ctx, tx)
     }
     return this.provideTx(ctx, txes)
+  }
+
+  private checkTx (ctx: MeasureContext<SessionData>, tx: Tx): void {
+    // Transactions of an apply are extracted below this middleware: they are checked here as well.
+    if (tx._class === core.class.TxApplyIf) {
+      for (const inner of (tx as TxApplyIf).txes) {
+        this.checkTx(ctx, inner)
+      }
+      return
+    }
+    if (!TxProcessor.isExtendsCUD(tx._class)) return
+    const txCUD = tx as TxCUD<Doc>
+    const domain = this.context.hierarchy.getDomain(txCUD.objectClass)
+    if (this.targetDomains.includes(domain)) {
+      const account = ctx.contextData.account
+      if (account.role !== AccountRole.Owner && ctx.contextData.admin !== true) {
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      }
+    }
   }
 }

@@ -36,7 +36,7 @@
   }
 
   const query = createQuery()
-  $: if (value !== undefined && object === undefined) {
+  $: if (value !== undefined && object === undefined && attribute !== undefined) {
     query.query(attribute.attributeOf, { [attribute.name]: value }, (res) => {
       if (res.length === 0) {
         object = undefined

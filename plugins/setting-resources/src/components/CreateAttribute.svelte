@@ -34,8 +34,6 @@
     Component,
     DropdownLabelsIntl,
     EditBox,
-    IconCopy,
-    IconDelete,
     Label,
     Modal,
     ModernEditbox,
@@ -44,10 +42,11 @@
   } from '@hcengineering/ui'
   import { DropdownIntlItem } from '@hcengineering/ui/src/types'
   import view from '@hcengineering/view'
-  import { IconPicker } from '@hcengineering/view-resources'
+  import { FieldVisibilityEditor, IconPicker } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import setting from '../plugin'
   import { clearSettingsStore } from '../store'
+  import GeneratedFieldEditor from './GeneratedFieldEditor.svelte'
 
   export let _class: Ref<Class<Doc>>
   export let isCard: boolean = false
@@ -75,12 +74,36 @@
   let required: boolean = false
   let showInForm = false
   let showInCreate = false
+  let visibleIf: AnyAttribute['visibleIf'] | null
+  let formulaEnabled = false
+  let compound = false
+  let formula = ''
+  let template = 'ID-{counter}'
+  let groupBy: string[] = []
+  let generatedValid = true
   const client = getClient()
   const hierarchy = client.getHierarchy()
   $: cardAttribute = isCard || hierarchy.isDerived(_class, card.class.Card)
+  $: visibilityFields = cardAttribute
+    ? [...hierarchy.getAllAttributes(_class).values()].filter(
+        (field) => field.hidden !== true && field.name !== 'title'
+      )
+    : []
+  $: identifier = selectedType === core.class.TypeIdentifier
+  $: compoundEnabled = cardAttribute && identifier && compound
+  $: canCalculate =
+    cardAttribute &&
+    (selectedType === core.class.TypeString ||
+      selectedType === core.class.TypeNumber ||
+      selectedType === core.class.TypeBoolean)
+  $: calculated = canCalculate && formulaEnabled
+  $: generated = compoundEnabled || calculated
 
   async function save (): Promise<void> {
-    if (type === undefined) return
+    const saveType: Type<PropertyType> | undefined = compoundEnabled
+      ? { _class: core.class.TypeIdentifier, label: core.string.Id, icon: core.icon.TypeRef }
+      : type
+    if (saveType === undefined || (generated && !generatedValid)) return
 
     const data: Data<AnyAttribute> = {
       attributeOf: _class,
@@ -89,18 +112,25 @@
       description: description.trim().length > 0 ? getEmbeddedLabel(description.trim()) : undefined,
       icon,
       isCustom: true,
-      type,
-      defaultValue,
-      readonly,
-      automationOnly: readonly,
-      required,
-      showInForm,
-      showInCreate
+      type: saveType,
+      defaultValue: generated ? undefined : defaultValue,
+      readonly: generated || readonly,
+      automationOnly: generated || readonly,
+      required: !generated && required,
+      showInForm: !generated && showInForm,
+      showInCreate: !generated && showInCreate
     }
-    if (index !== undefined) {
+    if (compoundEnabled) {
+      data.identifierFormat = { template, groupBy }
+      data.index = IndexKind.FullText
+      data.showInPresenter = true
+    } else if (index !== undefined) {
       data.index = index
     }
+    if (calculated) data.formula = formula
+    if (visibleIf != null) data.visibleIf = visibleIf
     for (const [k, v] of Object.entries(extra)) {
+      if (compoundEnabled && k === 'showInPresenter') continue
       data[k] = v
     }
     await client.createDoc(core.class.Attribute, core.space.Model, data)
@@ -168,13 +198,13 @@
   type={isPopup ? 'type-popup' : 'type-aside'}
   okLabel={presentation.string.Create}
   okAction={save}
-  canSave={typeValid && !(type === undefined || name === undefined || name.trim().length === 0)}
+  canSave={(compoundEnabled ||
+    (typeValid && type !== undefined && (!identifier || type._class === core.class.TypeIdentifier))) &&
+    (!generated || generatedValid) &&
+    name !== undefined &&
+    name.trim().length > 0}
   onCancel={close}
 >
-  <svelte:fragment slot="actions">
-    <ButtonIcon icon={IconDelete} size={'small'} kind={'tertiary'} />
-    <ButtonIcon icon={IconCopy} size={'small'} kind={'tertiary'} />
-  </svelte:fragment>
   <div class="hulyModal-content__titleGroup">
     <div class="hulyChip-item font-medium-12">
       <Label label={setting.string.Custom} />
@@ -203,7 +233,7 @@
       bind:selected={selectedType}
       on:selected={handleSelection}
     />
-    {#if is}
+    {#if is && !compoundEnabled}
       <Component
         {is}
         props={{
@@ -218,19 +248,44 @@
         on:change={handleChange}
       />
     {/if}
-    <span class="label">
-      <Label label={view.string.AutomationOnly} />
-    </span>
-    <Toggle bind:on={readonly} />
-    <span class="label">
-      <Label label={setting.string.Required} />
-    </span>
-    <Toggle bind:on={required} />
-    {#if cardAttribute}
+    {#if cardAttribute && identifier}
+      <GeneratedFieldEditor
+        owner={_class}
+        identifier
+        bind:enabled={compound}
+        bind:template
+        bind:groupBy
+        bind:valid={generatedValid}
+      />
+    {:else if canCalculate}
+      <GeneratedFieldEditor
+        owner={_class}
+        fieldType={type}
+        bind:enabled={formulaEnabled}
+        bind:formula
+        bind:valid={generatedValid}
+      />
+    {/if}
+    {#if !generated}
+      <span class="label"><Label label={view.string.AutomationOnly} /></span>
+      <Toggle bind:on={readonly} />
+      <span class="label"><Label label={setting.string.Required} /></span>
+      <Toggle bind:on={required} />
+    {/if}
+    {#if cardAttribute && !generated}
       <span class="label"><Label label={setting.string.ShowInForm} /></span>
       <Toggle bind:on={showInForm} />
       <span class="label"><Label label={setting.string.ShowInCreate} /></span>
       <Toggle bind:on={showInCreate} />
+    {/if}
+    {#if cardAttribute}
+      <FieldVisibilityEditor
+        fields={visibilityFields}
+        value={visibleIf}
+        on:change={(event) => {
+          visibleIf = event.detail
+        }}
+      />
     {/if}
   </div>
 </Modal>

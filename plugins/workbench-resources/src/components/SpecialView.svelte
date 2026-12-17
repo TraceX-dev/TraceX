@@ -22,6 +22,7 @@
     Breadcrumb,
     Button,
     Component,
+    WithDocScope,
     Header,
     IconAdd,
     IModeSelector,
@@ -135,127 +136,129 @@
   }
 </script>
 
-<Header
-  adaptive={modes !== undefined ? 'doubleRow' : filterVisible ? 'freezeActions' : 'disabled'}
-  hideActions={!(createLabel && createComponent) &&
-    createButton === undefined &&
-    (viewletActions == null || viewletActions.length === 0)}
-  hideExtra={modes === undefined}
-  freezeBefore
->
-  <svelte:fragment slot="beforeTitle">
-    <ViewletSelector
-      bind:viewlet
-      bind:preference
-      bind:viewlets
-      {defaultViewletDescriptor}
-      ignoreFragment
-      viewletQuery={{
-        attachTo: _class,
-        variant: { $exists: false },
-        ...(descriptors !== undefined ? { descriptor: { $in: descriptors } } : {})
-      }}
-    />
-    <ViewletSettingButton bind:viewOptions bind:viewlet {defaultViewOptions} {defaultConfig} />
-  </svelte:fragment>
+<WithDocScope {space}>
+  <Header
+    adaptive={modes !== undefined ? 'doubleRow' : filterVisible ? 'freezeActions' : 'disabled'}
+    hideActions={!(createLabel && createComponent) &&
+      createButton === undefined &&
+      (viewletActions == null || viewletActions.length === 0)}
+    hideExtra={modes === undefined}
+    freezeBefore
+  >
+    <svelte:fragment slot="beforeTitle">
+      <ViewletSelector
+        bind:viewlet
+        bind:preference
+        bind:viewlets
+        {defaultViewletDescriptor}
+        ignoreFragment
+        viewletQuery={{
+          attachTo: _class,
+          variant: { $exists: false },
+          ...(descriptors !== undefined ? { descriptor: { $in: descriptors } } : {})
+        }}
+      />
+      <ViewletSettingButton bind:viewOptions bind:viewlet {defaultViewOptions} {defaultConfig} />
+    </svelte:fragment>
 
-  <Breadcrumb {icon} {iconProps} {label} size={'large'} isCurrent />
+    <Breadcrumb {icon} {iconProps} {label} size={'large'} isCurrent />
 
-  <svelte:fragment slot="search">
-    <SearchInput bind:value={search} collapsed />
-    <FilterButton {_class} bind:visible={filterVisible} />
-  </svelte:fragment>
-  <svelte:fragment slot="actions">
-    {#if viewletActions != null && viewletActions.length > 0}
-      {#each viewletActions as action (action._id)}
-        <ComponentExtensions
-          extension={action.extension}
-          props={{
-            _class,
-            query: resultQuery,
-            config: action.config ?? {}
+    <svelte:fragment slot="search">
+      <SearchInput bind:value={search} collapsed />
+      <FilterButton {_class} bind:visible={filterVisible} />
+    </svelte:fragment>
+    <svelte:fragment slot="actions">
+      {#if viewletActions != null && viewletActions.length > 0}
+        {#each viewletActions as action (action._id)}
+          <ComponentExtensions
+            extension={action.extension}
+            props={{
+              _class,
+              query: resultQuery,
+              config: action.config ?? {}
+            }}
+          />
+        {/each}
+      {/if}
+      {#if createLabel && createComponent}
+        <Button
+          icon={IconAdd}
+          label={createLabel}
+          kind={'primary'}
+          disabled={isCreationDisabled}
+          event={createEvent}
+          on:click={() => {
+            showCreateDialog()
           }}
         />
-      {/each}
-    {/if}
-    {#if createLabel && createComponent}
-      <Button
-        icon={IconAdd}
-        label={createLabel}
-        kind={'primary'}
-        disabled={isCreationDisabled}
-        event={createEvent}
-        on:click={() => {
-          showCreateDialog()
-        }}
-      />
-    {:else if createButton !== undefined}
-      <Component
-        is={createButton}
-        props={{
-          ...createComponentProps,
-          space
-        }}
-      />
-    {/if}
-  </svelte:fragment>
-  <svelte:fragment slot="extra">
-    {#if modes !== undefined}
-      <ModeSelector kind={'subtle'} props={modes} />
-    {/if}
-  </svelte:fragment>
-</Header>
+      {:else if createButton !== undefined}
+        <Component
+          is={createButton}
+          props={{
+            ...createComponentProps,
+            space
+          }}
+        />
+      {/if}
+    </svelte:fragment>
+    <svelte:fragment slot="extra">
+      {#if modes !== undefined}
+        <ModeSelector kind={'subtle'} props={modes} />
+      {/if}
+    </svelte:fragment>
+  </Header>
 
-{#if !viewlet?.$lookup?.descriptor?.component || viewlet?.attachTo !== _class || (preference !== undefined && viewlet?._id !== preference.attachedTo)}
-  <Loading />
-{:else if viewOptions && viewlet}
-  <FilterBar
-    {_class}
-    {space}
-    query={searchQuery}
-    {viewOptions}
-    on:change={(e) => {
-      resultQuery = { ...query, ...e.detail }
-    }}
-  />
-  {#if navigationModel?.navigationComponent === undefined}
-    <Component
-      is={viewlet.$lookup.descriptor.component}
-      props={{
-        _class,
-        space,
-        options,
-        config: preference?.config ?? defaultConfig ?? viewlet.config,
-        viewlet,
-        viewOptions,
-        viewOptionsConfig: viewlet.viewOptions?.other,
-        createItemDialog: createComponent,
-        createItemLabel: createLabel,
-        query: resultQuery,
-        totalQuery: query,
-        ...viewlet.props
-      }}
-    />
-  {:else}
-    <ComponentNavigator
-      query={resultQuery}
+  {#if !viewlet?.$lookup?.descriptor?.component || viewlet?.attachTo !== _class || (preference !== undefined && viewlet?._id !== preference.attachedTo)}
+    <Loading />
+  {:else if viewOptions && viewlet}
+    <FilterBar
+      {_class}
       {space}
-      mainComponent={viewlet.$lookup.descriptor.component}
-      mainComponentProps={{
-        _class,
-        space,
-        options,
-        config: preference?.config ?? defaultConfig ?? viewlet.config,
-        viewlet,
-        viewOptions,
-        viewOptionsConfig: viewlet.viewOptions?.other,
-        createItemDialog: createComponent,
-        createItemLabel: createLabel,
-        query: resultQuery,
-        totalQuery: query,
-        ...viewlet.props
+      query={searchQuery}
+      {viewOptions}
+      on:change={(e) => {
+        resultQuery = { ...query, ...e.detail }
       }}
-      {...navigationModel}
     />
+    {#if navigationModel?.navigationComponent === undefined}
+      <Component
+        is={viewlet.$lookup.descriptor.component}
+        props={{
+          _class,
+          space,
+          options,
+          config: preference?.config ?? defaultConfig ?? viewlet.config,
+          viewlet,
+          viewOptions,
+          viewOptionsConfig: viewlet.viewOptions?.other,
+          createItemDialog: createComponent,
+          createItemLabel: createLabel,
+          query: resultQuery,
+          totalQuery: query,
+          ...viewlet.props
+        }}
+      />
+    {:else}
+      <ComponentNavigator
+        query={resultQuery}
+        {space}
+        mainComponent={viewlet.$lookup.descriptor.component}
+        mainComponentProps={{
+          _class,
+          space,
+          options,
+          config: preference?.config ?? defaultConfig ?? viewlet.config,
+          viewlet,
+          viewOptions,
+          viewOptionsConfig: viewlet.viewOptions?.other,
+          createItemDialog: createComponent,
+          createItemLabel: createLabel,
+          query: resultQuery,
+          totalQuery: query,
+          ...viewlet.props
+        }}
+        {...navigationModel}
+      />
+    {/if}
   {/if}
-{/if}
+</WithDocScope>

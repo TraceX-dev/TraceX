@@ -62,6 +62,22 @@ export interface CleanupNumbering {
   nextDefaultCodeAfterReset?: string
   nextDefaultNumberAfterReset?: number
   defaultCodeConflicts: string[]
+  /** Highest number still in use once retained documents are shifted into the freed numbers. */
+  renumberedMaximum: number
+}
+
+/**
+ * A retained document version moved down into the numbers freed by the cleanup.
+ * Its code follows only when it is the default `PREFIX-number` code of its number.
+ */
+export interface DocumentRenumbering {
+  id: string
+  meta?: string
+  scope: string
+  oldSeqNumber: number
+  newSeqNumber: number
+  oldCode: string
+  newCode: string
 }
 
 export interface DocumentCleanupCandidate {
@@ -81,6 +97,10 @@ export interface DocumentCleanupReport {
   issues: string[]
   numbering: CleanupNumbering[]
   createsSequenceGaps: boolean
+  /** What `--renumber` would change, so retained documents close the freed numbers. */
+  renumbering: DocumentRenumbering[]
+  /** Problems that block `--renumber` only, not the cleanup itself. */
+  renumberingIssues: string[]
 }
 
 /** Parse explicit selectors; an empty selection must never mean the entire workspace. */
@@ -178,7 +198,8 @@ function analyzeNumbering (
     proposedCounter: remainingMaximum,
     nextWithoutReset: Math.max(storedCounter, input.templateHint, remainingMaximum) + 1,
     nextAfterReset: remainingMaximum + 1,
-    defaultCodeConflicts: []
+    defaultCodeConflicts: [],
+    renumberedMaximum: remainingMaximum
   }
   return result
 }
@@ -261,12 +282,26 @@ export function analyzeDocumentCleanup (
     numbering.push(analysis)
   }
 
+  const { renumbering, renumberingIssues } = planRenumbering(numbering, remaining)
+  const renamed = new Map(renumbering.map((entry) => [entry.id, entry]))
+
   const parsed = snapshot.documents.map((document) => ({ document, identifier: parseIdentifier(document.code) }))
-  const prefixes = new Set(
-    parsed
+  const prefixes = new Set([
+    ...parsed
       .filter(({ document }) => selectedIds.has(document._id))
-      .flatMap(({ identifier }) => (identifier === null ? [] : [identifier.prefix]))
-  )
+      .flatMap(({ identifier }) => (identifier === null ? [] : [identifier.prefix])),
+    ...renumbering.flatMap((entry) => {
+      const identifier = parseIdentifier(entry.newCode)
+      return identifier === null ? [] : [identifier.prefix]
+    })
+  ])
+  // Codes of retained documents once renumbered, to find the per-prefix counter values after it.
+  const finalSequences = (prefix: string): number[] =>
+    remaining
+      .map((document) => parseIdentifier(renamed.get(document._id)?.newCode ?? document.code))
+      .filter((identifier) => identifier?.prefix === prefix)
+      .map((identifier) => identifier?.sequence ?? 0)
+      .filter(validNumber)
   for (const prefix of prefixes) {
     const samePrefix = parsed.filter(({ identifier }) => identifier?.prefix === prefix)
     const input: NumberingInput = {
@@ -285,7 +320,9 @@ export function analyzeDocumentCleanup (
         .filter(validNumber),
       templateHint: 0
     }
-    numbering.push(analyzeNumbering(snapshot, input, issues))
+    const analysis = analyzeNumbering(snapshot, input, issues)
+    analysis.renumberedMaximum = maximum(finalSequences(prefix))
+    numbering.push(analysis)
   }
 
   const report: DocumentCleanupReport = {
@@ -302,9 +339,85 @@ export function analyzeDocumentCleanup (
     })),
     issues,
     numbering,
-    createsSequenceGaps: numbering.some((entry) => entry.newlyCreatedGaps.length > 0)
+    createsSequenceGaps: numbering.some((entry) => entry.newlyCreatedGaps.length > 0),
+    renumbering,
+    renumberingIssues
   }
   return report
+}
+
+/**
+ * Shift retained documents of every affected number sequence down by the count of numbers this
+ * cleanup frees below them, preserving their order: deleting DC-1 and DC-2 turns DC-3 into DC-1.
+ * Gaps that existed before the cleanup are left as they are. All versions of a document share its
+ * number, so they move together.
+ */
+function planRenumbering (
+  numbering: CleanupNumbering[],
+  remaining: Document[]
+): { renumbering: DocumentRenumbering[], renumberingIssues: string[] } {
+  const renumbering: DocumentRenumbering[] = []
+  const renumberingIssues: string[] = []
+  const scopeOf = (document: Document): string => document.template ?? TEMPLATE_SEQUENCE_SCOPE
+
+  for (const entry of numbering) {
+    if (entry.kind !== 'document-sequence') continue
+    const freed = entry.freedNumbers
+    const shiftOf = (number: number): number => freed.filter((value) => value < number).length
+    entry.renumberedMaximum = entry.remainingMaximum - shiftOf(entry.remainingMaximum)
+    if (freed.length === 0) continue
+    for (const document of remaining) {
+      if (scopeOf(document) !== entry.scope || !validNumber(document.seqNumber)) continue
+      const shift = shiftOf(document.seqNumber)
+      if (shift === 0) continue
+      const newSeqNumber = document.seqNumber - shift
+      const identifier = parseIdentifier(document.code)
+      const followsNumber =
+        identifier !== null && identifier.prefix === document.prefix && identifier.sequence === document.seqNumber
+      const meta: unknown = Reflect.get(document, 'attachedTo')
+      renumbering.push({
+        id: document._id,
+        meta: typeof meta === 'string' ? meta : undefined,
+        scope: entry.scope,
+        oldSeqNumber: document.seqNumber,
+        newSeqNumber,
+        oldCode: document.code,
+        newCode: followsNumber ? `${document.prefix}-${newSeqNumber}` : document.code
+      })
+    }
+  }
+
+  // Codes are unique across the workspace: a new code must not be held by another retained document.
+  // Versions of one document share its scope and number, and so its code.
+  const renamed = new Map(renumbering.map((entry) => [entry.id, entry]))
+  const identity = (document: Document): string => `${scopeOf(document)}#${document.seqNumber}`
+  const holders = new Map<string, Set<string>>()
+  for (const document of remaining) {
+    const code = renamed.get(document._id)?.newCode ?? document.code
+    const set = holders.get(code) ?? new Set<string>()
+    set.add(identity(document))
+    holders.set(code, set)
+  }
+  const reported = new Set<string>()
+  for (const entry of renumbering) {
+    if (entry.newCode === entry.oldCode || reported.has(entry.newCode)) continue
+    if ((holders.get(entry.newCode)?.size ?? 0) > 1) {
+      reported.add(entry.newCode)
+      const others = remaining
+        .filter((document) => (renamed.get(document._id)?.newCode ?? document.code) === entry.newCode)
+        .filter((document) => identity(document) !== `${entry.scope}#${entry.oldSeqNumber}`)
+        .map((document) => `${document._id} (${document.code})`)
+      renumberingIssues.push(
+        `Renumbering ${entry.oldCode} to ${entry.newCode} conflicts with retained ${others.join(', ')}`
+      )
+    }
+  }
+  renumbering.sort((a, b) => {
+    if (a.scope !== b.scope) return a.scope.localeCompare(b.scope)
+    if (a.oldSeqNumber !== b.oldSeqNumber) return a.oldSeqNumber - b.oldSeqNumber
+    return a.id.localeCompare(b.id)
+  })
+  return { renumbering, renumberingIssues: renumberingIssues.sort() }
 }
 
 /** Read all states and versions, including archived/deleted records that still reserve numbers. */

@@ -164,7 +164,9 @@ export { employeeByIdStore } from './utils'
 export type * from './assignee'
 export * from './translation'
 export { default as SpaceSettingsForm } from './components/space/SpaceSettingsForm.svelte'
-export { getSpaceMembersUpdate } from './spaceMembers'
+export { default as SpaceUserGroupsEditor } from './components/space/SpaceUserGroupsEditor.svelte'
+export { default as UserGroupsSelector } from './components/space/UserGroupsSelector.svelte'
+export { getSpaceMembersData, getSpaceMembersUpdate } from './spaceMembers'
 export {
   PersonIdArrayEditor,
   AccountArrayEditor,

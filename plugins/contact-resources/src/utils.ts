@@ -317,7 +317,7 @@ async function generateLocation (loc: Location, id: Ref<Contact>): Promise<Resol
   const doc = await client.findOne(contact.class.Contact, { _id: id })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find contact ${id}.`)
+    console.warn(`Could not find contact ${id}.`)
     return undefined
   }
   const isEmployee = client.getHierarchy().hasMixin(doc, contact.mixin.Employee)

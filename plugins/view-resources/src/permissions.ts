@@ -209,8 +209,16 @@ export function isSpace (doc: Doc): doc is Space {
   return getClient().getHierarchy().isDerived(doc._class, core.class.Space)
 }
 
+/**
+ * Mirrors SpaceSettingsMiddleware.isSpaceManager on the server: workspace owners, owners of the space and,
+ * for a space created without owners, its creator.
+ * @public
+ */
 export function isSpaceOwner (space: Space, account: Account): boolean {
-  return account.role === AccountRole.Owner || (space.owners ?? []).includes(account.uuid)
+  if (account.role === AccountRole.Owner) return true
+  const owners = space.owners ?? []
+  if (owners.includes(account.uuid)) return true
+  return owners.length === 0 && isDocCreatedByAccount(space, account)
 }
 
 /**
@@ -258,6 +266,8 @@ function buildPermissions (
   // Guests are never allowed to change space membership or settings. This mirrors
   // GuestPermissionsMiddleware.isForbiddenSpaceTx on the server, which rejects any change
   // of members, private, archived, owners, autoJoin and any $push/$pull.
+  // For other accounts canEditSpace, canArchiveSpace, canAddMembers and canRemoveMembers mirror
+  // SpaceSettingsMiddleware on the server: keep them in sync.
   const canEditSpace = (space: Space | undefined): boolean => {
     if (space === undefined || isReadOnly || isGuest) return false
     if (isSpaceOwner(space, account)) return true

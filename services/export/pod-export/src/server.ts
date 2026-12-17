@@ -95,14 +95,16 @@ import {
   collectImageRefs,
   conformToSchema,
   docxToMarkup,
+  type DocxImportWarning,
   markupToDocx,
   markupToMd,
   mdToMarkup,
   normalizeMarkup
 } from '@hcengineering/doc-convert'
 import { markupToJSON, type MarkupNode } from '@hcengineering/text'
-import { assertFitsEditorSchema } from './document-import'
-import { CrossWorkspaceExporter, type ExportOptions, type ExportResult } from './workspace'
+import { assertFitsEditorSchema, parseNumberedHeadingLevels } from './document-import'
+import { CrossWorkspaceExporter, type ExistingDocumentsMode, type ExportOptions, type ExportResult } from './workspace'
+import { withWorkspaceExportLock } from './workspace/export-lock'
 import { createProductVersionHandler } from './handlers/product-version-handler'
 
 const extractCookieToken = (cookie?: string): string | null => {
@@ -638,14 +640,18 @@ export function createServer (
 
   const supportedImportFormats = ['docx', 'md']
 
-  const renderDocumentImport = async (format: string, buffer: Buffer): Promise<MarkupNode> => {
+  const renderDocumentImport = async (
+    format: string,
+    buffer: Buffer,
+    numberedHeadingLevels: number
+  ): Promise<{ markup: MarkupNode, warnings: DocxImportWarning[] }> => {
     switch (format) {
       case 'docx': {
-        const { markup } = await docxToMarkup(buffer)
-        return markup
+        const { markup, warnings } = await docxToMarkup(buffer, { numberedHeadingLevels })
+        return { markup, warnings }
       }
       case 'md':
-        return mdToMarkup(buffer.toString('utf-8'))
+        return { markup: mdToMarkup(buffer.toString('utf-8')), warnings: [] }
       default:
         throw new ApiError(400, `Unsupported import format: ${format}. Supported: ${supportedImportFormats.join(', ')}`)
     }
@@ -658,8 +664,16 @@ export function createServer (
         blobId,
         _class,
         _id,
-        format: rawFormat
-      }: { blobId?: Ref<Blob>, _class?: Ref<Class<Doc>>, _id?: Ref<Doc>, format?: string } = req.body
+        format: rawFormat,
+        numberedHeadingLevels
+      }: {
+        blobId?: Ref<Blob>
+        _class?: Ref<Class<Doc>>
+        _id?: Ref<Doc>
+        format?: string
+        // Heading levels the target document numbers by itself (see `docxToMarkup`).
+        numberedHeadingLevels?: unknown
+      } = req.body
       const format = (rawFormat ?? 'docx').toLowerCase()
 
       if (blobId == null || _class == null || _id == null) {
@@ -683,7 +697,12 @@ export function createServer (
         throw new ApiError(404, `File ${blobId} not found`)
       }
       const raw = await storageAdapter.read(measureCtx, wsIds, blobId)
-      const candidate = conformToSchema(normalizeMarkup(await renderDocumentImport(format, Buffer.concat(raw))))
+      const imported = await renderDocumentImport(
+        format,
+        Buffer.concat(raw),
+        parseNumberedHeadingLevels(numberedHeadingLevels)
+      )
+      const candidate = conformToSchema(normalizeMarkup(imported.markup))
 
       // The uploaded file is a transient upload; drop it now that it's converted.
       try {
@@ -704,7 +723,8 @@ export function createServer (
 
       const current: MarkupNode = conformToSchema(normalizeMarkup(markupToJSON(currentMarkup)))
       res.contentType('application/json')
-      res.send({ current, candidate })
+      // Warnings list what the conversion left out, so the user sees it before applying the import.
+      res.send({ current, candidate, warnings: imported.warnings })
     })
   )
 
@@ -724,7 +744,8 @@ export function createServer (
           fieldMappers,
           skipDeletedObsolete,
           exportOnlyEffective,
-          includeChildren
+          includeChildren,
+          existingDocuments
         }: {
           targetWorkspace: WorkspaceUuid
           _class: Ref<Class<Doc>>
@@ -738,6 +759,7 @@ export function createServer (
           skipDeletedObsolete?: boolean
           exportOnlyEffective?: boolean
           includeChildren?: boolean
+          existingDocuments?: ExistingDocumentsMode
         } = req.body
 
         // Validate required parameters
@@ -752,6 +774,10 @@ export function createServer (
         if (conflictStrategy !== undefined && conflictStrategy !== 'skip' && conflictStrategy !== 'duplicate') {
           measureCtx.warn(`Invalid conflictStrategy: ${String(conflictStrategy)}`)
           throw new ApiError(400, 'Invalid conflictStrategy. Must be "skip" or "duplicate"')
+        }
+        if (existingDocuments !== undefined && existingDocuments !== 'skip' && existingDocuments !== 'newVersion') {
+          measureCtx.warn(`Invalid existingDocuments: ${String(existingDocuments)}`)
+          throw new ApiError(400, 'Invalid existingDocuments. Must be "skip" or "newVersion"')
         }
         if (includeAttachments !== undefined && typeof includeAttachments !== 'boolean') {
           measureCtx.warn(`Invalid includeAttachments: ${String(includeAttachments)}`)
@@ -769,7 +795,8 @@ export function createServer (
           hasQuery: hasQueryFilter(query),
           conflictStrategy: conflictStrategy ?? 'duplicate',
           includeAttachments: includeAttachments ?? true,
-          includeChildren: includeChildren ?? false
+          includeChildren: includeChildren ?? false,
+          existingDocuments: existingDocuments ?? 'skip'
         })
 
         const decodedToken = decodeToken(token)
@@ -878,15 +905,34 @@ export function createServer (
             skipDeletedObsolete: skipDeletedObsolete ?? true,
             exportOnlyEffective: exportOnlyEffective ?? false,
             includeChildren: includeChildren ?? false,
-            customHandlers: [createProductVersionHandler()]
+            customHandlers: [createProductVersionHandler()],
+            existingDocuments: existingDocuments ?? 'skip'
           }
 
-          const exportResult: ExportResult = await exporter.export(options)
+          const exportResult: ExportResult = await withWorkspaceExportLock(
+            dbUrl,
+            targetWorkspace,
+            async () => await exporter.export(options)
+          )
           audit.set({
             exportedCount: exportResult.exportedCount,
             skippedCount: exportResult.skippedCount,
-            errorCount: exportResult.errors.length
+            errorCount: exportResult.errors.length,
+            alreadyImportedCount: exportResult.skippedDocuments.length,
+            newVersionCount: exportResult.newVersionCount
           })
+
+          const report = {
+            exportedCount: exportResult.exportedCount,
+            newVersionCount: exportResult.newVersionCount,
+            skippedDocuments: exportResult.skippedDocuments
+          }
+
+          // Everything selected was already imported: nothing to do, which is not an error.
+          if (exportResult.exportedCount === 0 && exportResult.skippedDocuments.length > 0 && exportResult.success) {
+            res.status(200).send({ message: 'Nothing to export', ...report })
+            return
+          }
 
           if (exportResult.exportedCount === 0) {
             throw new ApiError(400, 'No documents found to export', { reason: 'no_documents' })
@@ -910,7 +956,7 @@ export function createServer (
             })
           }
 
-          res.status(200).send({ message: 'Export completed' })
+          res.status(200).send({ message: 'Export completed', ...report })
         } catch (err: any) {
           if (err instanceof ApiError) throw err
           measureCtx.error('Export failed:', err)

@@ -17,7 +17,7 @@
   import { type Markup, type Ref, type Space } from '@hcengineering/core'
   import presentation, { Card, getClient, MessageViewer } from '@hcengineering/presentation'
   import { ExecutionContext, Process, Transition } from '@hcengineering/process'
-  import { Label } from '@hcengineering/ui'
+  import { WithDocScope, Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import plugin from '../../plugin'
   import { isRequiredValueFilled } from '../../required-value'
@@ -51,60 +51,62 @@
   const processVal = model.findObject(processId)
 </script>
 
-<Card
-  on:close
-  width={'small'}
-  label={plugin.string.EnterValue}
-  canSave={canSaveValue}
-  okAction={save}
-  okLabel={presentation.string.Save}
->
-  {#if title !== undefined && title.trim() !== ''}
-    <div class="input-title">{title}</div>
-  {/if}
-  {#if processVal !== undefined}
-    <div>
-      <Label label={plugin.string.Process} />:
-      {processVal.name}
+<WithDocScope {space}>
+  <Card
+    on:close
+    width={'small'}
+    label={plugin.string.EnterValue}
+    canSave={canSaveValue}
+    okAction={save}
+    okLabel={presentation.string.Save}
+  >
+    {#if title !== undefined && title.trim() !== ''}
+      <div class="input-title">{title}</div>
+    {/if}
+    {#if processVal !== undefined}
+      <div>
+        <Label label={plugin.string.Process} />:
+        {processVal.name}
+      </div>
+    {/if}
+    {#if transitionVal}
+      <TransitionPresenter transition={transitionVal} />
+    {/if}
+    {#if description !== undefined && description.trim() !== ''}
+      <div class="description">
+        <MessageViewer message={description} />
+      </div>
+    {/if}
+    <div class="grid">
+      {#each inputs as input}
+        {#if input.key === '_class'}
+          <ClassUserInput
+            _class={input._class}
+            value={values[input.id]}
+            on:change={(e) => {
+              values[input.id] = e.detail
+              values = values
+            }}
+          />
+        {:else}
+          <RequestUserInputAttribute
+            key={input.key}
+            _class={input._class}
+            {space}
+            selectionSpace={input.selectionSpace}
+            docQuery={input.docQuery}
+            multiple={input.multiple ?? false}
+            value={values[input.id]}
+            on:change={(e) => {
+              values[input.id] = e.detail
+              values = values
+            }}
+          />
+        {/if}
+      {/each}
     </div>
-  {/if}
-  {#if transitionVal}
-    <TransitionPresenter transition={transitionVal} />
-  {/if}
-  {#if description !== undefined && description.trim() !== ''}
-    <div class="description">
-      <MessageViewer message={description} />
-    </div>
-  {/if}
-  <div class="grid">
-    {#each inputs as input}
-      {#if input.key === '_class'}
-        <ClassUserInput
-          _class={input._class}
-          value={values[input.id]}
-          on:change={(e) => {
-            values[input.id] = e.detail
-            values = values
-          }}
-        />
-      {:else}
-        <RequestUserInputAttribute
-          key={input.key}
-          _class={input._class}
-          {space}
-          selectionSpace={input.selectionSpace}
-          docQuery={input.docQuery}
-          multiple={input.multiple ?? false}
-          value={values[input.id]}
-          on:change={(e) => {
-            values[input.id] = e.detail
-            values = values
-          }}
-        />
-      {/if}
-    {/each}
-  </div>
-</Card>
+  </Card>
+</WithDocScope>
 
 <style lang="scss">
   .grid {

@@ -63,6 +63,7 @@ export function start (
   dbUrl: string,
   opt: {
     queue: PlatformQueue
+    audit?: boolean
     fulltextUrl: string
     storageConfig: StorageConfiguration
     port: number

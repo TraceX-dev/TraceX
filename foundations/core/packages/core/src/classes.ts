@@ -229,6 +229,11 @@ export interface Enum extends Doc {
 /**
  * @public
  */
+export interface IdentifierFormat {
+  template: string
+  groupBy: string[]
+}
+
 export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   attributeOf: Ref<Class<Obj>>
   name: string
@@ -244,6 +249,11 @@ export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   showInForm?: boolean
   /** Included in the card creation popup only when explicitly enabled. */
   showInCreate?: boolean
+  visibleIf?: DocumentQuery<Doc>
+  /** Expression over the stored names of fields on the same document. */
+  formula?: string | null
+  /** Template and numbering scope for a compound Identifier field. */
+  identifierFormat?: IdentifierFormat | null
 
   // Extra customization properties
   [key: string]: any
@@ -381,7 +391,7 @@ export interface TypeDate extends Type<Date> {
  * @public
  */
 export interface TypeIdentifier extends Type<string> {
-  of: Ref<CustomSequence>
+  of?: Ref<CustomSequence>
 }
 
 /**
@@ -549,6 +559,15 @@ export interface UserGroup extends Doc {
   name: string
   description?: string
   members: AccountUuid[]
+}
+
+/**
+ * Spaces of the class are managed by every member, not only by their owners: e.g. a direct message belongs to
+ * its participants. Checked by SpaceSettingsMiddleware.
+ * @public
+ */
+export interface MemberManagedSpace extends Class<Space> {
+  managedByMembers: boolean
 }
 
 /**
@@ -1106,6 +1125,9 @@ export interface ClassCollaborators<T extends Doc> extends Doc {
   fields: (keyof T)[] // PersonId | Ref<Employee> | PersonId[] | Ref<Employee>[]
   provideSecurity?: boolean // If true, will provide security for collaborators
   provideAttachedSecurity?: boolean // If true, will provide security for collaborators of attached doc
+  // If true, collaborators of the owner (attachedTo) follow the object as well. They are resolved when
+  // a notification is sent and never copied, so a user leaves by muting the object.
+  inheritAttachedTo?: boolean
 }
 
 export interface Collaborator extends AttachedDoc {

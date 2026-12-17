@@ -34,4 +34,10 @@ fi
 # Create test workspace
 ./tool.sh create-workspace sanity-ws-qms email:user1
 
+# Create the workspace documents are exported to by export-to-workspace tests
+./tool.sh create-workspace export-target-ws-qms email:user1
+./tool.sh configure export-target-ws-qms --enable=*
+# create-workspace does not make the owner a member; exporting requires the Owner role in the target
+./tool.sh set-user-role user1 export-target-ws-qms OWNER
+
 ./restore-workspace.sh

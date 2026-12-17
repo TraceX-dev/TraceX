@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type Discussion } from '@hcengineering/chunter'
+  import { type Discussion, DiscussionStatus } from '@hcengineering/chunter'
   import core, { AccountRole, type Doc, getCurrentAccount, type Ref, type WithLookup } from '@hcengineering/core'
   import { createQuery } from '@hcengineering/presentation'
   import { Button, ButtonIcon, IconAdd, Label, Section, showPopup } from '@hcengineering/ui'
@@ -61,7 +61,7 @@
 
   $: discussionsQuery.query(
     chunter.class.Discussion,
-    hideResolved ? { attachedTo: doc._id, resolved: false } : { attachedTo: doc._id },
+    hideResolved ? { attachedTo: doc._id, status: { $ne: DiscussionStatus.Resolved } } : { attachedTo: doc._id },
     (result) => {
       discussions = result
       dispatch('loaded')

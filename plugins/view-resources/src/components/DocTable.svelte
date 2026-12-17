@@ -36,7 +36,7 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import { showMenu } from '../actions'
   import view from '../plugin'
-  import { buildModel, parseRelationAttributeKey, restrictionStore } from '../utils'
+  import { buildModel, isViewAttributeVisible, parseRelationAttributeKey, restrictionStore } from '../utils'
   import { getResource } from '@hcengineering/platform'
   import { Readable } from 'svelte/store'
   import { canChangeAttribute } from '../permissions'
@@ -480,24 +480,26 @@
                   class:align-center={attribute.displayProps?.align === 'center'}
                   class:align-right={attribute.displayProps?.align === 'right'}
                 >
-                  <div class:antiTable-cells__firstCell={!cell}>
-                    <svelte:component
-                      this={attribute.presenter}
-                      value={getValue(attribute, object)}
-                      onChange={getOnChange(object, attribute)}
-                      label={attribute.label}
-                      attribute={attribute.attribute}
-                      {...joinProps(
-                        attribute,
-                        object,
-                        readonly ||
-                          $restrictionStore.readonly ||
-                          targetDoc === undefined ||
-                          !canChangeAttr(targetDoc, attribute.attribute, $permissionsStore),
-                        canEditObject
-                      )}
-                    />
-                  </div>
+                  {#if isViewAttributeVisible(attribute, object, hierarchy)}
+                    <div class:antiTable-cells__firstCell={!cell}>
+                      <svelte:component
+                        this={attribute.presenter}
+                        value={getValue(attribute, object)}
+                        onChange={getOnChange(object, attribute)}
+                        label={attribute.label}
+                        attribute={attribute.attribute}
+                        {...joinProps(
+                          attribute,
+                          object,
+                          readonly ||
+                            $restrictionStore.readonly ||
+                            targetDoc === undefined ||
+                            !canChangeAttr(targetDoc, attribute.attribute, $permissionsStore),
+                          canEditObject
+                        )}
+                      />
+                    </div>
+                  {/if}
                 </td>
               {/each}
             {/await}

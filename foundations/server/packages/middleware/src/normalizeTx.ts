@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -251,6 +252,7 @@ export class NormalizeTxMiddleware extends BaseMiddleware implements Middleware 
       if (
         typeof operations !== 'object' ||
         operations === null ||
+        '$set' in operations ||
         (retrieve !== undefined && typeof retrieve !== 'boolean')
       ) {
         return undefined
@@ -262,7 +264,7 @@ export class NormalizeTxMiddleware extends BaseMiddleware implements Middleware 
       return removeDoc
     } else if (baseCUD._class === core.class.TxMixin) {
       const { mixin, attributes } = source as Record<keyof TxMixin<Doc, Doc>, unknown>
-      if (typeof mixin !== 'string' || typeof attributes !== 'object' || attributes === null) {
+      if (typeof mixin !== 'string' || typeof attributes !== 'object' || attributes === null || '$set' in attributes) {
         return undefined
       }
       const txMixin: ExplicitTx<TxMixin<Doc, Doc>> = Object.assign(baseCUD, {

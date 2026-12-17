@@ -54,12 +54,27 @@ describe('MCP tool naming', () => {
         expect.objectContaining({ title: 'List accessible workspaces' }),
         expect.any(Function)
       )
+      expect(register).toHaveBeenCalledWith(
+        'card_list_enums',
+        expect.objectContaining({ annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.any(Function)
+      )
       for (const name of [
+        'card_create_enum',
+        'card_type_create',
+        'card_type_set_icon',
         'card_type_add_field',
         'card_type_rename_field',
         'card_type_set_field_visibility',
+        'card_type_set_field_automation_only',
+        'card_type_convert_field_to_checkbox',
+        'card_type_set_field_default',
+        'card_type_set_field_identifier_format',
+        'card_type_set_field_required',
+        'card_type_move_field',
         'card_type_create_relation',
-        'card_type_create_tag'
+        'card_type_create_tag',
+        'card_type_set_tag_parent'
       ]) {
         expect(register).toHaveBeenCalledWith(
           name,
@@ -74,6 +89,7 @@ describe('MCP tool naming', () => {
         'package_authoring_guide',
         'package_contracts',
         'package_create_version_draft',
+        'package_edit_card_draft',
         'package_get_draft',
         'package_inspect',
         'package_inspect_installed',
@@ -91,12 +107,13 @@ describe('MCP tool naming', () => {
         const writes = [
           'package_save_draft',
           'package_create_version_draft',
+          'package_edit_card_draft',
           'package_add_dependency',
           'package_attach_processes'
         ].includes(name)
         expect(definition.annotations).toEqual({
           readOnlyHint: !writes,
-          destructiveHint: name === 'package_save_draft' || name === 'package_add_dependency',
+          destructiveHint: ['package_save_draft', 'package_add_dependency', 'package_edit_card_draft'].includes(name),
           idempotentHint: !writes || name === 'package_attach_processes'
         })
         expect(JSON.stringify(definition)).not.toMatch(/(?:package|my|card)\.[a-z_]+/)

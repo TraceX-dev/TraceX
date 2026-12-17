@@ -175,3 +175,92 @@ describe('Document cleanup numbering analysis', () => {
     expect(snapshot.templates[0]._id).toBe(TEMPLATE)
   })
 })
+
+describe('Document cleanup renumbering analysis', () => {
+  it('shifts retained documents into the numbers freed below them', () => {
+    const snapshot = snapshotFixture(
+      [1, 2, 3].map((number) =>
+        documentFixture(number, { state: number === 3 ? DocumentState.Effective : DocumentState.Deleted })
+      ),
+      3
+    )
+    const report = analyzeDocumentCleanup(snapshot, parseDocumentCleanupSelection('SOP-1,SOP-2'))
+    expect(report.issues).toEqual([])
+    expect(report.renumberingIssues).toEqual([])
+    expect(report.renumbering).toEqual([
+      expect.objectContaining({
+        id: 'document-3',
+        oldSeqNumber: 3,
+        newSeqNumber: 1,
+        oldCode: 'SOP-3',
+        newCode: 'SOP-1'
+      })
+    ])
+    const sequence = report.numbering.find((entry) => entry.kind === 'document-sequence')
+    const prefix = report.numbering.find((entry) => entry.kind === 'code-prefix')
+    expect(sequence?.renumberedMaximum).toBe(1)
+    expect(prefix?.renumberedMaximum).toBe(1)
+  })
+
+  it('closes only the numbers freed by the cleanup and keeps earlier gaps', () => {
+    // SOP-2 was never used; removing SOP-3 shifts SOP-4 and SOP-5 by one, not by two.
+    const snapshot = snapshotFixture(
+      [1, 3, 4, 5].map((number) => documentFixture(number)),
+      5
+    )
+    const report = analyzeDocumentCleanup(snapshot, parseDocumentCleanupSelection('SOP-3'))
+    expect(report.renumbering.map((entry) => [entry.oldCode, entry.newCode])).toEqual([
+      ['SOP-4', 'SOP-3'],
+      ['SOP-5', 'SOP-4']
+    ])
+  })
+
+  it('moves all versions of a document together and leaves documents below the freed numbers alone', () => {
+    const v10 = documentFixture(3)
+    const v11 = documentFixture(3, { _id: 'document-3-v11' as Ref<Document>, minor: 1 })
+    const snapshot = snapshotFixture([documentFixture(1), documentFixture(2), v10, v11], 3)
+    const report = analyzeDocumentCleanup(snapshot, parseDocumentCleanupSelection('SOP-2'))
+    expect(report.renumbering.map((entry) => [entry.id, entry.newCode])).toEqual([
+      ['document-3', 'SOP-2'],
+      ['document-3-v11', 'SOP-2']
+    ])
+    expect(report.renumberingIssues).toEqual([])
+  })
+
+  it('keeps a code entered by hand and only changes the number', () => {
+    const snapshot = snapshotFixture([documentFixture(1), documentFixture(2, { code: 'QUALITY-MANUAL' })], 2)
+    const report = analyzeDocumentCleanup(snapshot, parseDocumentCleanupSelection('SOP-1'))
+    expect(report.renumbering).toEqual([
+      expect.objectContaining({
+        oldSeqNumber: 2,
+        newSeqNumber: 1,
+        oldCode: 'QUALITY-MANUAL',
+        newCode: 'QUALITY-MANUAL'
+      })
+    ])
+  })
+
+  it('reports a new code already held by a retained document of another template', () => {
+    const other = documentFixture(1, {
+      _id: 'other-template-doc' as Ref<Document>,
+      template: 'template-two' as Ref<DocumentTemplate>
+    })
+    const snapshot = snapshotFixture([documentFixture(1), documentFixture(2), other], 2)
+    snapshot.templates.push(templateFixture(1, 'template-two' as Ref<DocumentTemplate>))
+    const report = analyzeDocumentCleanup(snapshot, parseDocumentCleanupSelection(undefined, 'document-1'))
+    expect(report.issues).toEqual([])
+    expect(report.renumberingIssues).toEqual([
+      'Renumbering SOP-2 to SOP-1 conflicts with retained other-template-doc (SOP-1)'
+    ])
+  })
+
+  it('does not renumber when only the tail is removed', () => {
+    const snapshot = snapshotFixture(
+      [1, 2, 3].map((number) => documentFixture(number)),
+      3
+    )
+    const report = analyzeDocumentCleanup(snapshot, parseDocumentCleanupSelection('SOP-3'))
+    expect(report.renumbering).toEqual([])
+    expect(report.numbering[0].renumberedMaximum).toBe(2)
+  })
+})

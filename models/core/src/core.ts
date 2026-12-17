@@ -35,6 +35,7 @@ import {
   type ConfigurationElement,
   type CustomSequence,
   type Doc,
+  type DocumentQuery,
   type Domain,
   DOMAIN_BLOB,
   DOMAIN_COLLABORATOR,
@@ -49,6 +50,7 @@ import {
   type FieldIndexConfig,
   type FullTextSearchContext,
   type IndexingConfiguration,
+  type IdentifierFormat,
   IndexKind,
   type Interface,
   type MigrationState,
@@ -269,6 +271,9 @@ export class TAttribute extends TDoc implements AnyAttribute {
   required?: boolean
   showInForm?: boolean
   showInCreate?: boolean
+  visibleIf?: DocumentQuery<Doc>
+  formula?: string | null
+  identifierFormat?: IdentifierFormat | null
 }
 
 @Model(core.class.Type, core.class.Obj, DOMAIN_MODEL)
@@ -303,7 +308,7 @@ export class TTypeNumber extends TType {}
 @UX(core.string.Id)
 @Model(core.class.TypeIdentifier, core.class.Type)
 export class TTypeIdentifier extends TType {
-  of!: Ref<Sequence>
+  of?: Ref<CustomSequence>
 }
 
 @UX(core.string.BlobSize)
@@ -462,6 +467,7 @@ export class TClassCollaborators extends TDoc implements ClassCollaborators<Doc>
   fields!: (keyof Doc)[]
   provideSecurity?: boolean
   provideAttachedSecurity?: boolean
+  inheritAttachedTo?: boolean
 }
 
 @Model(core.class.Collaborator, core.class.Doc, DOMAIN_COLLABORATOR)

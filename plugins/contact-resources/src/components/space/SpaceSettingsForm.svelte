@@ -24,6 +24,7 @@
     readOnlyGuestAccountUuid,
     setWorkspaceGuestAutoJoinRoles,
     type AccountUuid,
+    type Class,
     type Ref,
     type Role,
     type RolesAssignment,
@@ -34,14 +35,14 @@
   } from '@hcengineering/core'
   import type { IntlString } from '@hcengineering/platform'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
-  import setting from '@hcengineering/setting'
-  import { DropdownLabels, FormGroup, FormRow, Label, StateTag, StateType, Toggle } from '@hcengineering/ui'
+  import { FormGroup, FormRow, StateTag, StateType, Toggle } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { createEventDispatcher, onMount } from 'svelte'
 
   import contact from '../../plugin'
   import { employeeRefByAccountUuidStore, getAccountClient, getAnonymousRefs } from '../../utils'
   import AccountArrayEditor from '../AccountArrayEditor.svelte'
+  import UserGroupsSelector from './UserGroupsSelector.svelte'
 
   /**
    * Shared people/access/joining/roles sections of the space create/edit dialogs.
@@ -64,12 +65,15 @@
    * the members editor changes direct members only, and maintainers bind groups.
    */
   export let space: Space | undefined = undefined
+  /** Class of the created space, enables user groups on create. An edited `space` uses its own class. */
+  export let spaceClass: Ref<Class<Space>> | undefined = undefined
   /**
    * Direct members edited by the form, set when the space supports user groups. Bind it and save it with
-   * `getSpaceMembersUpdate`: `members` alone can not make a member through a group a direct one.
+   * `getSpaceMembersData` on create and `getSpaceMembersUpdate` on edit: `members` alone can not make a member
+   * through a group a direct one.
    */
   export let directMembers: AccountUuid[] | undefined = undefined
-  /** Groups bound to the space, edited with the rest of the form: bind it and save it with `getSpaceMembersUpdate`. */
+  /** Groups bound to the space, edited with the rest of the form: bind and save it along with `directMembers`. */
   export let groups: Array<Ref<UserGroup>> | undefined = undefined
 
   export let readonly: boolean = false
@@ -115,27 +119,27 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   const canManageGroups = hasAccountRole(currentAccount, AccountRole.Maintainer)
-  $: supportsGroups = space !== undefined && supportsUserGroups(hierarchy, space._class)
+  $: groupsClass = space?._class ?? spaceClass
+  $: supportsGroups = groupsClass !== undefined && supportsUserGroups(hierarchy, groupsClass)
 
   // Guests can not read groups: the query is empty for them and members stay a plain list.
   let allGroups: UserGroup[] = []
   const groupsQuery = createQuery()
   $: if (supportsGroups) {
     groupsQuery.query(core.class.UserGroup, {}, (result) => {
-      allGroups = [...result].sort((left, right) => left.name.localeCompare(right.name))
+      allGroups = result
     })
   } else {
     groupsQuery.unsubscribe()
     allGroups = []
   }
   $: if (supportsGroups && directMembers === undefined) {
-    directMembers = [...(space?.directMembers ?? space?.members ?? [])]
+    directMembers = [...(space?.directMembers ?? space?.members ?? members)]
   }
   $: if (supportsGroups && groups === undefined) {
     groups = [...(space?.groups ?? [])]
   }
   $: boundGroups = allGroups.filter((group) => groups?.includes(group._id) === true)
-  $: groupItems = allGroups.map((group) => ({ id: group._id, label: group.name }))
   $: byGroups = new Set(boundGroups.flatMap((group) => group.members))
   // Members only through groups: not editable here, they follow the groups. `members` covers groups the user can
   // not read (guests), `byGroups` the groups just bound in the form.
@@ -256,6 +260,7 @@
       excludeItems={anonymousRefs}
       label={membersLabel}
       allowGuests
+      withSelectAll
       onChange={handleMembersChanged}
       {readonly}
       kind={'regular'}
@@ -265,26 +270,14 @@
 
   {#if supportsGroups && (canManageGroups || boundGroups.length > 0)}
     <FormRow label={core.string.UserGroups}>
-      <DropdownLabels
-        icon={setting.icon.UserGroups}
-        justify={'left'}
-        items={groupItems}
-        multiselect
+      <UserGroupsSelector
         selected={groups ?? []}
-        label={core.string.UserGroups}
-        kind={'regular'}
-        size={'large'}
         disabled={readonly || !canManageGroups}
         dataId={'space-settings-groups'}
-        on:selected={(event) => {
-          setGroups(event.detail ?? [])
+        on:change={(event) => {
+          setGroups(event.detail)
         }}
-      >
-        <svelte:fragment slot="content" let:selected>
-          {@const count = Array.isArray(selected) ? selected.length : 0}
-          <Label label={count > 0 ? core.string.NumberUserGroups : core.string.UserGroups} params={{ count }} />
-        </svelte:fragment>
-      </DropdownLabels>
+      />
     </FormRow>
   {/if}
 

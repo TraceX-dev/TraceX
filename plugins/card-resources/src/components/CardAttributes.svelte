@@ -17,7 +17,7 @@
   import { Card } from '@hcengineering/card'
   import { PermissionsStore } from '@hcengineering/contact'
   import { permissionsStore } from '@hcengineering/contact-resources'
-  import core, { AnyAttribute, Class, Doc, Ref, toRank, TypedSpace } from '@hcengineering/core'
+  import core, { AnyAttribute, Class, Doc, isAttributeVisible, Ref, toRank, TypedSpace } from '@hcengineering/core'
   import notification from '@hcengineering/notification'
   import {
     AttributeBarEditor,
@@ -70,10 +70,12 @@
   function canChange (attr: AnyAttribute, permissionsStore: PermissionsStore): boolean {
     return canChangeAttribute(attr, object.space as Ref<TypedSpace>, permissionsStore, _class)
   }
+
+  $: visibleKeys = keys.filter((key) => isAttributeVisible(hierarchy, key.attr, object))
 </script>
 
 <div class="grid" class:fourRows>
-  {#each keys as key}
+  {#each visibleKeys as key (key.attr._id)}
     <AttributeBarEditor
       {key}
       {_class}

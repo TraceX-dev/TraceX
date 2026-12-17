@@ -26,6 +26,7 @@ import type {
   DocumentExporter,
   DocumentExportFunction,
   DocumentExportAvailabilityFunction,
+  ExportOrigin,
   ExportResultRecord
 } from './types'
 
@@ -38,6 +39,7 @@ export const exportPlugin = plugin(exportId, {
   },
   class: {
     ExportResultRecord: '' as Ref<Class<ExportResultRecord>>,
+    ExportOrigin: '' as Ref<Class<ExportOrigin>>,
     DocumentExporter: '' as Ref<Class<DocumentExporter>>
   },
   string: {
@@ -77,7 +79,16 @@ export const exportPlugin = plugin(exportId, {
     DocumentContentConverted: '' as IntlString,
     DocumentContentImportFailed: '' as IntlString,
     ReviewDocumentContentChanges: '' as IntlString,
-    ApplyDocumentContentChanges: '' as IntlString
+    ApplyDocumentContentChanges: '' as IntlString,
+    ImportWarningsTitle: '' as IntlString,
+    ImportWarningHiddenText: '' as IntlString,
+    ImportWarningFormula: '' as IntlString,
+    ImportWarningHeaderFooter: '' as IntlString,
+    ImportWarningComments: '' as IntlString,
+    ImportWarningHeadingNumbers: '' as IntlString,
+    ImportWarningUnsupported: '' as IntlString,
+    ImportWarningMissingText: '' as IntlString,
+    ImportWarningUnverified: '' as IntlString
   },
   component: {
     ExportButton: '' as AnyComponent,

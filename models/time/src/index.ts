@@ -123,6 +123,8 @@ export class TToDo extends TAttachedDoc implements ToDo {
 
   doneOn!: Timestamp | null
 
+  closedByExecution?: boolean
+
   @Prop(TypeRef(contactPlugin.mixin.Employee), contactPlugin.string.Employee)
   @Index(IndexKind.Indexed)
     user!: Ref<Employee>

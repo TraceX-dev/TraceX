@@ -543,7 +543,10 @@ export function createModel (builder: Builder): void {
       actionProps: {
         component: exportPlugin.component.DocumentImportFormatPopup,
         element: 'top',
-        fillProps: { _object: 'value' }
+        fillProps: { _object: 'value' },
+        // The document editor numbers headings 1 to 3 itself (see EditDocContent.svelte), so the
+        // import leaves their plain decimal numbers to it.
+        props: { numberedHeadingLevels: 3 }
       },
       label: documentsPlugin.string.Import,
       icon: documents.icon.Document,

@@ -93,10 +93,9 @@
 
     showPopup(AddMembersPopup, { value: space }, undefined, async (accounts: AccountUuid[]) => {
       if (accounts != null && canAddMembers) {
-        for (const account of accounts) {
-          if (directMembers.includes(account)) continue
-
-          await client.update(space, { $push: { members: account } })
+        const newMembers = accounts.filter((account) => !directMembers.includes(account))
+        if (newMembers.length > 0) {
+          await client.update(space, { $push: { members: { $each: newMembers, $position: 0 } } })
         }
       }
     })

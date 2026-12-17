@@ -30,6 +30,7 @@ import core, { AccountRole, getCurrentAccount, hasAccountRole } from '@hcenginee
 import login from '@hcengineering/login'
 import { getMetadata, getResource, setMetadata } from '@hcengineering/platform'
 import presentation, { closeClient, getClient, setPresentationCookie } from '@hcengineering/presentation'
+import type { WorkspaceSetting } from '@hcengineering/setting'
 import {
   closePanel,
   getCurrentLocation,
@@ -177,6 +178,10 @@ export async function showApplication (app: Application): Promise<void> {
 
 export const workspacesStore = writable<WorkspaceInfoWithStatus[]>([])
 
+// Settings (logo) of the current workspace, kept up to date by the always mounted Logo.svelte,
+// so the workspace switcher has them as soon as it opens.
+export const workspaceSettingStore = writable<WorkspaceSetting | undefined>(undefined)
+
 // Inbox unread state of the current workspace (used instead of the server hasUnread flag).
 export const currentWorkspaceHasInboxUnread = writable<boolean>(false)
 export const locationWorkspaceStore = derived(location, (loc: Location) => loc.path[1])
@@ -300,6 +305,8 @@ export async function logOut (): Promise<void> {
   setMetadata(presentation.metadata.WorkspaceDataId, null)
   setMetadataLocalStorage(login.metadata.LoginEndpoint, null)
   setMetadataLocalStorage(login.metadata.LoginAccount, null)
+  // The switcher shows the stored list at once, so it must not outlive the account.
+  workspacesStore.set([])
 
   void closeClient()
 }

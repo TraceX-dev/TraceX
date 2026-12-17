@@ -247,6 +247,7 @@
       value={members}
       allowGuests
       label={leadRes.string.Members}
+      withSelectAll
       onChange={handleMembersChanged}
       kind={'regular'}
       size={'large'}
