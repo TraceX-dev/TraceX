@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import { DraftController, draftsStore, getClient, SpaceSelector } from '@hcengineering/presentation'
-  import { ButtonIcon, IconMinimize, IconSend, ModernButton, ModernEditbox } from '@hcengineering/ui'
+  import { ButtonIcon, IconMinimize, IconSend, ModernButton, ModernEditbox, WithDocScope } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import { AttachmentStyledBox } from '@hcengineering/attachment-resources'
   import { Card, type CardSpace, MasterTag } from '@hcengineering/card'
@@ -155,82 +155,84 @@
 </script>
 
 <div class="create-card rounded-form">
-  {#if isExpanded}
-    <div class="corner-container">
-      <ButtonIcon
-        icon={IconMinimize}
-        size="extra-small"
-        on:click={() => (isExpanded = false)}
-        kind="tertiary"
-        tooltip={{ label: card.string.ShowLess }}
-        disabled={creating}
-      />
-    </div>
-    <div class="form-row title">
-      <ModernEditbox
-        bind:value={title}
-        label={card.string.CardTitle}
-        size="large"
-        kind="transparent"
-        width="100%"
-        disabled={creating}
-      />
-    </div>
-  {/if}
-  <!-- svelte-ignore a11y-click-events-have-key-events -->
-  <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div class="form-row description" class:collapsed={!isExpanded} on:click={expand}>
-    <AttachmentStyledBox
-      bind:this={descriptionBox}
-      objectId={_id}
-      _class={type}
-      {space}
-      alwaysEdit
-      showButtons={true}
-      bind:content={description}
-      placeholder={card.string.CardContent}
-      kind="indented"
-      maxHeight="limited"
-      isScrollable={false}
-      kitOptions={{ reference: true }}
-      enableAttachments={true}
-      fullWidth={true}
-      on:focus={() => (isExpanded = true)}
-    >
-      <svelte:fragment slot="actions">
-        {#if isExpanded}
-          <div class="form-row form-row-bottom">
-            <div class="form-dropdowns">
-              <SpaceSelector
-                _class={card.class.CardSpace}
-                query={{ archived: false, members: account.uuid }}
-                label={core.string.Space}
-                bind:space
-                focus={false}
-                readonly={creating}
-                kind={'regular'}
-                size={'small'}
+  <WithDocScope {space}>
+    {#if isExpanded}
+      <div class="corner-container">
+        <ButtonIcon
+          icon={IconMinimize}
+          size="extra-small"
+          on:click={() => (isExpanded = false)}
+          kind="tertiary"
+          tooltip={{ label: card.string.ShowLess }}
+          disabled={creating}
+        />
+      </div>
+      <div class="form-row title">
+        <ModernEditbox
+          bind:value={title}
+          label={card.string.CardTitle}
+          size="large"
+          kind="transparent"
+          width="100%"
+          disabled={creating}
+        />
+      </div>
+    {/if}
+    <!-- svelte-ignore a11y-click-events-have-key-events -->
+    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <div class="form-row description" class:collapsed={!isExpanded} on:click={expand}>
+      <AttachmentStyledBox
+        bind:this={descriptionBox}
+        objectId={_id}
+        _class={type}
+        {space}
+        alwaysEdit
+        showButtons={true}
+        bind:content={description}
+        placeholder={card.string.CardContent}
+        kind="indented"
+        maxHeight="limited"
+        isScrollable={false}
+        kitOptions={{ reference: true }}
+        enableAttachments={true}
+        fullWidth={true}
+        on:focus={() => (isExpanded = true)}
+      >
+        <svelte:fragment slot="actions">
+          {#if isExpanded}
+            <div class="form-row form-row-bottom">
+              <div class="form-dropdowns">
+                <SpaceSelector
+                  _class={card.class.CardSpace}
+                  query={{ archived: false, members: account.uuid }}
+                  label={core.string.Space}
+                  bind:space
+                  focus={false}
+                  readonly={creating}
+                  kind={'regular'}
+                  size={'small'}
+                />
+                <TypeSelector size={'small'} bind:value={type} disabled={creating} excludeBaseTypes />
+                <div class="spacer" />
+                <div class="right-divider" />
+                <EditorActions actions={[attachAction]} />
+              </div>
+              <ModernButton
+                label={card.string.Post}
+                icon={IconSend}
+                iconSize="small"
+                size="small"
+                kind="primary"
+                disabled={applyDisabled}
+                loading={creating}
+                on:click={okAction}
               />
-              <TypeSelector size={'small'} bind:value={type} disabled={creating} excludeBaseTypes />
-              <div class="spacer" />
-              <div class="right-divider" />
-              <EditorActions actions={[attachAction]} />
             </div>
-            <ModernButton
-              label={card.string.Post}
-              icon={IconSend}
-              iconSize="small"
-              size="small"
-              kind="primary"
-              disabled={applyDisabled}
-              loading={creating}
-              on:click={okAction}
-            />
-          </div>
-        {/if}
-      </svelte:fragment>
-    </AttachmentStyledBox>
-  </div>
+          {/if}
+        </svelte:fragment>
+      </AttachmentStyledBox>
+    </div>
+  </WithDocScope>
 </div>
 
 <style lang="scss">

@@ -228,11 +228,13 @@
   function loadScopedEmployees (scope: GuestPeopleScope | undefined): void {
     const key = `${scope?.space ?? ''}:${scope?.objectId ?? ''}`
     if (key === scopedEmployeesKey) return
+    const reload = scopedEmployeesKey !== undefined
     scopedEmployeesKey = key
     scopedEmployees = getGuestScopedEmployees(client, scope).catch((err) => {
       console.error('Failed to load people for mention scope', err)
       return undefined
     })
+    if (reload) void updateItems(query)
   }
 
   // Employees are searched locally among the scoped ones: filtering full text results

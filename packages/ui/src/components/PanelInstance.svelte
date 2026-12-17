@@ -14,6 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import type { Class, Doc, Ref } from '@hcengineering/core'
   import { getResourceC } from '@hcengineering/platform'
   import { afterUpdate, onMount } from 'svelte'
 
@@ -22,6 +23,7 @@
   import { fitPopupElement, popupstore } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupOptions } from '../types'
   import Spinner from './Spinner.svelte'
+  import WithDocScope from './WithDocScope.svelte'
 
   export let contentPanel: HTMLElement | undefined
   export let embedded: boolean = false
@@ -51,6 +53,10 @@
   let keepSize: boolean = false
 
   let props: PanelProps | undefined
+
+  $: objectId = props?._id as Ref<Doc> | undefined
+  $: objectClass = props?._class as Ref<Class<Doc>> | undefined
+
   function _close (): void {
     closePanel()
   }
@@ -192,20 +198,22 @@
       style:min-width={options?.props?.minWidth}
       style:transform={options?.props?.transform}
     >
-      <svelte:component
-        this={component}
-        bind:this={componentInstance}
-        _id={props._id}
-        _class={props._class}
-        rightSection={props.rightSection}
-        position={props.element}
-        {readonly}
-        {embedded}
-        bind:popupOptions={options}
-        on:open={_open}
-        on:close={_close}
-        on:update={_update}
-      />
+      <WithDocScope {objectId} {objectClass}>
+        <svelte:component
+          this={component}
+          bind:this={componentInstance}
+          _id={props._id}
+          _class={props._class}
+          rightSection={props.rightSection}
+          position={props.element}
+          {readonly}
+          {embedded}
+          bind:popupOptions={options}
+          on:open={_open}
+          on:close={_close}
+          on:update={_update}
+        />
+      </WithDocScope>
     </div>
     {#if props.element !== 'content'}
       <!-- svelte-ignore a11y-no-static-element-interactions -->

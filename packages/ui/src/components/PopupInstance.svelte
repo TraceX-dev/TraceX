@@ -17,6 +17,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { deviceOptionsStore as deviceInfo, resizeObserver, testing, checkAdaptiveMatching } from '..'
+  import { hostDocScope } from '../doc-scope'
   import { CompAndProps, fitPopupElement, pin } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupAlignment, PopupOptions, PopupPositionElement } from '../types'
 
@@ -32,6 +33,8 @@
   export let close: () => void
   export let contentPanel: HTMLElement | undefined
   export let popup: CompAndProps
+
+  const docScope = hostDocScope(popup.docScope)
 
   // We should not update props after popup is created using standard mechanism,
   // since they could be used, and any show will update them
@@ -301,6 +304,7 @@
   style:transform={options?.props?.transform}
   data-block-editor-blur="true"
   data-block-cursor-update="true"
+  use:docScope.action
   use:resizeObserver={(element) => {
     clientWidth = element.clientWidth
     clientHeight = element.clientHeight
