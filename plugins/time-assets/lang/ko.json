@@ -53,6 +53,7 @@
         "CreatedToDo": "액션 아이템 생성됨",
         "NewToDoDetails": "새 액션 아이템: {details}",
         "MarkedAsDone": "완료됨",
+        "GuestCompleteToDosPermission": "할당된 액션 아이템 완료",
         "WorkSchedule": "근무 일정",
         "SummaryDuration": "요약",
         "UnassignToDo": "액션 아이템 담당자 해제",

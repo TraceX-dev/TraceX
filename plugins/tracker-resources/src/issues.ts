@@ -75,7 +75,7 @@ export async function generateIssueLocation (loc: Location, issueId: string): Pr
   const issue = await client.findOne(tracker.class.Issue, { identifier: issueId }, { showArchived: true })
   if (issue === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find issue ${issueId}.`)
+    console.warn(`Could not find issue ${issueId}.`)
     return undefined
   }
   const appComponent = loc.path[0] ?? ''

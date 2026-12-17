@@ -59,7 +59,7 @@ export function getRequiredCardCreateAttributes (
         attr.required === true &&
         attr.hidden !== true &&
         attr.showInCreate === true &&
-        attr.readonly !== true &&
+        !isReadonlyAttribute(attr) &&
         !SEPARATE_CREATE_FIELDS.has(key) &&
         (!docAttributes.has(key) || attr.editor !== undefined) &&
         !hierarchy.isDerived(attr.type._class, core.class.Collection)
@@ -76,7 +76,7 @@ export function isCollaborativeAttribute (attr: AnyAttribute): boolean {
 }
 
 export function isReadonlyAttribute (attr: AnyAttribute): boolean {
-  return attr.readonly === true || attr.type._class === core.class.TypeIdentifier
+  return attr.readonly === true || attr.automationOnly === true || attr.type._class === core.class.TypeIdentifier
 }
 
 /** Checks the card type hierarchy and the space's enabled root types for card creation. */

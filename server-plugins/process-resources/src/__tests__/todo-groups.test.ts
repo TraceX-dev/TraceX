@@ -16,7 +16,15 @@
 import cardPlugin from '@hcengineering/card'
 import type { Card } from '@hcengineering/card'
 import core, { TxFactory, TxProcessor } from '@hcengineering/core'
-import type { DocumentQuery, Ref, TxApplyIf, TxCreateDoc, TxRemoveDoc } from '@hcengineering/core'
+import type {
+  AnyAttribute,
+  DocumentQuery,
+  Hierarchy,
+  Ref,
+  TxApplyIf,
+  TxCreateDoc,
+  TxRemoveDoc
+} from '@hcengineering/core'
 import process, { createContext } from '@hcengineering/process'
 import type { ContextId, Execution, MethodParams, ProcessToDo, UserResult } from '@hcengineering/process'
 import type { TriggerControl } from '@hcengineering/server-core'
@@ -273,21 +281,78 @@ describe('process to-do groups', () => {
     })
   })
 
-  it('discards configured results and required fields when everyone must complete', async () => {
+  it('discards configured results and field requests when everyone must complete', async () => {
     const results = [{ _id: 'answer', name: 'Answer', key: 'title' }] as UserResult[]
     const params = {
       title: 'Task',
       user: ['alice', 'bob'],
       completionMode: 'all',
-      askRequired: true
+      askRequired: true,
+      askAllFields: true
     } as unknown as MethodParams<ProcessToDo>
     const result = await CreateToDo(params, execution, processControl(), results)
     if (!('txes' in result)) throw new Error('Expected successful creation')
     for (const tx of result.txes as TxCreateDoc<ProcessToDo>[]) {
       expect(tx.attributes.results).toEqual([])
       expect(tx.attributes.askRequired).toBe(false)
+      expect(tx.attributes.askAllFields).toBe(false)
     }
     expect(results).toHaveLength(1)
+  })
+
+  it.each([false, true])('requests fields with askAllFields set to %s', async (askAllFields) => {
+    const stringType: UserResult['type'] = { _class: core.class.TypeString, label: core.string.String }
+    const attributes: Array<Partial<AnyAttribute> & Pick<AnyAttribute, 'name'>> = [
+      { name: 'owner', required: true },
+      { name: 'details' },
+      { name: 'hidden', hidden: true },
+      { name: 'locked', readonly: true },
+      { name: 'processOnly', automationOnly: true },
+      { name: 'cardLocked' },
+      { name: 'identifier', type: { _class: core.class.TypeIdentifier, label: core.string.Id } },
+      { name: 'explicit' }
+    ]
+    const attributeMap = new Map(
+      attributes.map((attribute) => {
+        const data: Partial<AnyAttribute> = { type: stringType, label: core.string.Name, ...attribute }
+        return [attribute.name, data as AnyAttribute]
+      })
+    )
+    const hierarchy: Partial<Hierarchy> = {
+      isMixin: () => false,
+      isDerived: (actual, base) => actual === base,
+      getBaseClass: (classId) => classId,
+      getAllAttributes: () => attributeMap
+    }
+    const target: Partial<Card> = { _class: cardPlugin.class.Card, readonlyFields: ['cardLocked'] }
+    const control = processControl()
+    control.cache = new Map([[execution.card, target as Card]])
+    control.client.getHierarchy = () => hierarchy as Hierarchy
+    const configured: UserResult = { _id: 'answer' as ContextId, name: 'Answer', key: 'explicit', type: stringType }
+    const params: MethodParams<ProcessToDo> = {
+      title: 'Task',
+      user: 'alice' as ProcessToDo['user'],
+      askRequired: true,
+      askAllFields
+    }
+
+    const result = await CreateToDo(params, execution, control, [configured])
+
+    if (!('txes' in result)) throw new Error('Expected successful creation')
+    const results = (result.txes[0] as TxCreateDoc<ProcessToDo>).attributes.results ?? []
+    expect(results.map(({ key, required }) => [key, required])).toEqual(
+      askAllFields
+        ? [
+            ['explicit', undefined],
+            ['owner', true],
+            ['details', false]
+          ]
+        : [
+            ['explicit', undefined],
+            ['owner', undefined]
+          ]
+    )
+    expect(results[0]).toEqual(configured)
   })
 
   it.each(['any', undefined] as const)('preserves results for mode %s', async (completionMode) => {

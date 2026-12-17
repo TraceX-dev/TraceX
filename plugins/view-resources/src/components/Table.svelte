@@ -37,6 +37,7 @@
     Button,
     CheckBox,
     Component,
+    docScopeOf,
     Label,
     Loading,
     Spinner,
@@ -506,6 +507,7 @@
       <tbody>
         {#each objects as object, row (object._id)}
           <tr
+            use:docScopeOf={{ space: object.space, objectId: object._id, objectClass: object._class }}
             class="antiTable-body__row"
             class:checking={checkedSet.has(object._id)}
             class:fixed={row === selection}

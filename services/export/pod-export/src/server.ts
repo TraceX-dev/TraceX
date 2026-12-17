@@ -95,13 +95,14 @@ import {
   collectImageRefs,
   conformToSchema,
   docxToMarkup,
+  type DocxImportWarning,
   markupToDocx,
   markupToMd,
   mdToMarkup,
   normalizeMarkup
 } from '@hcengineering/doc-convert'
 import { markupToJSON, type MarkupNode } from '@hcengineering/text'
-import { assertFitsEditorSchema } from './document-import'
+import { assertFitsEditorSchema, parseNumberedHeadingLevels } from './document-import'
 import { CrossWorkspaceExporter, type ExistingDocumentsMode, type ExportOptions, type ExportResult } from './workspace'
 import { withWorkspaceExportLock } from './workspace/export-lock'
 import { createProductVersionHandler } from './handlers/product-version-handler'
@@ -639,14 +640,18 @@ export function createServer (
 
   const supportedImportFormats = ['docx', 'md']
 
-  const renderDocumentImport = async (format: string, buffer: Buffer): Promise<MarkupNode> => {
+  const renderDocumentImport = async (
+    format: string,
+    buffer: Buffer,
+    numberedHeadingLevels: number
+  ): Promise<{ markup: MarkupNode, warnings: DocxImportWarning[] }> => {
     switch (format) {
       case 'docx': {
-        const { markup } = await docxToMarkup(buffer)
-        return markup
+        const { markup, warnings } = await docxToMarkup(buffer, { numberedHeadingLevels })
+        return { markup, warnings }
       }
       case 'md':
-        return mdToMarkup(buffer.toString('utf-8'))
+        return { markup: mdToMarkup(buffer.toString('utf-8')), warnings: [] }
       default:
         throw new ApiError(400, `Unsupported import format: ${format}. Supported: ${supportedImportFormats.join(', ')}`)
     }
@@ -659,8 +664,16 @@ export function createServer (
         blobId,
         _class,
         _id,
-        format: rawFormat
-      }: { blobId?: Ref<Blob>, _class?: Ref<Class<Doc>>, _id?: Ref<Doc>, format?: string } = req.body
+        format: rawFormat,
+        numberedHeadingLevels
+      }: {
+        blobId?: Ref<Blob>
+        _class?: Ref<Class<Doc>>
+        _id?: Ref<Doc>
+        format?: string
+        // Heading levels the target document numbers by itself (see `docxToMarkup`).
+        numberedHeadingLevels?: unknown
+      } = req.body
       const format = (rawFormat ?? 'docx').toLowerCase()
 
       if (blobId == null || _class == null || _id == null) {
@@ -684,7 +697,12 @@ export function createServer (
         throw new ApiError(404, `File ${blobId} not found`)
       }
       const raw = await storageAdapter.read(measureCtx, wsIds, blobId)
-      const candidate = conformToSchema(normalizeMarkup(await renderDocumentImport(format, Buffer.concat(raw))))
+      const imported = await renderDocumentImport(
+        format,
+        Buffer.concat(raw),
+        parseNumberedHeadingLevels(numberedHeadingLevels)
+      )
+      const candidate = conformToSchema(normalizeMarkup(imported.markup))
 
       // The uploaded file is a transient upload; drop it now that it's converted.
       try {
@@ -705,7 +723,8 @@ export function createServer (
 
       const current: MarkupNode = conformToSchema(normalizeMarkup(markupToJSON(currentMarkup)))
       res.contentType('application/json')
-      res.send({ current, candidate })
+      // Warnings list what the conversion left out, so the user sees it before applying the import.
+      res.send({ current, candidate, warnings: imported.warnings })
     })
   )
 

@@ -171,8 +171,11 @@ export interface ProcessToDo extends ToDo {
   withRollback: boolean
 
   results?: UserResult[]
+  /** Context values submitted with the completion. Transient: the server merges them into the context. */
+  input?: Record<string, any>
   field?: string
   askRequired?: boolean
+  askAllFields?: boolean
   group?: string
   completionMode?: 'any' | 'all'
 }
@@ -226,6 +229,8 @@ export interface UserResult {
   name: string
   key?: string
   type: Type<any>
+  /** Defaults to true for existing results. */
+  required?: boolean
   selectionSpace?: string // Space reference or serialized process context
   excludeRelation?: SelectionRelation
 }
@@ -287,6 +292,7 @@ export * from './dslContext'
 export * from './errors'
 export type * from './types'
 export * from './utils'
+export * from './todo-input'
 export { compileProcessYaml, parseProcessImport, validateProcessYaml, ProcessAuthoringError } from './authoring'
 export type { AuthoringNativeDocument, ProcessAuthoringResult } from './authoring'
 export type { AuthoringDiagnostic, AuthoringValidation } from './authoring-validation'

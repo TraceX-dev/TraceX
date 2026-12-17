@@ -42,6 +42,7 @@ import {
 } from '@hcengineering/core'
 import {
   Collection as CollectionType,
+  Hidden,
   Index,
   Mixin,
   Model,
@@ -236,6 +237,10 @@ export class TDocNotifyContext extends TDoc implements DocNotifyContext {
 
   @Prop(TypeBoolean(), view.string.Hide)
     hidden!: boolean
+
+  @Prop(TypeBoolean(), notification.string.Unsubscribe)
+  @Hidden()
+    muted?: boolean
 
   tx?: Ref<TxCUD<Doc>>
 }
@@ -573,6 +578,7 @@ export function createModel (builder: Builder): void {
       label: notification.string.Unsubscribe,
       icon: notification.icon.BellCrossed,
       input: 'focus',
+      visibilityTester: notification.function.CanUnsubscribe,
       category: notification.category.Notification,
       target: notification.class.DocNotifyContext,
       context: {
@@ -581,6 +587,44 @@ export function createModel (builder: Builder): void {
       }
     },
     notification.action.Unsubscribe
+  )
+
+  // An object followed through its owner (ClassCollaborators.inheritAttachedTo) has no subscription
+  // of its own to remove: it is muted instead, and mentions are still delivered.
+  createAction(
+    builder,
+    {
+      action: notification.actionImpl.Unsubscribe,
+      label: notification.string.Mute,
+      icon: notification.icon.BellCrossed,
+      input: 'focus',
+      visibilityTester: notification.function.CanMute,
+      category: notification.category.Notification,
+      target: notification.class.DocNotifyContext,
+      context: {
+        mode: ['panel'],
+        group: 'remove'
+      }
+    },
+    notification.action.Mute
+  )
+
+  createAction(
+    builder,
+    {
+      action: notification.actionImpl.Unmute,
+      label: notification.string.Unmute,
+      icon: notification.icon.Notifications,
+      input: 'focus',
+      visibilityTester: notification.function.CanUnmute,
+      category: notification.category.Notification,
+      target: notification.class.DocNotifyContext,
+      context: {
+        mode: ['panel'],
+        group: 'remove'
+      }
+    },
+    notification.action.Unmute
   )
 
   builder.mixin(notification.class.DocNotifyContext, core.class.Class, view.mixin.ObjectPresenter, {

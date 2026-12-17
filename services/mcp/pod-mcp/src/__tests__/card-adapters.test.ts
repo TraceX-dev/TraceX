@@ -58,6 +58,8 @@ function fixture (active = false): { context: PlatformContext, findAll: jest.Moc
         showInForm: key === 'legal',
         showInCreate: false,
         required: key === 'legal',
+        automationOnly: key === 'legal',
+        visibleIf: key === 'legal' ? { approved: true } : undefined,
         rank: key === 'legal' ? '0|b:' : '0|a:'
       }
       return attribute as AnyAttribute
@@ -169,8 +171,16 @@ describe('MCP card adapters', () => {
       ok: true,
       output: {
         attributes: [
-          { key: 'reviewer', showInForm: false, mandatory: false },
-          { key: 'legal', showInForm: true, showInCreate: false, mandatory: true, required: false }
+          { key: 'reviewer', showInForm: false, mandatory: false, automationOnly: false, visibleIf: null },
+          {
+            key: 'legal',
+            showInForm: true,
+            showInCreate: false,
+            mandatory: true,
+            required: false,
+            automationOnly: true,
+            visibleIf: { approved: true }
+          }
         ],
         tags: [
           {

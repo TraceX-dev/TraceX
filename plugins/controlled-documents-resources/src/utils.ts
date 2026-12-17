@@ -224,11 +224,7 @@ export async function getControlledDocumentLinkFragment (document: ControlledDoc
   const client = getClient()
   const targetDocument = await client.findOne(documents.class.ProjectDocument, { document: document._id })
 
-  if (targetDocument === undefined) {
-    throw new Error('Cannot resolve a ProjectDocument for document ' + document._id)
-  }
-
-  const project = targetDocument.project ?? documents.ids.NoProject
+  const project = targetDocument?.project ?? documents.ids.NoProject
   return getProjectDocumentLink(document, project)
 }
 

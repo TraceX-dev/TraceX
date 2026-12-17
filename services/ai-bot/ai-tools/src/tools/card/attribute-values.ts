@@ -51,6 +51,11 @@ export async function prepareCardAttributes (
     if (attribute === undefined) {
       return toolFail(`Attribute ${field} not found`, invalidKeyCode)
     }
+    if (attribute.automationOnly === true) {
+      return toolFail(`Attribute ${field} can only be set by automation.`, 'automation_only_attribute', {
+        details: { key, ...(tagId === undefined ? {} : { tagId }) }
+      })
+    }
     if (isCollaborativeAttribute(attribute)) {
       return toolFail(`Collaborative attribute ${field} is not supported in attributes`, invalidKeyCode)
     }

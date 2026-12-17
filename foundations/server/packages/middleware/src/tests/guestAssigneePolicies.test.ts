@@ -134,11 +134,14 @@ interface Options {
   groups?: Doc[]
   /** Card classes with collaborator security. */
   collaboratorSecurity?: boolean
+  /** Class permissions of the model, including the ones that are not granted. */
+  modelPermissions?: Doc[]
 }
 
 function makeMiddleware ({
   groups = [makeGroup()],
-  collaboratorSecurity = false
+  collaboratorSecurity = false,
+  modelPermissions = []
 }: Options = {}): GuestPermissionsMiddleware {
   const findAll = async (_ctx: MeasureContext, _class: Ref<Class<Doc>>, query: any): Promise<any[]> => {
     if (_class === core.class.ModulePermissionGroup) return groups
@@ -163,10 +166,12 @@ function makeMiddleware ({
     classHierarchyMixin: () => undefined
   }
   const modelDb = {
-    findAllSync: (_class: Ref<Class<Doc>>) =>
-      collaboratorSecurity && _class === core.class.ClassCollaborators
+    findAllSync: (_class: Ref<Class<Doc>>) => {
+      if (_class === core.class.ClassPermission) return modelPermissions
+      return collaboratorSecurity && _class === core.class.ClassCollaborators
         ? [{ attachedTo: CARD_CLASS, fields: [], provideSecurity: true }]
         : []
+    }
   }
   const context = { hierarchy, modelDb } as unknown as PipelineContext
   const next = { tx: async () => ({}) }
@@ -201,6 +206,17 @@ async function forbidden (mw: GuestPermissionsMiddleware, tx: Tx, role?: Account
 }
 
 describe('GuestPermissionsMiddleware assignee policies', () => {
+  it('follows the rule of the most specific class, also while that rule is not granted', async () => {
+    const approvalRule = {
+      ...makeDoc('test:permission:Approve' as Ref<Doc>, core.class.ClassPermission, core.space.Model),
+      targetClass: APPROVAL,
+      guestAssignee: { field: 'user', attributes: ['doneOn', 'approved'], openField: 'doneOn' }
+    }
+    const mw = makeMiddleware({ modelPermissions: [policy, approvalRule] })
+    await forbidden(mw, update(openApproval, { doneOn: Date.now(), approved: true }))
+    await allowed(mw, update(openTask, { doneOn: Date.now() }))
+  })
+
   it('allows the assignee to complete its open task', async () => {
     await allowed(makeMiddleware(), update(openTask, { doneOn: Date.now() }))
   })

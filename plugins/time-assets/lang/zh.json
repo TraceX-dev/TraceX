@@ -53,6 +53,7 @@
     "CreatedToDo": "已创建待办",
     "NewToDoDetails": "新待办：{details}",
     "MarkedAsDone": "已完成",
+    "GuestCompleteToDosPermission": "完成分配的待办",
     "WorkSchedule": "工作安排",
     "SummaryDuration": "摘要",
 

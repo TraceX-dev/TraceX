@@ -15,12 +15,21 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { showPopup, resizeObserver, deviceOptionsStore as deviceInfo, type PopupResult } from '@hcengineering/ui'
+  import {
+    showPopup,
+    resizeObserver,
+    deviceOptionsStore as deviceInfo,
+    findDocScope,
+    type DocScope,
+    type DocScopeStore,
+    type PopupResult
+  } from '@hcengineering/ui'
   import { type GuestPeopleScope } from '@hcengineering/contact'
-  import { Ref, Class, Doc, Space } from '@hcengineering/core'
+  import { Ref, Class, Doc } from '@hcengineering/core'
+  import { getClient, getGuestPeopleScope } from '@hcengineering/presentation'
   import { type Editor } from '@tiptap/core'
   import { onDestroy, onMount } from 'svelte'
-  import { editorContextPluginKey } from './extension/editorContext'
+  import { type EditorContext, editorContextPluginKey } from './extension/editorContext'
   import MentionPopup from './MentionPopup.svelte'
   import DummyPopup from './DummyPopup.svelte'
 
@@ -32,18 +41,42 @@
   export let close: () => void
   export let editor: Editor | undefined = undefined
 
-  // Context of the edited object, used to narrow people suggested to guests
+  // Guests are suggested people of the closest scope around the editor (found by its element: the list is
+  // mounted outside of it), otherwise of the object the editor is bound to.
   $: editorContext = editor !== undefined ? editorContextPluginKey.getState(editor.state) : undefined
-  $: peopleScope = getPeopleScope(editorContext?.peopleScope, editorContext?.objectSpace, editorContext?.objectId)
+  $: hostScope = getHostScope(editor)
+  $: void updatePeopleScope($hostScope, editorContext)
 
-  function getPeopleScope (
-    scope: GuestPeopleScope | undefined,
-    space: Ref<Space> | undefined,
-    objectId: Ref<Doc> | undefined
-  ): GuestPeopleScope | undefined {
-    if (scope !== undefined) return scope
-    if (space === undefined && objectId === undefined) return undefined
-    return { space, objectId }
+  let peopleScope: GuestPeopleScope | undefined
+  // Wait for the scope: a guest must not see everybody for a moment
+  let peopleScopeReady = false
+  let peopleScopeRequest = 0
+
+  function getHostScope (editor: Editor | undefined): DocScopeStore | undefined {
+    try {
+      return findDocScope(editor?.view.dom)
+    } catch {
+      // The view is not mounted
+      return undefined
+    }
+  }
+
+  function getEditorScope (context: EditorContext | undefined): DocScope | undefined {
+    if (context?.objectSpace === undefined && context?.objectId === undefined) return undefined
+    return { space: context.objectSpace, objectId: context.objectId, objectClass: context.objectClass }
+  }
+
+  async function updatePeopleScope (host: DocScope | undefined, context: EditorContext | undefined): Promise<void> {
+    const request = ++peopleScopeRequest
+    let scope: GuestPeopleScope | undefined
+    try {
+      scope = await getGuestPeopleScope(getClient(), host ?? getEditorScope(context))
+    } catch (err) {
+      console.error('Failed to resolve people scope for mentions', err)
+    }
+    if (request !== peopleScopeRequest) return
+    peopleScope = scope
+    peopleScopeReady = true
   }
 
   let popup: HTMLDivElement
@@ -75,10 +108,10 @@
     }
   }
 
-  let searchPopup: MentionPopup
+  let searchPopup: MentionPopup | undefined
 
   export function onKeyDown (ev: KeyboardEvent): boolean {
-    return searchPopup?.onKeyDown(ev)
+    return searchPopup?.onKeyDown(ev) ?? false
   }
 
   export function done (): void {}
@@ -137,16 +170,18 @@
     updateStyle()
   }}
 >
-  <MentionPopup
-    bind:this={searchPopup}
-    {docClass}
-    {peopleScope}
-    {query}
-    {multipleMentions}
-    on:close={(evt) => {
-      dispatchItem(evt.detail)
-    }}
-  />
+  {#if peopleScopeReady}
+    <MentionPopup
+      bind:this={searchPopup}
+      {docClass}
+      {peopleScope}
+      {query}
+      {multipleMentions}
+      on:close={(evt) => {
+        dispatchItem(evt.detail)
+      }}
+    />
+  {/if}
 </div>
 
 <style lang="scss">

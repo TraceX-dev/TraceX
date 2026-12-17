@@ -31,6 +31,10 @@ import GeneralPreferencesGroup from './components/settings/GeneralPreferencesGro
 import WebpushesPreferencesPresenter from './components/settings/WebpushesPreferencesPresenter.svelte'
 import {
   unsubscribe,
+  subscribeContext,
+  canUnsubscribe,
+  canMute,
+  canUnmute,
   resolveLocation,
   hasDocNotifyContextPinAction,
   hasDocNotifyContextUnpinAction,
@@ -82,12 +86,16 @@ export default async (): Promise<Resources> => ({
     HasDocNotifyContextUnpinAction: hasDocNotifyContextUnpinAction,
     CanReadNotifyContext: canReadNotifyContext,
     CanUnReadNotifyContext: canUnReadNotifyContext,
+    CanUnsubscribe: canUnsubscribe,
+    CanMute: canMute,
+    CanUnmute: canUnmute,
     CheckPushPermission: checkPermission,
     IsNotificationAllowed: isNotificationAllowed,
     LocationDataResolver: locationDataResolver
   },
   actionImpl: {
     Unsubscribe: unsubscribe,
+    Unmute: subscribeContext,
     PinDocNotifyContext: pinDocNotifyContext,
     UnpinDocNotifyContext: unpinDocNotifyContext,
     ReadNotifyContext: readNotifyContext,
