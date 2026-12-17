@@ -17,14 +17,19 @@ import card, { type MasterTag, type Tag } from '@hcengineering/card'
 import core, {
   AccountRole,
   ClassifierKind,
+  compileIdentifierFormat,
   Hierarchy,
+  IndexKind,
   MeasureMetricsContext,
   TxOperations,
   type AnyAttribute,
   type Client,
+  type Enum,
+  type EnumOf,
   type Ref,
   type TxApplyIf,
-  type TxUpdateDoc
+  type TxUpdateDoc,
+  type TypeIdentifier
 } from '@hcengineering/core'
 import { getEmbeddedLabel } from '@hcengineering/platform'
 import { genRanks } from '@hcengineering/rank'
@@ -42,6 +47,10 @@ const FIELD_KEY = 'existingField'
 const ADD_TOOL = 'card_type_add_field'
 const RENAME_TOOL = 'card_type_rename_field'
 const SET_VISIBILITY_TOOL = 'card_type_set_field_visibility'
+const SET_AUTOMATION_ONLY_TOOL = 'card_type_set_field_automation_only'
+const CONVERT_TO_CHECKBOX_TOOL = 'card_type_convert_field_to_checkbox'
+const SET_DEFAULT_TOOL = 'card_type_set_field_default'
+const SET_IDENTIFIER_FORMAT_TOOL = 'card_type_set_field_identifier_format'
 const CREATE_TAG_TOOL = 'card_type_create_tag'
 const CREATE_ENUM_TOOL = 'card_create_enum'
 const LIST_ENUMS_TOOL = 'card_list_enums'
@@ -60,6 +69,7 @@ function fixture (
   getConnection: jest.Mock
   findAll: jest.Mock
   findOne: jest.Mock
+  hierarchy: Hierarchy
   tx: jest.Mock
   stat: jest.Mock
   put: jest.Mock
@@ -131,6 +141,7 @@ function fixture (
     getConnection,
     findAll,
     findOne,
+    hierarchy,
     tx,
     stat,
     put
@@ -288,6 +299,192 @@ describe('MCP card type field editing', () => {
     const result = await ws.call(SET_VISIBILITY_TOOL, { key: FIELD_KEY, showInForm: false })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result.content)).toContain('card_type_field_changed')
+  })
+
+  it('sets a checkbox Show when filter without modifying the form visibility switches', async () => {
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, { showInCreate: true, modifiedOn: 10 })
+    const checkbox: Partial<AnyAttribute> = {
+      _id: 'checkbox-field' as Ref<AnyAttribute>,
+      name: 'relatedProduct',
+      type: { _class: core.class.TypeBoolean, label: core.string.Boolean },
+      modifiedOn: 10
+    }
+    jest.spyOn(ws.hierarchy, 'findAttribute').mockReturnValue(checkbox as AnyAttribute)
+    const result = await ws.call(SET_VISIBILITY_TOOL, {
+      key: FIELD_KEY,
+      showWhen: { key: 'relatedProduct', operator: 'eq', value: true }
+    })
+    expect(result.structuredContent).toMatchObject({ showInCreate: true, visibleIf: { relatedProduct: true } })
+    const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+    expect(transaction.match).toContainEqual({
+      _class: core.class.Attribute,
+      query: { _id: 'checkbox-field', modifiedOn: 10 }
+    })
+    expect(transaction.txes).toEqual([expect.objectContaining({ operations: { visibleIf: { relatedProduct: true } } })])
+  })
+
+  it('clears a Show when filter from the attribute model', async () => {
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, { visibleIf: { relatedProduct: true }, modifiedOn: 10 })
+    const result = await ws.call(SET_VISIBILITY_TOOL, { key: FIELD_KEY, showWhen: null })
+    expect(result.structuredContent).toMatchObject({ visibleIf: null })
+    const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+    expect(transaction.txes).toEqual([expect.objectContaining({ operations: { $unset: { visibleIf: '' } } })])
+  })
+
+  it('updates the Automation only switch and its editing restriction together', async () => {
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, { isCustom: true, modifiedOn: 10 })
+    const result = await ws.call(SET_AUTOMATION_ONLY_TOOL, { key: FIELD_KEY, automationOnly: true })
+    expect(result.structuredContent).toMatchObject({ automationOnly: true })
+    const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+    expect(transaction.txes).toEqual([
+      expect.objectContaining({ operations: { automationOnly: true, readonly: true } })
+    ])
+  })
+
+  it.each(['Open', 'open', null])('validates and saves an exact Select default (%s)', async (defaultValue) => {
+    const type: EnumOf = { _class: core.class.EnumOf, label: core.string.Enum, of: 'statuses' as Ref<Enum> }
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, {
+      isCustom: true,
+      type,
+      defaultValue: 'Closed',
+      modifiedOn: 10
+    })
+    const findCurrent = ws.findOne.getMockImplementation()
+    ws.findOne.mockImplementation(async (clazz, query) => {
+      if (clazz === core.class.Enum) return { _id: 'statuses', enumValues: ['Open', 'Closed'], modifiedOn: 11 }
+      return await findCurrent?.(clazz, query)
+    })
+    const result = await ws.call(SET_DEFAULT_TOOL, { key: FIELD_KEY, defaultValue })
+    if (defaultValue === 'open') {
+      expect(result.content).toEqual([
+        expect.objectContaining({ text: expect.stringContaining('invalid_field_default') })
+      ])
+      expect(ws.tx).not.toHaveBeenCalled()
+    } else {
+      expect(result.structuredContent).toMatchObject({ key: FIELD_KEY, defaultValue })
+      const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+      const operations = defaultValue === null ? { $unset: { defaultValue: '' } } : { defaultValue }
+      expect(transaction.txes).toEqual([expect.objectContaining({ objectId: 'field-id', operations })])
+      if (defaultValue !== null) {
+        expect(transaction.match).toContainEqual({
+          _class: core.class.Enum,
+          query: { _id: 'statuses', modifiedOn: 11 }
+        })
+      }
+    }
+  })
+
+  it('adds a generated Identifier using the native three-digit counter', async () => {
+    const ws = fixture()
+    const result = await ws.call(ADD_TOOL, {
+      label: 'Change ID',
+      type: { kind: 'identifier', template: 'CH-{counter:3}' }
+    })
+    const identifierFormat = { template: 'CH-{counter:3}', groupBy: [] }
+    expect(result.structuredContent).toMatchObject({ label: 'Change ID', identifierFormat })
+    const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+    expect(transaction.txes).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({
+          type: expect.objectContaining({ _class: core.class.TypeIdentifier }),
+          identifierFormat,
+          readonly: true,
+          automationOnly: true,
+          showInCreate: false,
+          showInForm: false,
+          required: false
+        })
+      })
+    ])
+    const id = compileIdentifierFormat(identifierFormat, () => false)(() => undefined)
+    expect(id?.render(1)).toBe('CH-001')
+    expect(id?.render(2)).toBe('CH-002')
+  })
+
+  it('configures an existing Identifier in place and rejects a format without a counter', async () => {
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, {
+      isCustom: true,
+      type: { _class: core.class.TypeIdentifier, label: core.string.Id },
+      defaultValue: 'OLD-1',
+      modifiedOn: 10
+    })
+    const invalid = await ws.call(SET_IDENTIFIER_FORMAT_TOOL, { key: FIELD_KEY, template: 'CH-XXX' })
+    expect(invalid.content).toEqual([
+      expect.objectContaining({ text: expect.stringContaining('invalid_identifier_format') })
+    ])
+    expect(ws.tx).not.toHaveBeenCalled()
+    const result = await ws.call(SET_IDENTIFIER_FORMAT_TOOL, { key: FIELD_KEY, template: 'CH-{counter:3}' })
+    expect(result.structuredContent).toMatchObject({ key: FIELD_KEY, id: 'field-id' })
+    const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+    expect(transaction.txes).toEqual([
+      expect.objectContaining({
+        objectId: 'field-id',
+        operations: expect.objectContaining({
+          identifierFormat: { template: 'CH-{counter:3}', groupBy: [] },
+          $unset: { defaultValue: '' }
+        })
+      })
+    ])
+  })
+
+  it('preserves an existing legacy sequence when a compound format is requested', async () => {
+    const type: TypeIdentifier = {
+      _class: core.class.TypeIdentifier,
+      label: core.string.Id,
+      of: 'legacy-sequence' as NonNullable<TypeIdentifier['of']>
+    }
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, { isCustom: true, type })
+    const result = await ws.call(SET_IDENTIFIER_FORMAT_TOOL, { key: FIELD_KEY, template: 'CH-{counter:3}' })
+    expect(result.content).toEqual([
+      expect.objectContaining({ text: expect.stringContaining('identifier_sequence_migration_required') })
+    ])
+    expect(ws.tx).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('converts a Select only if it has no stored values (stored values: %s)', async (hasValues) => {
+    const type: EnumOf = { _class: core.class.EnumOf, label: core.string.Enum, of: 'yes-no' as Ref<Enum> }
+    const ws = fixture(AccountRole.Maintainer, TYPE_ID, {
+      isCustom: true,
+      type,
+      defaultValue: 'No',
+      index: IndexKind.FullText,
+      modifiedOn: 10
+    })
+    const findCurrent = ws.findOne.getMockImplementation()
+    ws.findOne.mockImplementation(async (clazz, query) => {
+      if (clazz === core.class.Enum) return { _id: 'yes-no', enumValues: ['Yes', 'No'], modifiedOn: 10 }
+      if (clazz === card.class.Card && hasValues) return { _id: 'historical-card', isLatest: false }
+      return await findCurrent?.(clazz, query)
+    })
+    const result = await ws.call(CONVERT_TO_CHECKBOX_TOOL, {
+      key: FIELD_KEY,
+      checkedValue: 'Yes',
+      uncheckedValue: 'No'
+    })
+    expect(ws.findOne).toHaveBeenCalledWith(card.class.Card, { [FIELD_KEY]: { $exists: true } }, undefined)
+    if (hasValues) {
+      expect(result.content).toEqual([
+        expect.objectContaining({ text: expect.stringContaining('checkbox_conversion_requires_migration') })
+      ])
+      expect(ws.tx).not.toHaveBeenCalled()
+    } else {
+      expect(result.structuredContent).toMatchObject({ id: 'field-id', key: FIELD_KEY, changed: true })
+      const transaction: TxApplyIf = ws.tx.mock.calls[0][0]
+      expect(transaction.notMatch).toContainEqual({
+        _class: card.class.Card,
+        query: { [FIELD_KEY]: { $exists: true } }
+      })
+      expect(transaction.txes).toEqual([
+        expect.objectContaining({
+          objectId: 'field-id',
+          operations: {
+            type: expect.objectContaining({ _class: core.class.TypeBoolean }),
+            defaultValue: false,
+            $unset: { index: '' }
+          }
+        })
+      ])
+    }
   })
 
   it('rejects schema edits by a workspace member without a maintainer role', async () => {
