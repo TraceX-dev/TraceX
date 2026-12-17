@@ -66,6 +66,7 @@ function makeDb (): AccountDB {
     socialId: { findOne: jest.fn(async () => null) },
     account: { findOne: jest.fn(async () => null) },
     person: { findOne: jest.fn(async () => null) },
+    getWorkspaceMemberInvite: jest.fn(async () => null),
     getWorkspaceRole: jest.fn(async () => null),
     getWorkspaceRoles: jest.fn(async () => new Map())
   } as unknown as AccountDB
