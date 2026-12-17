@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import chunter, { type Discussion } from '@hcengineering/chunter'
+import chunter, { type Discussion, DiscussionStatus } from '@hcengineering/chunter'
 import core, { type Class, type Doc, type Ref, type Space } from '@hcengineering/core'
 import { type TriggerControl } from '@hcengineering/server-core'
 
@@ -52,7 +52,7 @@ function discussion (name?: string): Discussion {
     attachedToClass: Card,
     collection: 'discussions',
     ...(name !== undefined ? { name } : {}),
-    resolved: false,
+    status: DiscussionStatus.Open,
     members: []
   }
 }
