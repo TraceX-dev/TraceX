@@ -36,11 +36,18 @@ export function defineNotifications (builder: Builder): void {
 
   builder.createDoc<ClassCollaborators<Discussion>>(core.class.ClassCollaborators, core.space.Model, {
     attachedTo: chunter.class.Discussion,
-    fields: ['members']
+    fields: ['members'],
+    // Whoever follows the owner object (e.g. a card) follows its discussions without being mentioned.
+    // Readers are still limited by the discussion access, so a private one reaches its members only.
+    inheritAttachedTo: true
   })
 
   builder.mixin(chunter.class.DirectMessage, core.class.Class, notification.mixin.NotificationPreview, {
     presenter: chunter.component.ChannelPreview
+  })
+
+  builder.mixin(chunter.class.Discussion, core.class.Class, notification.mixin.NotificationContextPresenter, {
+    labelPresenter: chunter.component.DiscussionNotificationLabel
   })
 
   builder.mixin(chunter.class.ChatMessage, core.class.Class, notification.mixin.NotificationContextPresenter, {
@@ -186,6 +193,7 @@ export function defineNotifications (builder: Builder): void {
     enabledTypes: [
       chunter.ids.DMNotification,
       chunter.ids.ChannelNotification,
+      chunter.ids.DiscussionNotification,
       chunter.ids.ThreadNotification,
       chunter.ids.JoinChannelNotification
     ]

@@ -34,6 +34,7 @@ export default mergeIds(chunterId, chunter, {
     ChatWidget: '' as AnyComponent,
     ChatWidgetTab: '' as AnyComponent,
     ChatMessageNotificationLabel: '' as AnyComponent,
+    DiscussionNotificationLabel: '' as AnyComponent,
     ThreadNotificationPresenter: '' as AnyComponent,
     JoinChannelNotificationPresenter: '' as AnyComponent,
     WorkbenchTabExtension: '' as AnyComponent,
