@@ -19,7 +19,7 @@
   import { getCurrentAccount, SortingOrder, type Ref } from '@hcengineering/core'
   import { type MeetingEventLink, type MeetingMinutes } from '@hcengineering/love'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { Label, ModernButton } from '@hcengineering/ui'
+  import { InteractiveListView, Label, ModernButton } from '@hcengineering/ui'
   import { openDoc } from '@hcengineering/view-resources'
 
   import { joinMeeting } from '../../meetings'
@@ -72,7 +72,8 @@
     return `${new Date(date).toLocaleDateString([], { weekday: 'short' })}, ${time}`
   }
 
-  async function open (item: UpcomingItem): Promise<void> {
+  async function open (item: UpcomingItem | undefined): Promise<void> {
+    if (item === undefined) return
     await openDoc(client.getHierarchy(), item.meeting ?? item.event)
   }
 
@@ -85,13 +86,19 @@
 {#if loaded && items.length > 0}
   <div class="flex-col flex-gap-2 min-w-0">
     <div class="flex-row-center min-h-8"><span class="fs-title"><Label label={love.string.Upcoming} /></span></div>
-    <div class="list flex-col">
-      {#each items as item (item.event._id)}
-        <div class="row flex-row-center flex-gap-3" class:soon={item.kind !== 'later'}>
+    <InteractiveListView
+      count={items.length}
+      kind={'card'}
+      noScroll
+      updateOnMouse={false}
+      getKey={(index) => items[index]?.event._id ?? index.toString()}
+      on:click={(e) => open(items[e.detail])}
+    >
+      <svelte:fragment slot="item" let:item={index}>
+        {@const item = items[index]}
+        <div class="row flex-row-center flex-gap-3 cursor-pointer">
           <span class="time flex-no-shrink">{formatTime(item.event.date, now)}</span>
-          <!-- svelte-ignore a11y-click-events-have-key-events -->
-          <!-- svelte-ignore a11y-no-static-element-interactions -->
-          <div class="flex-col flex-grow min-w-0 cursor-pointer" on:click={() => open(item)}>
+          <div class="flex-col flex-grow min-w-0">
             <span class="overflow-label">{item.event.title}</span>
             {#if item.kind === 'soon'}
               <span class="badge"><Label label={love.string.StartsInMinutes} params={{ count: item.minutes }} /></span>
@@ -103,32 +110,22 @@
           </div>
           <CombineAvatars _class={contact.class.Person} items={item.event.participants} size={'x-small'} limit={2} />
           {#if item.kind !== 'later' && item.meeting !== undefined}
-            <ModernButton
-              label={love.string.StartMeeting}
-              kind={'primary'}
-              size={'small'}
-              on:click={() => start(item)}
-            />
+            <!-- svelte-ignore a11y-click-events-have-key-events -->
+            <!-- svelte-ignore a11y-no-static-element-interactions -->
+            <div class="flex-no-shrink" on:click|stopPropagation>
+              <ModernButton label={love.string.Start} kind={'primary'} size={'small'} on:click={() => start(item)} />
+            </div>
           {/if}
         </div>
-      {/each}
-    </div>
+      </svelte:fragment>
+    </InteractiveListView>
   </div>
 {/if}
 
 <style lang="scss">
-  .list {
-    border: 1px solid var(--theme-divider-color);
-    border-radius: var(--medium-BorderRadius);
-    background-color: var(--theme-panel-color);
-  }
   .row {
     padding: var(--spacing-1) var(--spacing-2);
     min-height: 2.75rem;
-
-    &:not(:last-child) {
-      border-bottom: 1px solid var(--theme-divider-color);
-    }
   }
   .time {
     font-weight: 500;

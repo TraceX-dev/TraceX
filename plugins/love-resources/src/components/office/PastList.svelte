@@ -26,7 +26,7 @@
   } from '@hcengineering/core'
   import { MeetingStatus, type MeetingMinutes } from '@hcengineering/love'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { Icon, Label, TimeSince, tooltip } from '@hcengineering/ui'
+  import { Icon, InteractiveListView, Label, TimeSince, tooltip } from '@hcengineering/ui'
   import { openDoc } from '@hcengineering/view-resources'
 
   import { getShortMeetingTitle } from '../../office'
@@ -80,7 +80,8 @@
       .filter(notEmpty)
   }
 
-  async function open (meeting: MeetingMinutes): Promise<void> {
+  async function open (meeting: MeetingMinutes | undefined): Promise<void> {
+    if (meeting === undefined) return
     await openDoc(client.getHierarchy(), meeting)
   }
 </script>
@@ -88,11 +89,17 @@
 {#if loaded && past.length > 0}
   <div class="flex-col flex-gap-2 min-w-0">
     <div class="flex-row-center min-h-8"><span class="fs-title"><Label label={love.string.Past} /></span></div>
-    <div class="list flex-col">
-      {#each past as meeting (meeting._id)}
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div class="row flex-row-center flex-gap-3 cursor-pointer" on:click={() => open(meeting)}>
+    <InteractiveListView
+      count={past.length}
+      kind={'card'}
+      noScroll
+      updateOnMouse={false}
+      getKey={(index) => past[index]?._id ?? index.toString()}
+      on:click={(e) => open(past[e.detail])}
+    >
+      <svelte:fragment slot="item" let:item>
+        {@const meeting = past[item]}
+        <div class="row flex-row-center flex-gap-3 cursor-pointer">
           <span class="title overflow-label">{getShortMeetingTitle(meeting.title)}</span>
           {#if (meeting.messages ?? 0) > 0}
             <span
@@ -124,36 +131,15 @@
             limit={3}
           />
         </div>
-      {/each}
-    </div>
+      </svelte:fragment>
+    </InteractiveListView>
   </div>
 {/if}
 
 <style lang="scss">
-  .list {
-    border: 1px solid var(--theme-divider-color);
-    border-radius: var(--medium-BorderRadius);
-    background-color: var(--theme-panel-color);
-  }
   .row {
     padding: var(--spacing-1) var(--spacing-2);
     min-height: 2.75rem;
-
-    &:not(:last-child) {
-      border-bottom: 1px solid var(--theme-divider-color);
-    }
-  }
-  .row:hover {
-    background-color: var(--theme-button-hovered);
-  }
-  .row:first-child {
-    border-radius: var(--medium-BorderRadius) var(--medium-BorderRadius) 0 0;
-  }
-  .row:last-child {
-    border-radius: 0 0 var(--medium-BorderRadius) var(--medium-BorderRadius);
-  }
-  .row:only-child {
-    border-radius: var(--medium-BorderRadius);
   }
   .count {
     font-size: 0.8125rem;

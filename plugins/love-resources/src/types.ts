@@ -92,7 +92,6 @@ export const languagesDisplayData: Record<RoomLanguage, { emoji: string, label: 
   vi: { emoji: '🇻🇳', label: 'Tiếng Việt' }
 }
 
-/** Sections of the Office application, switched in its navigator. */
 export type OfficeView = 'home' | 'meetings'
 
 /** Ids of the navigator specials of the Office application; the model uses the same ids. */

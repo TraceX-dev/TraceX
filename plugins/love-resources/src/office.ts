@@ -111,7 +111,10 @@ export function getSharedRooms (rooms: Room[]): Room[] {
 
 const GENERATED_TITLE_DATE = /\s+\d{1,2} [A-Z][a-z]+ \d{4}$/
 
-/** A meeting started without a title is named "<room> <day month year>"; lists that show the time separately drop the date. */
+/**
+ * A meeting started without a title is named "<room> <day month year>".
+ * Lists that show the time separately drop the date.
+ */
 export function getShortMeetingTitle (title: string): string {
   const short = title.replace(GENERATED_TITLE_DATE, '')
   return short !== '' ? short : title

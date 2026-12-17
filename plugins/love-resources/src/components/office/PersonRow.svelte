@@ -30,7 +30,7 @@
   export let roomName: string | undefined = undefined
   export let meetingTitle: string | undefined = undefined
   export let isMe: boolean = false
-  // In the navigator the row is narrow: actions take the place of the status on hover or keyboard focus
+  // In the navigator the row is narrow: actions are shown on hover or keyboard focus only
   export let compact: boolean = false
 
   const hierarchy = getClient().getHierarchy()

@@ -47,7 +47,6 @@
 
   const NOW_REFRESH_MS = 30 * 1000
 
-  // Sections are switched in the workbench navigator
   export let view: OfficeView = 'home'
 
   // Durations and "join" availability are derived from the current time
@@ -147,7 +146,6 @@
     background-color: var(--theme-bg-color);
     border-radius: 0 0 var(--small-focus-BorderRadius) var(--small-focus-BorderRadius);
 
-    // Section titles lead the cards under them, whose own titles are medium
     :global(.fs-title) {
       font-weight: 600;
     }

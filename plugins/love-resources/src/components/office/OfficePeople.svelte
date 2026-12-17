@@ -15,7 +15,6 @@
 <script lang="ts">
   import PeoplePanel from './PeoplePanel.svelte'
 
-  // Rendered by the workbench navigator as a group of the Office application
   const PEOPLE_LIMIT = 8
 </script>
 
