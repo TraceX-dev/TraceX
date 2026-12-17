@@ -20,6 +20,7 @@ import core, {
   MeasureMetricsContext,
   type Class,
   type Doc,
+  type ModelDb,
   type PersonId,
   type Ref,
   type Space,
@@ -75,6 +76,9 @@ function addDoc (doc: any): any {
   return doc
 }
 
+// The document rules do not read the model.
+const modelDb: Partial<ModelDb> = {}
+
 function makeControl (applyTxes: Tx[], person: Ref<Doc> | undefined): GuestTxValidatorControl {
   return {
     ctx: new MeasureMetricsContext('test', {}),
@@ -82,6 +86,7 @@ function makeControl (applyTxes: Tx[], person: Ref<Doc> | undefined): GuestTxVal
     hierarchy: {
       isDerived: (a: string, b: string) => a === b || parents[a] === b
     } as any,
+    modelDb: modelDb as ModelDb,
     findAll: async (_class: Ref<Class<Doc>>, query: any): Promise<any> => {
       const all = Array.from(docs.values()).filter((it) => it._class === _class || parents[it._class] === _class)
       return all.filter((it) =>

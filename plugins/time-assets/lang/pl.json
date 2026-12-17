@@ -53,6 +53,7 @@
     "CreatedToDo": "Utworzono działanie",
     "NewToDoDetails": "Nowe działanie: {details}",
     "MarkedAsDone": "Ukończone",
+    "GuestCompleteToDosPermission": "Wykonywać przypisane działania",
     "WorkSchedule": "Harmonogram pracy",
     "SummaryDuration": "Podsumowanie",
 

@@ -18,7 +18,7 @@ import type { WorkspaceApiOperation } from '@hcengineering/integration'
 import type { Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
 import { Execution, Method, ProcessFunction, Trigger } from '@hcengineering/process'
-import { TriggerFunc } from '@hcengineering/server-core'
+import { GuestTxValidatorFunc, TriggerFunc } from '@hcengineering/server-core'
 import { ExecuteFunc, ProcessControl, RollbackFunc, TransformFunc } from './types'
 
 export type * from './types'
@@ -102,7 +102,8 @@ export default plugin(serverProcessId, {
     RelationChangedCheck: '' as Resource<CheckFunc>,
     ApproveRequestApproved: '' as Resource<CheckFunc>,
     ApproveRequestRejected: '' as Resource<CheckFunc>,
-    CancelToDo: '' as Resource<ExecuteFunc>
+    CancelToDo: '' as Resource<ExecuteFunc>,
+    ValidateGuestTx: '' as Resource<GuestTxValidatorFunc>
   },
   workspaceApi: {
     FindProcessToDos: '' as Resource<WorkspaceApiOperation>,

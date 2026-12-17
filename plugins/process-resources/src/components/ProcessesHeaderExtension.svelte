@@ -25,7 +25,7 @@
   import process from '../plugin'
   import { createExecution } from '../utils'
   import ApproveRequestButtons from './ApproveRequestButtons.svelte'
-  import { canParticipateInProcessesStore, isGuestInputRequired } from '../guestParticipation'
+  import { canParticipateInProcessesStore } from '../guestParticipation'
 
   export let card: Card
 
@@ -181,13 +181,10 @@
     {#if isRequest(todo)}
       <ApproveRequestButtons {todo} />
     {:else}
-      {@const inputBlocked = isGuestInputRequired(account, todo)}
       <Button
         kind={'primary'}
         label={getEmbeddedLabel(todo.title)}
-        disabled={inputBlocked}
         loading={pendingButtons.has(todo._id)}
-        showTooltip={inputBlocked ? { label: process.string.GuestInputNotSupported } : undefined}
         on:click={() => checkTodo(todo)}
       />
     {/if}

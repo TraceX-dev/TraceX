@@ -391,6 +391,7 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
     for (const policy of candidates) {
       const rule = policy.guestAssignee
       if (rule === undefined || !h.isDerived(doc._class, policy.targetClass)) continue
+      if (this.isShadowedAssigneeRule(policy, doc._class)) continue
       // An exact whitelist: model declarations can not be used here, e.g. `ToDo.doneOn` is not a declared attribute.
       if (!Array.from(updated).every((attribute) => rule.attributes.includes(attribute))) continue
       if (rule.openField !== undefined && (doc as any)[rule.openField] != null) continue
@@ -399,6 +400,21 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
       return true
     }
     return false
+  }
+
+  /** An assignee rule of a more specific class replaces the rules of its ancestors, also while it is disabled. */
+  private isShadowedAssigneeRule (policy: GuestClassPermissionPolicy, docClass: Ref<Class<Doc>>): boolean {
+    const h = this.context.hierarchy
+    return this.context.modelDb
+      .findAllSync(core.class.ClassPermission, {})
+      .some(
+        (it) =>
+          it.guestAssignee !== undefined &&
+          it.targetClass !== undefined &&
+          it.targetClass !== policy.targetClass &&
+          h.isDerived(it.targetClass, policy.targetClass) &&
+          h.isDerived(docClass, it.targetClass)
+      )
   }
 
   private async isAssignedTo (ctx: MeasureContext, assignee: unknown, account: Account): Promise<boolean> {
@@ -469,6 +485,7 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
       ctx,
       account,
       hierarchy: h,
+      modelDb: this.context.modelDb,
       findAll: async <T extends Doc>(_class: Ref<Class<T>>, query: DocumentQuery<T>, options?: FindOptions<T>) =>
         await this.findAll(ctx, _class, query, options),
       person: person?._id,

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { type Client, type Doc, type Ref } from '@hcengineering/core'
+import { type Client, type Doc, type Permission, type Ref } from '@hcengineering/core'
 import { type Application } from '@hcengineering/model-workbench'
 import { type NotificationType } from '@hcengineering/notification'
 import { type IntlString, mergeIds, type Resource } from '@hcengineering/platform'
@@ -34,7 +34,8 @@ export default mergeIds(timeId, time, {
     GotoTimePlaning: '' as IntlString,
     GotoTimeTeamPlaning: '' as IntlString,
     Priority: '' as IntlString,
-    MarkedAsDone: '' as IntlString
+    MarkedAsDone: '' as IntlString,
+    GuestCompleteToDosPermission: '' as IntlString
   },
   category: {
     Time: '' as Ref<ActionCategory>
@@ -58,6 +59,7 @@ export default mergeIds(timeId, time, {
   ids: {
     ToDoCreated: '' as Ref<NotificationType>,
     ModulePermissionGroup: '' as Ref<Doc>,
+    GuestCompleteToDosPermission: '' as Ref<Permission>,
     ModulePermissionGroupReadOnlyGuest: '' as Ref<Doc>
   },
   function: {

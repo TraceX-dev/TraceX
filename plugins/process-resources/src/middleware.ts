@@ -15,8 +15,10 @@
 import cardPlugin, { type Card } from '@hcengineering/card'
 import { permissionsStore } from '@hcengineering/contact-resources'
 import core, {
+  AccountRole,
   generateId,
   getCurrentAccount,
+  hasAccountRole,
   SortingOrder,
   TxOperations,
   TxProcessor,
@@ -32,12 +34,14 @@ import core, {
   type TxResult,
   type TxUpdateDoc
 } from '@hcengineering/core'
+import { deepEqual } from 'fast-equals'
 import { getMetadata } from '@hcengineering/platform'
 import { BasePresentationMiddleware, type PresentationMiddleware } from '@hcengineering/presentation'
 import {
   ExecutionStatus,
   type ApproveRequest,
   type Execution,
+  type ExecutionContext,
   type ProcessCustomEvent,
   type ProcessToDo
 } from '@hcengineering/process'
@@ -71,6 +75,28 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
 
   private readonly txFactory = new TxOperations(this.client, getCurrentAccount().primarySocialId).txFactory
   private readonly attachmentInput = new AttachmentInput(this.client)
+
+  /** Guests can not write the execution context: their input is submitted in `ProcessToDo.input`. */
+  private readonly inputWithToDo = !hasAccountRole(getCurrentAccount(), AccountRole.User)
+
+  /** Saves the context collected while completing a task. */
+  private saveToDoInput (
+    preTx: Array<TxCUD<Doc>>,
+    completion: TxUpdateDoc<ProcessToDo>,
+    execution: Execution,
+    original: ExecutionContext,
+    context: ExecutionContext
+  ): void {
+    if (!this.inputWithToDo) {
+      preTx.push(this.txFactory.createTxUpdateDoc(execution._class, execution.space, execution._id, { context }))
+      return
+    }
+    const input: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(context)) {
+      if (!deepEqual(value, (original as Record<string, unknown>)[key])) input[key] = value
+    }
+    if (Object.keys(input).length > 0) completion.operations = { ...completion.operations, input }
+  }
 
   private canCreateExecution (space: Ref<Space>): boolean {
     if (!getPermissions().canCreate(process.class.Execution, space)) return false
@@ -306,6 +332,8 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
         _id: approveRequest.execution
       })
       if (execution === undefined) return
+      // Guests submit only the changed values.
+      const original = { ...execution.context }
       const transitions = this.client.getModel().findAllSync(
         process.class.Transition,
         {
@@ -326,11 +354,7 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
       if (transition === undefined) return
       const result = await getNextStateUserInput(execution, transition, execution.context, inputContext)
       if (result?.changed === true) {
-        preTx.push(
-          this.txFactory.createTxUpdateDoc(execution._class, execution.space, execution._id, {
-            context: result.context
-          })
-        )
+        this.saveToDoInput(preTx, cud, execution, original, result.context)
       }
     }
   }
@@ -348,6 +372,8 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
         _id: todo.execution
       })
       if (execution === undefined) return
+      // Guests submit only the changed values.
+      const original = { ...execution.context }
 
       const results = todo.completionMode === 'all' ? [] : (todo.results ?? [])
       const context = await requestResult(execution, results, execution.context, todo.description)
@@ -363,29 +389,15 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
       }
       const transition = await pickTransition(this.client, execution, transitions, inputContext)
       if (transition === undefined) {
-        if (context !== undefined) {
-          preTx.push(
-            this.txFactory.createTxUpdateDoc(execution._class, execution.space, execution._id, {
-              context
-            })
-          )
-        }
+        if (context !== undefined) this.saveToDoInput(preTx, cud, execution, original, context)
         return
       }
       const finalResult = await getNextStateUserInput(execution, transition, context ?? execution.context, inputContext)
       completions.push(execution)
       if (finalResult?.changed === true) {
-        preTx.push(
-          this.txFactory.createTxUpdateDoc(execution._class, execution.space, execution._id, {
-            context: finalResult.context
-          })
-        )
+        this.saveToDoInput(preTx, cud, execution, original, finalResult.context)
       } else if (context !== undefined) {
-        preTx.push(
-          this.txFactory.createTxUpdateDoc(execution._class, execution.space, execution._id, {
-            context
-          })
-        )
+        this.saveToDoInput(preTx, cud, execution, original, context)
       }
     }
   }

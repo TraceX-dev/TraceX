@@ -53,6 +53,7 @@
     "CreatedToDo": "Создал(а) Действие",
     "NewToDoDetails": "Новое Действие: {details}",
     "MarkedAsDone": "Выполнено",
+    "GuestCompleteToDosPermission": "Выполнять назначенные действия",
     "WorkSchedule": "Расписание работы",
     "SummaryDuration": "Всего",
 

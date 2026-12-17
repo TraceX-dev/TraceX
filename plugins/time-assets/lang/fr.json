@@ -53,6 +53,7 @@
     "CreatedToDo": "Tâche créée",
     "NewToDoDetails": "Nouvelle tâche : {details}",
     "MarkedAsDone": "Terminé",
+    "GuestCompleteToDosPermission": "Terminer les tâches assignées",
     "WorkSchedule": "Horaires de travail",
     "SummaryDuration": "Résumé",
 
