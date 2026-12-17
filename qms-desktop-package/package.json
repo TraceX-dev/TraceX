@@ -104,9 +104,13 @@
       ]
     },
     "nsis": {
+      "oneClick": false,
+      "perMachine": false,
       "include": "installer.nsh",
       "installerIcon": "./src/AppIcon.ico",
-      "uninstallerIcon": "./src/AppIcon.ico"
+      "uninstallerIcon": "./src/AppIcon.ico",
+      "installerSidebar": "./src/installerSidebar.bmp",
+      "installerHeader": "./src/installerHeader.bmp"
     },
     "linux": {
       "artifactName": "TraceX-linux-${version}.${ext}",
