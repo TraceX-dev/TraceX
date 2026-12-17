@@ -147,10 +147,20 @@
     }
   }
 
+  // Title as last received from the server. Updates of other fields of the document
+  // (backlinks, comments, attachments, etc.) must not reset the title being edited.
+  let syncedTitle: string | undefined
+  let syncedId: Ref<Document> | undefined
+
   $: _id !== undefined &&
     query.query(document.class.Document, { _id }, async (result) => {
       ;[doc] = result
-      title = doc?.title ?? ''
+      const newTitle = doc?.title ?? ''
+      if (doc?._id !== syncedId || newTitle !== syncedTitle) {
+        title = newTitle
+        syncedTitle = newTitle
+        syncedId = doc?._id
+      }
     })
 
   $: canSave = title.trim().length > 0
@@ -158,7 +168,13 @@
   async function saveTitle (ev: Event): Promise<void> {
     ev.preventDefault()
 
-    if (doc === undefined || !canSave) {
+    if (doc === undefined) {
+      return
+    }
+
+    if (!canSave) {
+      // empty title is not saved, show the current one instead
+      title = doc.title
       return
     }
 

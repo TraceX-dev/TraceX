@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,8 +17,16 @@
   import { createEventDispatcher } from 'svelte'
   import { ModernEditbox, ButtonMenu, Label, Modal, TextArea, Toggle } from '@hcengineering/ui'
   import presentation, { getClient } from '@hcengineering/presentation'
-  import core, { AccountRole, getCurrentAccount, setWorkspaceGuestAutoJoinRoles } from '@hcengineering/core'
+  import core, {
+    AccountRole,
+    getCurrentAccount,
+    setWorkspaceGuestAutoJoinRoles,
+    type Ref,
+    type UserGroup
+  } from '@hcengineering/core'
   import contact, { getCurrentEmployee } from '@hcengineering/contact'
+  import { UserGroupsSelector } from '@hcengineering/contact-resources'
+  import { permissions } from '@hcengineering/view-resources'
 
   import Lock from '../../icons/Lock.svelte'
   import chunter from '../../../plugin'
@@ -45,6 +54,7 @@
   let canSave = true
   let autoJoin = false
   let autoJoinForRoles: AccountRole[] = []
+  let groups: Array<Ref<UserGroup>> = []
 
   function normalizeAutoJoinForRoles (roles: AccountRole[]): AccountRole[] | undefined {
     return roles.length > 0 ? [...roles] : undefined
@@ -75,7 +85,9 @@
       topic,
       owners: [myAcc],
       autoJoin,
-      autoJoinForRoles: normalizeAutoJoinForRoles(autoJoinForRoles)
+      autoJoinForRoles: normalizeAutoJoinForRoles(autoJoinForRoles),
+      // The server adds members of the groups to the channel.
+      ...(groups.length > 0 ? { groups } : {})
     })
 
     openChannel(channelId, chunter.class.Channel)
@@ -121,6 +133,18 @@
         }}
       />
     </div>
+    {#if $permissions.canManageWorkspace}
+      <div class="hulyModal-content__settingsSet-line">
+        <span class="label"><Label label={core.string.UserGroups} /></span>
+        <UserGroupsSelector
+          selected={groups}
+          dataId={'channel-user-groups'}
+          on:change={(ev) => {
+            groups = ev.detail
+          }}
+        />
+      </div>
+    {/if}
     <div class="hulyModal-content__settingsSet-line create-channel-join-line flex-col items-start w-full">
       <div class="flex-row-center gap-2 w-full justify-start">
         <span class="label"><Label label={core.string.AutoJoin} /></span>

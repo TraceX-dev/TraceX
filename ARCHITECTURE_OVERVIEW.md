@@ -419,6 +419,8 @@ sequenceDiagram
 - `AWS_ACCESS_KEY_ID`: `minioadmin`
 - `AWS_SECRET_ACCESS_KEY`: `minioadmin`
 - `BUCKETS`: `blobs,eu|http://minio:9000?accessKey=minioadmin&secretKey=minioadmin` - Datalake bucket configuration
+  - Several buckets can be listed separated by `;`, each with a unique location (`eu`, `weur`, `eeur`, `wnam`, `enam`, `apac`). The first bucket is the default for writes; blobs are read from the location they were written to.
+- `STORAGE_LOCATION`: optional, love service only - datalake location to upload recordings to; `S3_STORAGE_CONFIG` must point to the same storage as the bucket of this location
 
 ### Queue Configuration
 - `QUEUE_CONFIG`: `redpanda:9092` - Region-based event routing

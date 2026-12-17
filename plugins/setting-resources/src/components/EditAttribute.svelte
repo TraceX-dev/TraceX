@@ -43,7 +43,7 @@
     themeStore,
     Toggle
   } from '@hcengineering/ui'
-  import { IconPicker } from '@hcengineering/view-resources'
+  import { FieldVisibilityEditor, IconPicker } from '@hcengineering/view-resources'
   import view from '@hcengineering/view-resources/src/plugin'
   import { createEventDispatcher } from 'svelte'
   import setting from '../plugin'
@@ -78,6 +78,7 @@
   let required = attribute.required ?? false
   let showInForm = attribute.showInForm ?? false
   let showInCreate = attribute.showInCreate ?? false
+  let visibleIf: AnyAttribute['visibleIf'] | null = attribute.visibleIf
   let extra: Record<string, any> = {}
   let is: AnyComponent | undefined
   let formulaEnabled = attribute.formula != null
@@ -91,6 +92,11 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   $: cardAttribute = isCard || hierarchy.isDerived(attribute.attributeOf, card.class.Card)
+  $: visibilityFields = cardAttribute
+    ? [...hierarchy.getAllAttributes(attribute.attributeOf).values()].filter(
+        (field) => field.hidden !== true && field.name !== 'title' && field._id !== attribute._id
+      )
+    : []
   $: identifier = selectedType === core.class.TypeIdentifier
   $: compoundEnabled = cardAttribute && attribute.isCustom === true && identifier && compound
   $: canCalculate =
@@ -169,6 +175,10 @@
     }
     if ((!generated && showInCreate) !== (attribute.showInCreate ?? false)) {
       update.showInCreate = !generated && showInCreate
+    }
+    if (visibleIf !== attribute.visibleIf) {
+      if (visibleIf == null) update.$unset = { visibleIf: '' }
+      else update.visibleIf = visibleIf
     }
     for (const [k, v] of Object.entries(extra)) {
       if (attribute[k] === v || (compoundEnabled && k === 'showInPresenter')) continue
@@ -428,6 +438,16 @@
       <Toggle bind:on={showInForm} {disabled} />
       <span class="label"><Label label={setting.string.ShowInCreate} /></span>
       <Toggle bind:on={showInCreate} {disabled} />
+    {/if}
+    {#if cardAttribute && attribute.name !== 'title'}
+      <FieldVisibilityEditor
+        fields={visibilityFields}
+        value={visibleIf}
+        {disabled}
+        on:change={(event) => {
+          visibleIf = event.detail
+        }}
+      />
     {/if}
     <span class="label">
       <Label label={setting.string.Restricted} />

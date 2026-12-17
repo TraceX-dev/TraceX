@@ -113,7 +113,7 @@ export async function generateLocation (loc: Location, id: Ref<Document>): Promi
   const doc = await client.findOne(document.class.Document, { _id: id }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find document ${id}.`)
+    console.warn(`Could not find document ${id}.`)
     return undefined
   }
 

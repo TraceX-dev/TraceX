@@ -265,6 +265,7 @@ export default plugin(settingId, {
     Categories: '' as IntlString,
     Delete: '' as IntlString,
     Disconnect: '' as IntlString,
+    UserGroupChangeLeavesSpacesEmpty: '' as IntlString,
     DisconnectAll: '' as IntlString,
     Add: '' as IntlString,
     Proceed: '' as IntlString,

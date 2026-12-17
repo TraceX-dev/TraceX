@@ -17,6 +17,7 @@
 <script lang="ts">
   import { Card } from '@hcengineering/card'
   import { Ref } from '@hcengineering/core'
+  import { WithDocScope } from '@hcengineering/ui'
 
   import EditCardTableOfContents from './EditCardTableOfContents.svelte'
 
@@ -26,8 +27,10 @@
   export let compactMode: boolean = false
 </script>
 
-{#if _id === doc._id}
-  {#key doc._id}
-    <EditCardTableOfContents {doc} {readonly} {compactMode} on:aside />
-  {/key}
-{/if}
+<WithDocScope {doc}>
+  {#if _id === doc._id}
+    {#key doc._id}
+      <EditCardTableOfContents {doc} {readonly} {compactMode} on:aside />
+    {/key}
+  {/if}
+</WithDocScope>

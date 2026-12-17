@@ -58,6 +58,8 @@
     "NoAccessToObject": "Você não tem mais acesso a este objeto",
     "ViewIn": "Ver em {app}",
     "Value": "{value}",
+    "Mute": "Silenciar",
+    "Unmute": "Reativar notificações",
     "Subscribe": "Subscrever",
     "UnknownDevice": "Dispositivo desconhecido",
     "Current": "atual",

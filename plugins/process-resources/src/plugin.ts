@@ -355,6 +355,7 @@ export default mergeIds(processId, process, {
     SelectFromText: '' as IntlString,
     AskSubclass: '' as IntlString,
     AskRequired: '' as IntlString,
+    AskAllFields: '' as IntlString,
     Bindings: '' as IntlString,
     ProcessDiagram: '' as IntlString,
     ProcessMap: '' as IntlString,

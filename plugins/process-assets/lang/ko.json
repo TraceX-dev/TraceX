@@ -242,6 +242,7 @@
         "RequiredSlots": "필수 슬롯",
         "Bindings": "바인딩",
         "AskRequired": "필수 필드 질문",
+        "AskAllFields": "모든 필드 입력 요청",
         "TableFromRelation": "관계의 표",
         "DiagnosticTitle": "What is the process waiting for?",
         "DiagnosticLastChecked": "Last checked",

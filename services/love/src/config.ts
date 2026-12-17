@@ -28,6 +28,8 @@ interface Config {
 
   StorageConfig: string
   S3StorageConfig: string
+  // Datalake location for recordings, default one when not set
+  StorageLocation: string
   Secret: string
 
   RecordingPreset: string
@@ -62,6 +64,7 @@ const envMap: { [key in keyof Config]: string } = {
 
   StorageConfig: 'STORAGE_CONFIG',
   S3StorageConfig: 'S3_STORAGE_CONFIG',
+  StorageLocation: 'STORAGE_LOCATION',
   Secret: 'SECRET',
   ServiceID: 'SERVICE_ID',
 
@@ -93,6 +96,7 @@ const config: Config = (() => {
     LiveKitWebhookSecret: process.env[envMap.LiveKitWebhookSecret] ?? '',
     StorageConfig: process.env[envMap.StorageConfig],
     S3StorageConfig: process.env[envMap.S3StorageConfig],
+    StorageLocation: process.env[envMap.StorageLocation],
     Secret: process.env[envMap.Secret],
     ServiceID: process.env[envMap.ServiceID] ?? 'love-service',
     RecordingPreset: process.env[envMap.RecordingPreset] ?? '720p',
@@ -107,7 +111,7 @@ const config: Config = (() => {
     PollingIntervalMs: parseNumber(process.env[envMap.PollingIntervalMs]) ?? 30000 // Default: 30 seconds
   }
 
-  const optional = ['StorageConfig', 'S3StorageConfig', 'BillingUrl', 'PollingIntervalMs']
+  const optional = ['StorageConfig', 'S3StorageConfig', 'StorageLocation', 'BillingUrl', 'PollingIntervalMs']
 
   const missingEnv = (Object.keys(params) as Array<keyof Config>)
     .filter((key) => !optional.includes(key))

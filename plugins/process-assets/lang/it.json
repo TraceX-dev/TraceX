@@ -242,6 +242,7 @@
     "RequiredSlots": "Slot richiesti",
     "Bindings": "Binding",
     "AskRequired": "Richiedi campi",
+    "AskAllFields": "Richiedi tutti i campi",
     "TableFromRelation": "Tabella dalla relazione",
     "DiagnosticTitle": "What is the process waiting for?",
     "DiagnosticLastChecked": "Last checked",

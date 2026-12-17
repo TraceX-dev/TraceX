@@ -31,7 +31,7 @@ import core, {
   type TypeIdentifier
 } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
-import { getClient } from '@hcengineering/presentation'
+import { getClient, isEmbeddedRasterImage } from '@hcengineering/presentation'
 import marketplace, {
   hasDefinitionPackageTagDestination,
   stripDefinitionPackageInfo,
@@ -336,7 +336,10 @@ async function exportType (
   res.push(...m.findAllSync(view.class.Viewlet, { attachTo: _id }))
 
   res.push(
-    !preserveIcon && type.icon === view.ids.IconWithEmoji && typeof type.color === 'string'
+    !preserveIcon &&
+      type.icon === view.ids.IconWithEmoji &&
+      typeof type.color === 'string' &&
+      !isEmbeddedRasterImage(type.color)
       ? { ...type, icon: card.icon.Card }
       : type
   )

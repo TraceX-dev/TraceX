@@ -59,6 +59,8 @@
     "NoAccessToObject": "您不再可以访问此对象",
     "ViewIn": "在 {app} 中查看",
     "Value": "{value}",
+    "Mute": "静音",
+    "Unmute": "取消静音",
     "Subscribe": "订阅",
     "UnknownDevice": "未知设备",
     "Current": "当前",

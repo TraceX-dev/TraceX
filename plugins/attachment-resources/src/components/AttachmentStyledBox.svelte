@@ -40,7 +40,7 @@
   import { EmptyMarkup } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
   import { AttachIcon, EditorKitOptions, StyledTextBox } from '@hcengineering/text-editor-resources'
-  import { ButtonSize } from '@hcengineering/ui'
+  import { ButtonSize, WithDocScope } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
@@ -419,39 +419,41 @@
     fileDrop(ev)
   }}
 >
-  <StyledTextBox
-    {focusIndex}
-    bind:this={refInput}
-    bind:content
-    {placeholder}
-    {alwaysEdit}
-    {showButtons}
-    {buttonSize}
-    {maxHeight}
-    {focusable}
-    {kind}
-    kitOptions={{ peopleScope: { space, objectId }, ...kitOptions }}
-    {isScrollable}
-    {boundary}
-    {extraActions}
-    on:changeSize
-    on:changeContent
-    on:blur
-    on:focus
-    {attachFile}
-  >
-    <slot name="actions" slot="actions" />
-  </StyledTextBox>
-  {#if attachments.size > 0 && enableAttachments}
-    <AttachmentsGrid
-      attachments={Array.from(attachments.values())}
-      {progress}
-      {useAttachmentPreview}
-      on:remove={async (evt) => {
-        if (evt.detail !== undefined) {
-          await removeAttachment(evt.detail)
-        }
-      }}
-    />
-  {/if}
+  <WithDocScope {space} {objectId}>
+    <StyledTextBox
+      {focusIndex}
+      bind:this={refInput}
+      bind:content
+      {placeholder}
+      {alwaysEdit}
+      {showButtons}
+      {buttonSize}
+      {maxHeight}
+      {focusable}
+      {kind}
+      {kitOptions}
+      {isScrollable}
+      {boundary}
+      {extraActions}
+      on:changeSize
+      on:changeContent
+      on:blur
+      on:focus
+      {attachFile}
+    >
+      <slot name="actions" slot="actions" />
+    </StyledTextBox>
+    {#if attachments.size > 0 && enableAttachments}
+      <AttachmentsGrid
+        attachments={Array.from(attachments.values())}
+        {progress}
+        {useAttachmentPreview}
+        on:remove={async (evt) => {
+          if (evt.detail !== undefined) {
+            await removeAttachment(evt.detail)
+          }
+        }}
+      />
+    {/if}
+  </WithDocScope>
 </div>

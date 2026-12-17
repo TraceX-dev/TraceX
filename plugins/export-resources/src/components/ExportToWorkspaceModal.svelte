@@ -65,6 +65,11 @@
     { id: 'newVersion' as const, label: plugin.string.ExistingDocumentsNewVersion }
   ]
 
+  $: existingDocumentsHint =
+    existingDocuments === 'newVersion'
+      ? plugin.string.ExistingDocumentsNewVersionDescription
+      : plugin.string.ExistingDocumentsSkipDescription
+
   const exportFilterItems = [
     { id: 'effectiveOnly' as const, label: plugin.string.ExportFilterEffectiveOnly },
     { id: 'skipArchivedObsolete' as const, label: plugin.string.ExportFilterSkipArchivedObsolete },
@@ -184,8 +189,8 @@
   on:close={() => dispatch('close')}
   on:changeContent
 >
-  <div class="flex-col gap-2">
-    <span class="pl-2 pb-4 secondary-textColor">
+  <div class="export-form">
+    <span class="intro">
       {#if !workspaceLoading && workspaces.length === 0}
         <Label label={plugin.string.RequestPermissionToImport} />
       {:else if spaceExport === true}
@@ -194,36 +199,96 @@
         <Label label={plugin.string.SelectWorkspaceToExport} params={{ count: filteredSelectedDocs.length }} />
       {/if}
     </span>
-    <DropdownLabels
-      dataId="export-target-workspace"
-      placeholder={plugin.string.TargetWorkspace}
-      items={workspaceItems}
-      bind:selected={targetWorkspace}
-      autoSelect={false}
-      loading={workspaceLoading}
-      disabled={workspaces.length === 0}
-      kind="regular"
-      size="large"
-    />
-    <span class="pl-2 py-4 secondary-textColor">
-      <Label label={plugin.string.ExportFilterMode} />
-    </span>
-    <DropdownLabelsIntl items={exportFilterItems} bind:selected={exportFilterMode} kind="regular" size="large" />
-    <span class="pl-2 pt-4 secondary-textColor">
-      <Label label={plugin.string.ExistingDocumentsMode} />
-    </span>
-    <DropdownLabelsIntl items={existingDocumentsItems} bind:selected={existingDocuments} kind="regular" size="large" />
-    <span class="pl-2 pb-2 text-sm content-dark-color">
-      <Label label={plugin.string.ExistingDocumentsDescription} />
-    </span>
+    <div class="field">
+      <span class="field-label">
+        <Label label={plugin.string.TargetWorkspace} />
+      </span>
+      <DropdownLabels
+        dataId="export-target-workspace"
+        label={plugin.string.SelectWorkspace}
+        items={workspaceItems}
+        bind:selected={targetWorkspace}
+        autoSelect={false}
+        loading={workspaceLoading}
+        disabled={workspaces.length === 0}
+        kind="regular"
+        size="large"
+        justify="left"
+        width="100%"
+        showDropdownIcon
+      />
+    </div>
+    <div class="field">
+      <span class="field-label">
+        <Label label={plugin.string.ExportFilterMode} />
+      </span>
+      <DropdownLabelsIntl
+        items={exportFilterItems}
+        bind:selected={exportFilterMode}
+        kind="regular"
+        size="large"
+        justify="left"
+        width="100%"
+      />
+    </div>
+    <div class="field">
+      <span class="field-label">
+        <Label label={plugin.string.ExistingDocumentsMode} />
+      </span>
+      <DropdownLabelsIntl
+        items={existingDocumentsItems}
+        bind:selected={existingDocuments}
+        kind="regular"
+        size="large"
+        justify="left"
+        width="100%"
+      />
+      <span class="field-hint">
+        <Label label={existingDocumentsHint} />
+      </span>
+    </div>
     {#if spaceExport !== true}
-      <div class="pl-2 py-4">
-        <ToggleWithLabel
-          label={plugin.string.ExportChildDocuments}
-          description={plugin.string.ExportChildDocumentsDescription}
-          bind:on={includeChildren}
-        />
-      </div>
+      <ToggleWithLabel
+        label={plugin.string.ExportChildDocuments}
+        description={plugin.string.ExportChildDocumentsDescription}
+        bind:on={includeChildren}
+      />
     {/if}
   </div>
+  <svelte:fragment slot="footer">
+    {#if targetWorkspace === undefined && workspaces.length > 0}
+      <span class="field-hint">
+        <Label label={plugin.string.ExportRequiresWorkspace} />
+      </span>
+    {/if}
+  </svelte:fragment>
 </Card>
+
+<style lang="scss">
+  .export-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .field-label {
+    font-weight: 500;
+    color: var(--theme-caption-color);
+  }
+  .intro,
+  .field-hint {
+    color: var(--theme-dark-color);
+  }
+  .field-hint {
+    font-size: 0.75rem;
+  }
+  // <button> centres text by default; with showDropdownIcon the label stretches to full width,
+  // so justify="left" alone does not move the text to the left edge.
+  .field :global(.antiButton.jf-left) {
+    text-align: left;
+  }
+</style>

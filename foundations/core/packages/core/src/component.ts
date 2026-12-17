@@ -67,6 +67,7 @@ import type {
   Type,
   TypeAny,
   TypedSpace,
+  MemberManagedSpace,
   UserGroup,
   UserStatus,
   Version
@@ -215,7 +216,8 @@ export default plugin(coreId, {
     TransientTTL: '' as Ref<Class<TransientTTL>>,
     AccessControlled: '' as Ref<Mixin<AccessControlled>>,
     ClassAccessPolicy: '' as Ref<Mixin<ClassAccessPolicy>>,
-    AccessParent: '' as Ref<Mixin<AccessParent>>
+    AccessParent: '' as Ref<Mixin<AccessParent>>,
+    MemberManagedSpace: '' as Ref<Mixin<MemberManagedSpace>>
   },
   space: {
     Tx: '' as Ref<Space>,

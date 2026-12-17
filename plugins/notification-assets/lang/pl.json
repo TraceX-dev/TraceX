@@ -59,6 +59,8 @@
     "NoAccessToObject": "Nie masz już dostępu do tego obiektu",
     "ViewIn": "Wyświetl w aplikacji {app}",
     "Value": "{value}",
+    "Mute": "Wycisz",
+    "Unmute": "Wyłącz wyciszenie",
     "Subscribe": "Subskrybuj",
     "UnknownDevice": "Nieznane urządzenie",
     "Current": "bieżące",

@@ -16,6 +16,7 @@
 import core, {
   type AnyAttribute,
   type Class,
+  type CustomSequence,
   type Data,
   type Doc,
   type DocumentQuery,
@@ -32,6 +33,9 @@ import core, {
   type TxMixin,
   type TxUpdateDoc,
   type Type,
+  type TypeIdentifier,
+  type VersionableClass,
+  type VersionableDoc,
   compileFieldFormula,
   compileFieldFormulas,
   Hierarchy,
@@ -43,8 +47,10 @@ import core, {
 } from '@hcengineering/core'
 import { markFieldRecalculation, type Middleware, type PipelineContext } from '@hcengineering/server-core'
 import { createGeneratedFieldMiddlewares } from '../generated-fields'
+import { IdentifierMiddleware } from '../identifier'
+import { VersioningMiddleware } from '../versioning'
 
-interface TestCard extends Doc {
+interface TestCard extends VersionableDoc {
   region?: string | null
   department?: string | null
   quantity?: number
@@ -79,7 +85,7 @@ function attribute (name: keyof TestTag, type: Type<unknown>, extra: Partial<Any
 }
 
 async function setup (
-  template = 'REQ-{region}-{counter:3}-{department}',
+  template: string | null = 'REQ-{region}-{counter:3}-{department}',
   groupBy = ['region']
 ): Promise<{
   create: (data: Data<TestCard>) => Promise<Ref<TestCard>>
@@ -90,6 +96,12 @@ async function setup (
   get: (id: Ref<TestCard>) => TestCard
 }> {
   const hierarchy = new Hierarchy()
+  const sequenceId = 'test:sequence:Identifier' as Ref<CustomSequence>
+  const identifierType: TypeIdentifier = {
+    _class: core.class.TypeIdentifier,
+    label: core.string.Id,
+    of: template === null ? sequenceId : undefined
+  }
   const model = [
     attribute('region', { _class: core.class.TypeString, label: core.string.String }),
     attribute('department', { _class: core.class.TypeString, label: core.string.String }),
@@ -109,13 +121,7 @@ async function setup (
         formula: 'quantity * price'
       }
     ),
-    attribute(
-      'reference',
-      { _class: core.class.TypeIdentifier, label: core.string.Id },
-      {
-        identifierFormat: { template, groupBy }
-      }
-    )
+    attribute('reference', identifierType, template === null ? {} : { identifierFormat: { template, groupBy } })
   ]
   const tag = attribute(
     'tagTotal',
@@ -134,6 +140,10 @@ async function setup (
   jest.spyOn(hierarchy, 'findAllMixins').mockImplementation((doc) => (TAG in doc ? [TAG] : []))
   jest.spyOn(hierarchy, 'getAllPossibleMixins').mockReturnValue([TAG])
   jest.spyOn(hierarchy, 'getDomain').mockReturnValue(DOMAIN_SEQUENCE)
+  const versionable: Partial<VersionableClass> = { enabled: true }
+  jest
+    .spyOn(hierarchy, 'classHierarchyMixin')
+    .mockImplementation((clazz) => (clazz === CARD ? (versionable as VersionableClass) : undefined))
   const context: Partial<PipelineContext> = { hierarchy }
   const docs = new Map<Ref<Doc>, Doc>()
   const get = (id: Ref<TestCard>): TestCard => docs.get(id) as TestCard
@@ -174,9 +184,17 @@ async function setup (
       return result
     }
   }
-  const mw = await generate(ctx, context as PipelineContext, storage as Middleware)
-  if (mw === undefined) throw new Error('Missing generated field middleware')
   const factory = new TxFactory(PERSON)
+  const sequence: Data<CustomSequence> = {
+    attachedTo: core.class.CustomSequence,
+    prefix: 'REQ',
+    sequence: 0
+  }
+  const seed = factory.createTxCreateDoc(core.class.CustomSequence, SPACE, sequence, sequenceId)
+  docs.set(sequenceId, TxProcessor.createDoc2Doc(seed))
+  const generated = await generate(ctx, context as PipelineContext, storage as Middleware)
+  const identifiers = await IdentifierMiddleware.create(ctx, context as PipelineContext, generated)
+  const mw = await VersioningMiddleware.create(ctx, context as PipelineContext, identifiers)
   return {
     create: async (data) => {
       const tx = factory.createTxCreateDoc(CARD, SPACE, data)
@@ -209,6 +227,25 @@ async function setup (
 }
 
 describe('generated fields', () => {
+  it.each([
+    { label: 'compound', template: 'REQ-{region}-{counter:3}-{department}', expected: 'REQ-ALM-002-IT' },
+    { label: 'fixed prefix', template: null, expected: 'REQ-2' }
+  ])('inherits the $label identifier across versions without taking another number', async ({ template, expected }) => {
+    const { create, get } = await setup(template)
+    const original = await create({ region: 'ALM', department: 'IT' })
+    const version = await create({ baseId: original, region: 'ALM', department: 'IT' })
+    const third = await create({ baseId: original, region: 'ALM', department: 'FIN', reference: 'external' })
+    const independent = await create({ region: 'ALM', department: 'IT' })
+    expect(get(version)).toMatchObject({
+      _id: version,
+      baseId: original,
+      version: 2,
+      reference: get(original).reference
+    })
+    expect(get(third)).toMatchObject({ _id: third, baseId: original, version: 3, reference: get(original).reference })
+    expect(get(independent).reference).toBe(expected)
+  })
+
   it('rejects incompatible formula result types and circular dependencies', () => {
     expect(() => compileFieldFormula('1 + 2', () => undefined, 'string')).toThrow('must return string')
     const numeric: Type<number> = { _class: core.class.TypeNumber, label: core.string.Number }

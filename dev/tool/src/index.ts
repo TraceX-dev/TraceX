@@ -1438,6 +1438,11 @@ export function devTool (
     .option('--resume', 'Continue applying a plan that stopped after some batches', false)
     .option('--batch-size <size>', 'Removals per transaction', '200')
     .option('--maintenance-confirmed', 'Confirm writes to the selected channels are paused', false)
+    .option(
+      '--allow-default-channels',
+      'Allow removing the default General and Random channels selected with --ids; repeat it with --apply',
+      false
+    )
     .action(
       async (
         workspace: string,
@@ -1450,6 +1455,7 @@ export function devTool (
           resume: boolean
           batchSize: string
           maintenanceConfirmed: boolean
+          allowDefaultChannels: boolean
         }
       ) => {
         if (
@@ -1461,9 +1467,18 @@ export function devTool (
         if (cmd.apply === undefined && (cmd.resume || cmd.maintenanceConfirmed)) {
           throw new Error('--resume and --maintenance-confirmed require --apply')
         }
-        const selection = cmd.apply === undefined ? parseChannelCleanupSelection(cmd.ids, cmd.names) : undefined
+        const selection =
+          cmd.apply === undefined
+            ? parseChannelCleanupSelection(cmd.ids, cmd.names, cmd.allowDefaultChannels)
+            : undefined
         const reference =
           cmd.apply === undefined ? undefined : parseChannelCleanupPlan(JSON.parse(await readFile(cmd.apply, 'utf8')))
+        if (reference?.selection.allowDefaultChannels === true && !cmd.allowDefaultChannels) {
+          throw new Error('This plan removes default channels: confirm with --allow-default-channels')
+        }
+        if (reference !== undefined && reference.selection.allowDefaultChannels !== true && cmd.allowDefaultChannels) {
+          throw new Error('--allow-default-channels does not match the plan; generate the plan with it')
+        }
         await withAccountDatabase(async (db) => {
           const info = await getWorkspace(db, workspace)
           if (info === null) throw new Error(`Workspace ${workspace} not found`)

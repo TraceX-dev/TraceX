@@ -33,7 +33,7 @@ const execution = {
   card: 'source-card',
   process: 'process',
   space: 'execution-space',
-  context: { owners: ['one', 'two'] }
+  context: { owners: ['one', 'two'], releaseSpace: 'release-space' }
 } as unknown as Execution
 
 function makeControl (): {
@@ -105,6 +105,49 @@ describe('find objects in process context', () => {
     const { control, findAll } = makeControl()
     await FindObjects(null, { _class: TARGET_CLASS, query: { space: { $in: ['other-space'] } } }, control, execution)
     expect(findAll.mock.calls[0][1]).toEqual({ space: 'card-space' })
+  })
+
+  it('finds the first reference in an explicitly selected space', async () => {
+    const { control, findAll } = makeControl()
+    findAll.mockImplementation(async (_class, query) => (query.space === 'release-space' ? [{ _id: 'release' }] : []))
+    const source = createContext({
+      type: 'function',
+      func: FIND_OBJECTS,
+      key: '_id',
+      props: { _class: TARGET_CLASS, selectionSpace: 'release-space', query: {} },
+      sourceFunction: { func: process.function.FirstValue, props: {} }
+    })
+
+    await expect(getContextValue(source, control, execution)).resolves.toBe('release')
+    expect(findAll).toHaveBeenCalledWith(TARGET_CLASS, { space: 'release-space' }, { sort: undefined })
+  })
+
+  it('resolves a search space from the execution context and ignores a conflicting query filter', async () => {
+    const { control, findAll } = makeControl()
+    const selectionSpace = createContext({ type: 'context', id: 'releaseSpace' as ContextId, key: '' })
+
+    await FindObjects(
+      null,
+      { _class: TARGET_CLASS, selectionSpace, query: { space: 'other-space', title: { $exists: true } } },
+      control,
+      execution
+    )
+
+    expect(findAll).toHaveBeenCalledWith(
+      TARGET_CLASS,
+      { space: 'release-space', title: { $exists: true } },
+      { sort: undefined }
+    )
+  })
+
+  it('rejects a configured search space that resolves to a list', async () => {
+    const { control, findAll } = makeControl()
+    const selectionSpace = createContext({ type: 'context', id: 'owners' as ContextId, key: '' })
+
+    await expect(FindObjects(null, { _class: TARGET_CLASS, selectionSpace }, control, execution)).rejects.toThrow(
+      process.error.RequiredParamsNotProvided
+    )
+    expect(findAll).not.toHaveBeenCalled()
   })
 
   it('resolves card fields and context values inside operators and arrays without changing saved props', async () => {

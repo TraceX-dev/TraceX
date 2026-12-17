@@ -56,6 +56,18 @@ export interface Channel extends ChunterSpace {
 }
 
 /**
+ * A fixed set of discussion statuses: customizable statuses are out of scope for discussions.
+ *
+ * @public
+ */
+export enum DiscussionStatus {
+  Open = 'open',
+  // Someone is expected to reply; the discussion stays among the active ones.
+  Waiting = 'waiting',
+  Resolved = 'resolved'
+}
+
+/**
  * A discussion thread attached to an arbitrary platform object
  * (e.g. a Card). Unlike a Channel, this is not a Space.
  *
@@ -63,8 +75,7 @@ export interface Channel extends ChunterSpace {
  */
 export interface Discussion extends AttachedDoc {
   name?: string
-  // A resolve flag rather than a status: customizable statuses/tags are out of scope for discussions.
-  resolved: boolean
+  status: DiscussionStatus
   members: AccountUuid[]
   // An optional document of the owner (e.g. an attachment) the discussion is about.
   linkedTo?: Ref<Doc>
@@ -164,7 +175,8 @@ export default plugin(chunterId, {
     ChunterBrowser: '' as Asset,
     Copy: '' as Asset,
     Messages: '' as Asset,
-    Bookmarks: '' as Asset
+    Bookmarks: '' as Asset,
+    Waiting: '' as Asset
   },
   component: {
     DmHeader: '' as AnyComponent,
@@ -224,10 +236,15 @@ export default plugin(chunterId, {
     AttachedTo: '' as IntlString,
     NotAttached: '' as IntlString,
     MarkAsResolved: '' as IntlString,
+    MarkAsWaitingForFeedback: '' as IntlString,
+    ClearWaitingStatus: '' as IntlString,
+    WaitingForFeedback: '' as IntlString,
     ReopenDiscussion: '' as IntlString,
     HideResolvedDiscussions: '' as IntlString,
     DiscussionResolvedMessage: '' as IntlString,
     DiscussionReopenedMessage: '' as IntlString,
+    DiscussionWaitingMessage: '' as IntlString,
+    DiscussionWaitingClearedMessage: '' as IntlString,
     ParticipantsCount: '' as IntlString,
     ConvertToPrivate: '' as IntlString,
     DirectNotificationTitle: '' as IntlString,

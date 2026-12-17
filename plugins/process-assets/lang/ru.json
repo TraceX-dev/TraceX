@@ -241,6 +241,7 @@
     "SelectFromText": "Выбор из текста",
     "AskSubclass": "Спросить подкласс",
     "AskRequired": "Запросить все обязательные поля",
+    "AskAllFields": "Запросить все поля",
     "TextFromIdentifier": "Текст из идентификатора",
     "TableFromRelation": "Таблица из связи",
     "DiagnosticTitle": "Что удерживает процесс",

@@ -15,7 +15,9 @@
 <script lang="ts">
   import type { AnyAttribute, Doc, DocumentQuery } from '@hcengineering/core'
   import { type Process, type ProcessFunction, type SelectedContext } from '@hcengineering/process'
+  import { Component } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
+  import plugin from '../../plugin'
   import { getContextFunctionReduce } from '../../utils'
   import FilterEditor from '../transformEditors/FilterEditor.svelte'
 
@@ -27,6 +29,11 @@
 
   const dispatch = createEventDispatcher()
   const filterProps = { ...((props.query ?? {}) as DocumentQuery<Doc>), $sort: props.$sort }
+  let selectionSpace = typeof props.selectionSpace === 'string' ? props.selectionSpace : undefined
+
+  function changeSelectionSpace (event: CustomEvent<string | undefined>): void {
+    selectionSpace = event.detail
+  }
 
   function close (event: CustomEvent<Record<string, unknown> | undefined>): void {
     if (event.detail != null) {
@@ -35,7 +42,12 @@
         type: 'function',
         func: context._id,
         key: target.name,
-        props: { _class, query, ...($sort == null ? {} : { $sort }) },
+        props: {
+          _class,
+          query,
+          ...($sort == null ? {} : { $sort }),
+          ...(selectionSpace === undefined ? {} : { selectionSpace })
+        },
         sourceFunction: getContextFunctionReduce(context, target)
       })
     }
@@ -51,4 +63,12 @@
   allowSorting
   excludedKeys={['space']}
   on:close={close}
-/>
+>
+  <div slot="before-filters" class="editor-grid mb-4">
+    <Component
+      is={plugin.component.SelectionSpaceEditor}
+      props={{ process, value: selectionSpace }}
+      on:change={changeSelectionSpace}
+    />
+  </div>
+</FilterEditor>

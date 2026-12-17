@@ -237,6 +237,7 @@
     "RequiredSlots": "Požadované sloty",
     "Bindings": "Vazby",
     "AskRequired": "zeptat se na prázdná povinná pole",
+    "AskAllFields": "Vyžádat všechna pole",
     "TableFromRelation": "Tabulka z vazby",
     "DiagnosticTitle": "What is the process waiting for?",
     "DiagnosticLastChecked": "Last checked",

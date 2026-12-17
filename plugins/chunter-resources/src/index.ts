@@ -44,6 +44,7 @@ import DmHeader from './components/DmHeader.svelte'
 import DmPresenter from './components/DmPresenter.svelte'
 import EditChannel from './components/EditChannel.svelte'
 import ChatMessageNotificationLabel from './components/notification/ChatMessageNotificationLabel.svelte'
+import DiscussionNotificationLabel from './components/notification/DiscussionNotificationLabel.svelte'
 import JoinChannelNotificationPresenter from './components/notification/JoinChannelNotificationPresenter.svelte'
 import ThreadNotificationPresenter from './components/notification/ThreadNotificationPresenter.svelte'
 import ThreadMessagePresenter from './components/threads/ThreadMessagePresenter.svelte'
@@ -104,8 +105,9 @@ import {
 import {
   canDeleteDiscussionAction,
   canManageDiscussionAction,
+  canSetDiscussionWaitingAction,
   hideResolvedDiscussions,
-  setDiscussionResolvedAction
+  setDiscussionStatusAction
 } from './discussion-actions'
 
 export { default as ChannelEmbeddedContent } from './components/ChannelEmbeddedContent.svelte'
@@ -197,6 +199,7 @@ export default async (): Promise<Resources> => ({
     DirectIcon,
     ChannelIcon,
     ChatMessageNotificationLabel,
+    DiscussionNotificationLabel,
     ThreadNotificationPresenter,
     ThreadMessagePreview,
     ChatMessagePreview,
@@ -224,6 +227,7 @@ export default async (): Promise<Resources> => ({
     HideResolvedDiscussions: hideResolvedDiscussions,
     CanDeleteDiscussion: canDeleteDiscussionAction,
     CanManageDiscussion: canManageDiscussionAction,
+    CanSetDiscussionWaiting: canSetDiscussionWaitingAction,
     GetChunterNotificationStore: getChunterNotificationStore,
     GetDmName: getDmName,
     GetFragment: getTitle,
@@ -249,7 +253,7 @@ export default async (): Promise<Resources> => ({
     LocationDataResolver: locationDataResolver
   },
   actionImpl: {
-    SetDiscussionResolved: setDiscussionResolvedAction,
+    SetDiscussionStatus: setDiscussionStatusAction,
     ArchiveChannel,
     UnarchiveChannel,
     ConvertDmToPrivateChannel,

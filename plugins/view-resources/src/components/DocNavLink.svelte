@@ -1,11 +1,12 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
 // obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
 //
-// Unless required bgetObjectLinkFragmentr agreed to in writing, software
+// Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 //
@@ -42,14 +43,16 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
 
-  let broken: boolean = false
+  let documentMissing = false
+  let linkFailed = false
+  let requestId = 0
 
   let _disabled = disabled || $restrictionStore.disableNavigation
   $: _disabled = disabled || $restrictionStore.disableNavigation
 
   $: if (object?._class != null && object?._id != null && hierarchy.hasClass(object?._class)) {
     docQuery.query(object?._class, { _id: object?._id }, (r) => {
-      broken = r.shift() === undefined
+      documentMissing = r.shift() === undefined
     })
   }
 
@@ -58,24 +61,41 @@
       ? '#' + getPanelURI(component, object._id, Hierarchy.mixinOrClass(object), 'content')
       : undefined
 
-  async function getHref (object: Doc): Promise<void> {
-    if (_disabled) {
-      href = undefined
-      return
-    }
+  async function getHref (object: Doc): Promise<string> {
     const panelComponent = hierarchy.classHierarchyMixin(object._class, view.mixin.ObjectPanel)
     const comp = panelComponent?.component ?? component
     const loc = await getObjectLinkFragment(hierarchy, object, props, comp)
     const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
 
-    href = query
+    return query
       ? `${concatLink(frontUrl, locationToUrl(loc))}?${new URLSearchParams(query).toString()}`
       : concatLink(frontUrl, locationToUrl(loc))
   }
 
-  $: if (object !== undefined) getHref(object)
+  async function updateHref (doc: Doc | undefined, disabled: boolean): Promise<void> {
+    const request = ++requestId
+    if (doc === undefined || disabled) {
+      href = undefined
+      linkFailed = false
+      return
+    }
 
-  function onBrokenLinkClick (event: MouseEvent): void {
+    try {
+      const url = await getHref(doc)
+      if (request !== requestId) return
+      href = url
+      linkFailed = false
+    } catch {
+      if (request !== requestId) return
+      href = undefined
+      linkFailed = true
+    }
+  }
+
+  $: void updateHref(object, _disabled)
+  $: broken = documentMissing || linkFailed
+
+  function onBrokenLinkClick (): void {
     showPopup(MessageBox, {
       label: presentation.string.UnableToFollowMention,
       message: presentation.string.AccessDenied,

@@ -284,7 +284,7 @@ async function checkToDoResult (control: ProcessControl, record: ProcessMessage,
   const todo = record.context.todo as ProcessToDo
   if (todo === undefined) return
   if (todo.results == null) return
-  const results = todo.results.filter((it) => it.key != null)
+  const results = todo.results.filter((it) => it.key != null && execution.context[it._id] !== undefined)
   if (results.length === 0) return
   const res = await executeResultSet(control, results, execution)
   if (!isError(res)) {

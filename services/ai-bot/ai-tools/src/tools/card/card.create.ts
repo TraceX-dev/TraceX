@@ -19,6 +19,7 @@ import card, { type Card, type CardSpace, type MasterTag, type Tag } from '@hcen
 import core, {
   fillDefaults,
   generateId,
+  isAttributeVisible,
   MarkupBlobRef,
   type AnyAttribute,
   type Class,
@@ -128,6 +129,7 @@ export const cardCreateTool = createTool({
     `Read ${cardMasterTagDetailsTool.name} first. Use values from the request or reliably determined from the request and ` +
     'lookups. Omit card attributes to use their configured defaults. A nonempty default, including false or 0, ' +
     'can satisfy a field marked required. Leave unspecified optional fields empty or at their defaults. ' +
+    'A field with a Show when filter is required only when the filter matches the draft. ' +
     'Ask one question for all unresolved required fields and any ambiguous values explicitly requested by the user. ' +
     'For an ambiguous Select, include up to three matching options. Never invent values or use placeholders. ' +
     'If missing_required_fields is returned, ask about all fields in error.details.missingFields together. ' +
@@ -276,9 +278,13 @@ async function findMissingCreateFields (
   title: string,
   attributes: AttributeUpdate[]
 ): Promise<MissingCreateField[]> {
-  const values = new Map(attributes.map(({ key, value }) => [key, value]))
+  const values = Object.fromEntries(attributes.map(({ key, value }) => [key, value]))
+  const draftData: Partial<Card> = { ...values, title, _class: masterTagId }
+  const draft = draftData as Card
+  fillDefaults(hierarchy, draft, masterTagId)
   const missing = Array.from(getRequiredCardCreateAttributes(hierarchy, masterTagId)).filter(([key, attr]) => {
-    const value: unknown = values.get(key)
+    if (!isAttributeVisible(hierarchy, attr, draft)) return false
+    const value: unknown = Object.hasOwn(values, key) ? values[key] : undefined
     return !isCreateFieldFilled(hierarchy, attr, value === undefined ? attr.defaultValue : value)
   })
 

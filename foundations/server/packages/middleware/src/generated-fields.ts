@@ -53,6 +53,7 @@ import {
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
 import { createHash } from 'node:crypto'
+import { getVersionSources } from './versioning'
 
 const COUNTER_NAMESPACE = 'compound-identifier.counter'
 const CLAIM_NAMESPACE = 'compound-identifier.claim'
@@ -146,6 +147,7 @@ class GeneratedFieldsMiddleware extends BaseMiddleware {
 
     const release = await this.lockWrites(work)
     try {
+      const versions = getVersionSources(txes)
       const documents = new Map<Ref<Doc>, Doc | undefined>()
       const originals = new Map<Ref<Doc>, Doc | undefined>()
       const writes: Tx[] = []
@@ -168,7 +170,13 @@ class GeneratedFieldsMiddleware extends BaseMiddleware {
         if (after === undefined) continue
         if (!originals.has(cud.objectId)) originals.set(cud.objectId, before)
         if (lastWrites.get(cud.objectId) === tx) {
-          const changes = await this.generateIdentifiers(ctx, cud, originals.get(cud.objectId), after)
+          const changes = await this.generateIdentifiers(
+            ctx,
+            cud,
+            originals.get(cud.objectId),
+            after,
+            versions.get(cud.objectId)
+          )
           this.writeChanges(cud, after, changes, writes)
         }
         documents.set(cud.objectId, after)
@@ -308,22 +316,23 @@ class GeneratedFieldsMiddleware extends BaseMiddleware {
     ctx: MeasureContext<SessionData>,
     tx: TxCUD<Doc>,
     before: Doc | undefined,
-    after: Doc
+    after: Doc,
+    versionSource: Doc | undefined
   ): Promise<Map<string, FormulaValue | null>> {
     const changes = new Map<string, FormulaValue | null>()
     const scopes = this.fieldScopes(after)
-    const previous = (attr: AnyAttribute): FormulaValue | undefined =>
-      before === undefined ? undefined : formulaValue(getObjectValue(this.fieldPath(attr), before))
+    const readPrevious = (doc: Doc | undefined, attr: AnyAttribute): FormulaValue | undefined =>
+      doc === undefined ? undefined : formulaValue(getObjectValue(this.fieldPath(attr), doc))
 
     for (const { owned } of scopes) {
       for (const attr of owned) {
-        if (attr.formula != null) this.setChange(after, changes, attr, previous(attr) ?? null)
+        if (attr.formula != null) this.setChange(after, changes, attr, readPrevious(before, attr) ?? null)
       }
     }
     for (const { attributes, owned } of scopes) {
       for (const attr of owned) {
         if (attr.identifierFormat == null || attr.type._class !== core.class.TypeIdentifier) continue
-        const assigned = previous(attr)
+        const assigned = readPrevious(before ?? versionSource, attr)
         if (typeof assigned === 'string' && assigned.length > 0) {
           this.setChange(after, changes, attr, assigned)
           continue

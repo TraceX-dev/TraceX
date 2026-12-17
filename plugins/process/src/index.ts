@@ -175,6 +175,7 @@ export interface ProcessToDo extends ToDo {
   input?: Record<string, any>
   field?: string
   askRequired?: boolean
+  askAllFields?: boolean
   group?: string
   completionMode?: 'any' | 'all'
 }
@@ -228,6 +229,8 @@ export interface UserResult {
   name: string
   key?: string
   type: Type<any>
+  /** Defaults to true for existing results. */
+  required?: boolean
   selectionSpace?: string // Space reference or serialized process context
   excludeRelation?: SelectionRelation
 }

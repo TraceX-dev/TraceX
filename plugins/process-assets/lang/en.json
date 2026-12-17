@@ -241,6 +241,7 @@
     "SelectFromText": "Select from text",
     "AskSubclass": "Ask subclass",
     "AskRequired": "Ask all required fields",
+    "AskAllFields": "Ask for all fields",
     "TextFromIdentifier": "Text from identifier",
     "TableFromRelation": "Table from relation",
     "DiagnosticTitle": "What is the process waiting for?",

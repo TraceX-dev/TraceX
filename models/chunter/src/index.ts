@@ -136,6 +136,11 @@ export function createModel (builder: Builder): void {
 
   builder.mixin(chunter.class.Discussion, core.class.Class, activity.mixin.ActivityDoc, {})
 
+  // A direct message belongs to its participants: any of them may change it, e.g. convert it to a private channel.
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, core.mixin.MemberManagedSpace, {
+    managedByMembers: true
+  })
+
   // Object access (foundations/server/docs/object-access-control.md).
   builder.mixin(chunter.class.Discussion, core.class.Class, core.mixin.ClassAccessPolicy, {
     membersField: 'members',

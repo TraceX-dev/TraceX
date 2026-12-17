@@ -16,10 +16,11 @@
   import card from '@hcengineering/card'
   import core, { type Class, type Doc, type Enum, type Ref } from '@hcengineering/core'
   import marketplace, { TAG_PACKAGE_PARENT } from '@hcengineering/marketplace'
-  import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
-  import { getClient } from '@hcengineering/presentation'
+  import { getEmbeddedLabel, type Asset, type IntlString } from '@hcengineering/platform'
+  import { getClient, IconWithEmoji } from '@hcengineering/presentation'
   import process, { type AuthoringNativeDocument } from '@hcengineering/process'
   import { Breadcrumbs, Icon, IconLink, Label, NavItem } from '@hcengineering/ui'
+  import view from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import {
     draftDefinitionLabel,
@@ -48,13 +49,24 @@
     return draftDefinitionLabel(local?.label ?? hierarchy.findClass(id as Ref<Class<Doc>>)?.label, id)
   }
 
+  function definitionIcon (doc: AuthoringNativeDocument): { icon: Asset | typeof IconWithEmoji, iconProps?: object } {
+    const fallback = doc._class === card.class.Tag ? card.icon.Tag : card.icon.MasterTag
+    if (doc.icon === view.ids.IconWithEmoji) {
+      const color = doc.color
+      if (typeof color === 'string' || typeof color === 'number' || Array.isArray(color)) {
+        return { icon: IconWithEmoji, iconProps: { icon: color } }
+      }
+      return { icon: fallback }
+    }
+    return { icon: typeof doc.icon === 'string' ? (doc.icon as Asset) : fallback }
+  }
+
   $: definition = item.definition
-  $: icon = definition._class === card.class.Tag ? card.icon.Tag : card.icon.MasterTag
   $: breadcrumbs = [
     ...(typeof definition.extends === 'string' && definition.extends !== card.class.Card
       ? [{ id: definition.extends, label: classLabel(definition.extends, cards) }]
       : []),
-    { id: definition._id, label: draftDefinitionLabel(definition.label, definition._id), icon }
+    { id: definition._id, label: draftDefinitionLabel(definition.label, definition._id), ...definitionIcon(definition) }
   ]
   $: groups = draftFieldGroups(item, cards, hierarchy)
   $: tags = cards.filter(({ definition: tag }) => tag._class === card.class.Tag && tag.extends === definition._id)
@@ -143,7 +155,7 @@
       <div class="hulyTableAttr-content link-list">
         {#each tags as { definition: tag } (tag._id)}
           <NavItem
-            icon={card.icon.Tag}
+            {...definitionIcon(tag)}
             label={draftDefinitionLabel(tag.label, tag._id)}
             on:click={() => dispatch('type', tag._id)}
           />

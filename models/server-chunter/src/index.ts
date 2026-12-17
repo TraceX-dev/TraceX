@@ -136,11 +136,11 @@ export function createModel (builder: Builder): void {
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {
-    trigger: serverChunter.trigger.OnDiscussionResolvedChanged,
+    trigger: serverChunter.trigger.OnDiscussionStatusChanged,
     txMatch: {
       _class: core.class.TxUpdateDoc,
       objectClass: chunter.class.Discussion,
-      'operations.resolved': { $exists: true }
+      'operations.status': { $exists: true }
     }
   })
 

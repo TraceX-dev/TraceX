@@ -242,6 +242,7 @@
     "RequiredSlots": "必需槽",
     "Bindings": "绑定",
     "AskRequired": "询问必需字段",
+    "AskAllFields": "请求填写所有字段",
     "TableFromRelation": "来自关系的表格",
     "DiagnosticTitle": "What is the process waiting for?",
     "DiagnosticLastChecked": "Last checked",

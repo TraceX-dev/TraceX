@@ -27,6 +27,7 @@ import {
   type Class,
   type ClassPermission,
   type GuestAssigneePolicy,
+  type MemberManagedSpace,
   type CollectionSize,
   type Doc,
   type Permission,
@@ -251,6 +252,12 @@ export class TClassPermission extends TPermission implements ClassPermission {
 @UX(getEmbeddedLabel("All spaces' type")) // TODO: add icon?
 export class TSpacesTypeData extends TSpace implements RolesAssignment {
   [key: Ref<Role>]: AccountUuid[]
+}
+
+// Declared on a class of spaces (e.g. direct messages by the chunter model), read by SpaceSettingsMiddleware.
+@Mixin(core.mixin.MemberManagedSpace, core.class.Class)
+export class TMemberManagedSpace extends TClass implements MemberManagedSpace {
+  managedByMembers!: boolean
 }
 
 @Mixin(core.mixin.TxAccessLevel, core.class.Class)
