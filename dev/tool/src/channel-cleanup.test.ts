@@ -402,6 +402,57 @@ describe('Channel cleanup', () => {
     expect(result.issues.join('\n')).toContain('default workspace channel')
   })
 
+  describe('default channels', () => {
+    const GENERAL = 'chunter:space:General'
+
+    function withGeneral (): WorkspaceClient {
+      const client = new WorkspaceClient()
+      const general = doc(GENERAL, chunter.class.Channel, core.space.Space, {
+        name: 'general',
+        archived: false,
+        private: false,
+        members: ['user-1']
+      })
+      client.add(general)
+      client.add(attached('msg-general', chunter.class.ChatMessage, GENERAL, general, 'messages', { message: SECRET }))
+      return client
+    }
+
+    it('removes a default channel selected by ID only with the explicit option', async () => {
+      const client = withGeneral()
+      const ops = client.operations()
+      const refused = await createChannelCleanupPlan(ops, WORKSPACE, parseChannelCleanupSelection(GENERAL))
+      expect(refused.issues.join()).toContain('--allow-default-channels')
+      const result = await createChannelCleanupPlan(
+        ops,
+        WORKSPACE,
+        parseChannelCleanupSelection(GENERAL, undefined, true)
+      )
+      expect(result.issues).toEqual([])
+      expect(result.selection).toEqual({ ids: [GENERAL], names: [], allowDefaultChannels: true })
+      const saved = parseChannelCleanupPlan(JSON.parse(JSON.stringify(result)))
+      expect(saved.selection.allowDefaultChannels).toBe(true)
+      await applyChannelCleanupPlan(ops, WORKSPACE, saved, OPTIONS)
+      expect(client.stored.has(GENERAL)).toBe(false)
+      expect(client.stored.has('msg-general')).toBe(false)
+      expect(client.stored.has('channel-a')).toBe(true)
+    })
+
+    it('keeps refusing a default channel selected by name', async () => {
+      const result = await createChannelCleanupPlan(
+        withGeneral().operations(),
+        WORKSPACE,
+        parseChannelCleanupSelection('chunter:space:Random', 'general', true)
+      )
+      expect(result.issues.join()).toContain(`${GENERAL} is a default workspace channel`)
+    })
+
+    it('rejects the option without a default channel ID and keeps old plan digests', async () => {
+      expect(() => parseChannelCleanupSelection('channel-a', undefined, true)).toThrow('--allow-default-channels')
+      expect(parseChannelCleanupSelection('channel-a')).toEqual({ ids: ['channel-a'], names: [] })
+    })
+  })
+
   it('removes everything through the transactor in batches and is idempotent', async () => {
     const client = new WorkspaceClient()
     const ops = client.operations()

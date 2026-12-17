@@ -45,7 +45,7 @@ export async function generateSurveyLocation (loc: Location, id: Ref<Survey>): P
   const doc = await client.findOne(survey.class.Survey, { _id: id }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find survey ${id}.`)
+    console.warn(`Could not find survey ${id}.`)
     return undefined
   }
 
@@ -72,7 +72,7 @@ export async function generatePollLocation (loc: Location, id: Ref<Poll>): Promi
   const doc = await client.findOne(survey.class.Poll, { _id: id }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find poll ${id}.`)
+    console.warn(`Could not find poll ${id}.`)
     return undefined
   }
 

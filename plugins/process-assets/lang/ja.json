@@ -242,6 +242,7 @@
     "RequiredSlots": "必須スロット",
     "Bindings": "バインディング",
     "AskRequired": "必須フィールドを尋ねる",
+    "AskAllFields": "すべてのフィールドの入力を求める",
     "TableFromRelation": "リレーションからのテーブル",
     "DiagnosticTitle": "What is the process waiting for?",
     "DiagnosticLastChecked": "Last checked",

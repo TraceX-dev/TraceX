@@ -17,6 +17,17 @@ import { type MeasureContext } from '@hcengineering/core'
 import { ApiError } from '@hcengineering/server-core'
 import { jsonToPmNode, type MarkupNode } from '@hcengineering/text'
 
+/** Highest heading level of the editor. */
+const MAX_HEADING_LEVEL = 6
+
+/**
+ * Heading levels the target document numbers by itself, as sent by the client: an integer from
+ * 0 to 6. Anything else means none, so that every heading number is imported as text.
+ */
+export function parseNumberedHeadingLevels (value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_HEADING_LEVEL ? value : 0
+}
+
 /**
  * Reject imported markup that does not fit the editor schema.
  *

@@ -96,7 +96,7 @@ export async function generateFolderLocation (loc: Location, id: Ref<Folder>): P
   const doc = await client.findOne(drive.class.Folder, { _id: id }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find folder ${id}.`)
+    console.warn(`Could not find folder ${id}.`)
     return undefined
   }
 
@@ -121,7 +121,7 @@ export async function generateFileLocation (loc: Location, id: Ref<File>): Promi
   const doc = await client.findOne(drive.class.File, { _id: id }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find file ${id}.`)
+    console.warn(`Could not find file ${id}.`)
     return undefined
   }
 
@@ -149,7 +149,7 @@ export async function generateDriveLocation (loc: Location, id: Ref<Drive>): Pro
   const doc = await client.findOne(drive.class.Drive, { _id: id }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find drive ${id}.`)
+    console.warn(`Could not find drive ${id}.`)
     return undefined
   }
 

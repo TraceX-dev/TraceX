@@ -101,26 +101,26 @@
     dispatch('change', step)
   }
   $: completeAll = params.completionMode === 'all'
-  $: if (completeAll && ((step.results?.length ?? 0) > 0 || params.askRequired === true)) {
+  $: if (
+    completeAll &&
+    ((step.results?.length ?? 0) > 0 || params.askRequired === true || params.askAllFields === true)
+  ) {
     clearResults()
   }
 
   function clearResults (): void {
     step.results = []
     params.askRequired = false
+    params.askAllFields = false
     step.params = params
     dispatch('change', step)
   }
 
-  let askRequired = params.askRequired ?? false
-  $: askRequired = params.askRequired ?? false
-
-  function changeAskRequired (e: CustomEvent<boolean>): void {
-    if (e.detail !== undefined) {
-      params.askRequired = e.detail
-      step.params = params
-      dispatch('change', step)
-    }
+  function changeRequestedFields (mode: 'required' | 'all', on: boolean): void {
+    params.askRequired = on && mode === 'required'
+    params.askAllFields = on && mode === 'all'
+    step.params = params
+    dispatch('change', step)
   }
 </script>
 
@@ -174,7 +174,16 @@
     <div>
       <Label label={plugin.string.AskRequired} />
     </div>
-    <Toggle on={askRequired} on:change={changeAskRequired} />
+    <Toggle
+      on={params.askRequired === true && params.askAllFields !== true}
+      on:change={(e) => changeRequestedFields('required', e.detail)}
+    />
+  </div>
+  <div class="grid">
+    <div>
+      <Label label={plugin.string.AskAllFields} />
+    </div>
+    <Toggle on={params.askAllFields === true} on:change={(e) => changeRequestedFields('all', e.detail)} />
   </div>
   <div class="divider" />
   <ResultsEditor {process} result={step.results} on:change={changeResults} />

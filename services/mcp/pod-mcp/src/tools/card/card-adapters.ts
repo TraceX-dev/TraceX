@@ -14,8 +14,19 @@
 import { toolFail, type PlatformContext } from '@hcengineering/ai-core'
 import type { tools } from '@hcengineering/ai-tools'
 import card, { type Card, type MasterTag, type Tag } from '@hcengineering/card'
-import core, { toRank, type Association, type Class, type Doc, type Hierarchy, type Ref } from '@hcengineering/core'
+import core, {
+  toRank,
+  type Association,
+  type Class,
+  type Doc,
+  type DocumentQuery,
+  type Hierarchy,
+  type IdentifierFormat,
+  type Ref
+} from '@hcengineering/core'
 import view from '@hcengineering/view'
+import { VISIBLE_IF_PROPERTY } from './field-visibility'
+import { IDENTIFIER_FORMAT_SCHEMA } from './identifier-field'
 import { getTagDisplayName, resolveTagSelections } from './tag-selection'
 
 type CardTool = (typeof tools)[number]
@@ -34,6 +45,9 @@ interface FieldDetails {
 interface FieldSettings extends FieldDetails {
   showInForm: boolean
   showInCreate: boolean
+  automationOnly: boolean
+  visibleIf: DocumentQuery<Doc> | null
+  identifierFormat?: IdentifierFormat
   mandatory: boolean
   rank?: string
 }
@@ -74,10 +88,22 @@ function fieldSettingsSchema (schema: { items: OutputObjectSchema }): { items: O
         ...schema.items.properties,
         showInForm: { type: 'boolean', description: 'Configured value of Show in public form.' },
         showInCreate: { type: 'boolean', description: 'Configured value of Show when creating a card.' },
+        automationOnly: { type: 'boolean', description: 'Configured value of Automation only.' },
+        visibleIf: VISIBLE_IF_PROPERTY,
+        identifierFormat: IDENTIFIER_FORMAT_SCHEMA,
         mandatory: { type: 'boolean', description: 'Configured Mandatory flag in field settings.' },
         rank: { type: 'string', description: 'Field sort rank, including the fallback for older fields.' }
       },
-      required: [...new Set([...(schema.items.required ?? []), 'showInForm', 'showInCreate', 'mandatory'])]
+      required: [
+        ...new Set([
+          ...(schema.items.required ?? []),
+          'showInForm',
+          'showInCreate',
+          'automationOnly',
+          'visibleIf',
+          'mandatory'
+        ])
+      ]
     }
   }
 }
@@ -90,6 +116,9 @@ function describeFields (hierarchy: Hierarchy, fields: FieldDetails[]): FieldSet
         ...field,
         showInForm: attribute?.showInForm === true,
         showInCreate: attribute?.showInCreate === true,
+        automationOnly: attribute?.automationOnly === true,
+        visibleIf: attribute?.visibleIf ?? null,
+        ...(attribute?.identifierFormat == null ? {} : { identifierFormat: attribute.identifierFormat }),
         mandatory: attribute?.required === true,
         rank: attribute?.rank ?? toRank(attribute?._id)
       }
@@ -149,7 +178,7 @@ function adaptCardTypeDetails (tool: CardTool): CardTool {
   const { attributes, tags } = outputSchema.properties
   return {
     ...tool,
-    description: `${tool.description} Includes icons, tag parents, ordered fields with Mandatory and visibility settings, and relation association IDs.`,
+    description: `${tool.description} Includes icons, tag parents, ordered fields with Mandatory, Automation only and Show when settings, and relation association IDs.`,
     outputSchema: {
       ...outputSchema,
       properties: {

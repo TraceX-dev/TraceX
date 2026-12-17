@@ -50,7 +50,7 @@ async function generateProjectLocation (
   const doc = await client.findOne(testManagement.class.TestProject, { _id: project }, { showArchived: true })
   if (doc === undefined) {
     accessDeniedStore.set(true)
-    console.error(`Could not find test project ${project}.`)
+    console.warn(`Could not find test project ${project}.`)
     return undefined
   }
 
