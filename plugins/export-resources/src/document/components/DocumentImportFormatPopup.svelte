@@ -19,6 +19,8 @@
 
   export let value: Doc | Doc[]
   export let width: 'medium' | 'large' | 'full' = 'medium'
+  // Heading levels the target document numbers by itself; set by the action (see `importDocumentContent`).
+  export let numberedHeadingLevels: number = 0
 
   const dispatch = createEventDispatcher()
   const doc = Array.isArray(value) ? value[0] : value
@@ -39,7 +41,7 @@
     on:close={(evt) => {
       const format = evt.detail
       if (typeof format === 'string' && doc !== undefined) {
-        void importDocumentContent(doc, format)
+        void importDocumentContent(doc, format, { numberedHeadingLevels })
       }
       dispatch('close')
     }}

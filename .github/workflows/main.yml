@@ -792,6 +792,11 @@ jobs:
     needs: build
     runs-on: macos-latest
     timeout-minutes: 120
+    # Stable OIDC subject for Azure federated credential: repo:<org>/<repo>:environment:release
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # OIDC login to Azure for Windows code signing
     steps:
       - uses: actions/checkout@v7
         with:
@@ -847,8 +852,24 @@ jobs:
           security import $CERTIFICATE_PATH -P "$DEV_ID_P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
           security list-keychain -d user -s $KEYCHAIN_PATH
+      - name: Install jsign
+        run: brew install jsign
+      - name: Azure login for Windows code signing
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Acquire Azure signing token
+        # The GitHub OIDC assertion behind `az login` expires after ~5 minutes, so the
+        # signing token must be requested right away; later `az` calls reuse the cached
+        # access token (valid for about an hour, hence the Windows build runs first).
+        run: az account get-access-token --resource https://codesigning.azure.net --output none
       - name: Build distribution's
         env:
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_APP_PASS: ${{ secrets.APPLE_ID_APP_PASS }}
           TEAM_ID: ${{ secrets.TEAM_ID }}
@@ -863,8 +884,8 @@ jobs:
             dist_command=dist
             signed_command=dist-signed
           fi
+          AZURE_SIGNING=true node ../common/scripts/install-run-rushx.js "$dist_command" --windows --x64 --arm64
           node ../common/scripts/install-run-rushx.js "$dist_command" --linux --x64
-          node ../common/scripts/install-run-rushx.js "$dist_command" --windows --x64 --arm64
           node ../common/scripts/install-run-rushx.js "$signed_command" --macos --x64 --arm64
           ./scripts/copy-publish-artifacts.sh ${{ env.PublishTempFolder}} "$variant"
       - name: Publish distribution assets and version

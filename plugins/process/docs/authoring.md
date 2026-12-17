@@ -539,11 +539,13 @@ Standalone imports generate fresh graph/action/result/context identities. Card m
 
 ### Card identifier prefixes
 
+In a sequential card ID example such as `CH-XXX`, repeated `X` characters usually stand for digits. Use their count as the minimum width unless the user requests a different format. For example, `CH-XXX` yields `CH-001`, `CH-002`, and eventually `CH-1000`. For a prefix alone, use an unpadded counter such as `CH-1` and `CH-2`.
+
 For a request such as “ID = CCR- plus an incrementing number”, declare a card module with `kind: card`. In the card type's `fields`, use `type: {class: core.TypeIdentifier, of: change_request_sequence}`. The `of` value is the block name of the sequence declared in the top-level `sequences` map. That block represents a `CustomSequence` in `core:space:Workspace` with `attachedTo: core:class:CustomSequence`, `prefix: CCR`, and `sequence: 0`. The server adds the hyphen and fills the ID field when a new card is created without a supplied value. The card's internal `_id` is generated separately.
 
 Read [`change-request.card.yaml`](./examples/change-request.card.yaml) for a complete definition. Through MCP, request `example:change-request.card.yaml` from `package_authoring_guide`, then submit the adapted module to `package_validate`. Check the sequence's `prefix` and the field's `type.of` in the returned YAML before saving the private draft with `package_save_draft`. A new Marketplace installation starts its own counter at zero. After installation through the UI, create two cards and check that the ID field shows `CCR-1` and `CCR-2`.
 
-A standalone process (`kind: process`) can read the Identifier field configured on its destination card type. For an already installed type, use the Identifier field editor in TraceX to configure the prefix. The field types listed by `card_type_add_field` apply to direct workspace edits through that tool.
+A standalone process (`kind: process`) can read the Identifier field configured on its destination card type. On an installed type, use the Identifier field editor or MCP. Pass `type: {"kind":"identifier","template":"CH-{counter}"}` to `card_type_add_field` for plain numbering or use `CH-{counter:3}` for a three-digit minimum. Omit `groupBy` for a single series. Use `card_type_set_field_identifier_format` for an unconfigured or compound custom Identifier. The same template works in a card module's `identifierFormat` when padded numbering is needed.
 
 ### Calculated fields and compound identifiers
 
@@ -784,7 +786,7 @@ Use the exact `methodId` shown below. `params` values can be literals or native 
 | Method id | Parameters | Output and requirements |
 | --- | --- | --- |
 | `process:method:UpdateCard` | Nonempty object mapping stored attribute names to new values | Writes the current card. `context: null`. Attribute slots resolve to field names. Declare visible business status updates explicitly. |
-| `process:method:CreateToDo` | Required `title`, `user`; explicitly set `completionMode: "all"` or `"any"` and `withRollback`; optional `description`, `dueDate`, `field`, `askRequired` | `user` is an employee reference or an array of them. Empty recipients are an error. Publishes a task group under `Step.context._id`. In `all` mode, user results and `askRequired` are suppressed. |
+| `process:method:CreateToDo` | Required `title`, `user`; explicitly set `completionMode: "all"` or `"any"` and `withRollback`; optional `description`, `dueDate`, `field`, `askRequired`, `askAllFields` | `user` is an employee reference or an array of them. Empty recipients are an error. Publishes a task group under `Step.context._id`. |
 | `process:method:CreateAction` | Required `title`, `eventType`; optional `user`, `description` | Creates an event button for this execution and card; declared output is `process.EventButton`. `user` is one employee reference and restricts visibility in the standard card header. Pair it with `OnEvent` using the same `eventType`. This action does not collect a typed card-selection result. |
 | `process:method:CreateCard` | Catalog requires `title`, `targetClass`; runtime requires `title`, `_class` | For a fixed destination type, set both `targetClass` and `_class` to that type identity, as the action editor does. Optional `space` defaults to the execution space; ordinary stored fields are additional parameters. Publishes the new card identity. See Choosing and linking cards for limitations. |
 | `process:method:AddRelation` | Required `association`, `direction`, `_id` | `association` is an association identity; `_id` is one target card identity or an array. `direction: A` puts the target on side A and the execution card on side B; `B` reverses those sides. Existing identical relations are skipped. Publishes newly created relations. |
@@ -984,7 +986,9 @@ Use the native expressions described here and, when writing TypeScript, prefer `
 
 A context reference uses `Step.context._id` or `UserResult._id`, not `Step._id`. Runtime values can be object ids, task group ids, arrays, or typed results. Use the output shape of the selected method; a group id is not a list of assignee ids.
 
-`CreateToDo` returns a task group context. `OnToDoClose.triggerParams._id` should reference that context to wait for the correct task group. With `completionMode: "all"`, all tasks in the group must finish; the implementation suppresses task input results and `askRequired`. With `"any"`, at least one task must finish and result conditions can be checked. Specify the mode explicitly when authoring raw JSON: the catalog defaults and raw runtime fallback differ.
+`CreateToDo` returns a task group context. `OnToDoClose.triggerParams._id` should reference that context to wait for the correct task group. With `completionMode: "all"`, all tasks in the group must finish and the action skips task input results. With `"any"`, at least one task must finish and the process can check result conditions. Specify the mode explicitly when authoring raw JSON because the catalog defaults and raw runtime fallback differ.
+
+With `completionMode: "any"`, `askRequired: true` requests the required fields of the process card type or tag. `askAllFields: true` takes precedence and includes optional fields with supported editors. Hidden, locked and system-managed fields stay out of this mode, and optional fields can be left empty. Explicitly configured results take precedence when they target the same field.
 
 Typed temporary values can be declared with `SetContext` and its `Step.results`. `UpdateContext` updates an already initialized result via `contextId`; it is not a replacement for `UpdateCard`.
 

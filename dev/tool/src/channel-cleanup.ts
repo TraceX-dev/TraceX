@@ -84,6 +84,11 @@ type ReadClient = Pick<TxOperations, 'findAll' | 'getHierarchy'>
 export interface ChannelCleanupSelection {
   ids: string[]
   names: string[]
+  /**
+   * Allow the default General and Random channels when they are selected by ID. Present only when true, so plans
+   * made without the option keep their digest.
+   */
+  allowDefaultChannels?: true
 }
 
 export interface ChannelCleanupChannel {
@@ -196,10 +201,20 @@ function splitList (value: string | undefined): string[] {
   ].sort()
 }
 
-export function parseChannelCleanupSelection (ids?: string, names?: string): ChannelCleanupSelection {
+export function parseChannelCleanupSelection (
+  ids?: string,
+  names?: string,
+  allowDefaultChannels = false
+): ChannelCleanupSelection {
   const selection: ChannelCleanupSelection = { ids: splitList(ids), names: splitList(names) }
   if (selection.ids.length === 0 && selection.names.length === 0) {
     throw new Error('Select channels explicitly with --ids or --names')
+  }
+  if (allowDefaultChannels) {
+    if (!selection.ids.some((id) => PROTECTED_CHANNELS.has(id))) {
+      throw new Error('--allow-default-channels requires a default channel selected explicitly with --ids')
+    }
+    selection.allowDefaultChannels = true
   }
   return selection
 }
@@ -239,8 +254,14 @@ async function resolveChannels (
     if (channel._class !== chunter.class.Channel) {
       issues.push(`${channel._id} is a ${channel._class}, not a channel`)
     }
-    if (PROTECTED_CHANNELS.has(channel._id)) {
-      issues.push(`${channel._id} is a default workspace channel and cannot be removed by this tool`)
+    // A default channel found by name is still refused: removing one must be explicit, by ID.
+    if (
+      PROTECTED_CHANNELS.has(channel._id) &&
+      !(selection.allowDefaultChannels === true && selection.ids.includes(channel._id))
+    ) {
+      issues.push(
+        `${channel._id} is a default workspace channel; select it with --ids and --allow-default-channels to remove it`
+      )
     }
     if (Reflect.get(channel, '__migratedToCard') !== undefined) {
       issues.push(`Channel ${channel._id} was migrated to a card: its migrated messages are not covered by this tool`)
@@ -517,7 +538,7 @@ export function parseChannelCleanupPlan (value: unknown): ChannelCleanupPlanRefe
   return {
     workspaceUuid: plan.workspaceUuid as WorkspaceUuid,
     digest: plan.digest,
-    selection: parseChannelCleanupSelection(ids.join(','), names.join(',')),
+    selection: parseChannelCleanupSelection(ids.join(','), names.join(','), selection.allowDefaultChannels === true),
     removals: plan.removals.map((entry) => {
       const removal = record(entry)
       if (typeof removal.id !== 'string' || removal.id === '' || typeof removal._class !== 'string') {

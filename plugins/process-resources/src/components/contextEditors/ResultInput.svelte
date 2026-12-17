@@ -110,7 +110,11 @@
 
   $: visibleResults = loading ? results : getVisibleResults(results, values, h, doc)
   $: visibilitySources = new Set(results.flatMap((result) => Object.keys(result.attribute?.visibleIf ?? {})))
-  $: canSaveValue = !loading && visibleResults.every((result) => isRequiredValueFilled(values[result._id], result.type))
+  $: canSaveValue =
+    !loading &&
+    visibleResults.every(
+      (result) => result.required === false || isRequiredValueFilled(values[result._id], result.type)
+    )
 </script>
 
 <Card
@@ -138,13 +142,15 @@
         (isNumber || result.type._class === core.class.TypeString)}
       <span
         class="labelOnPanel"
-        class:required-empty={!loading && !isRequiredValueFilled(value, result.type)}
+        class:required-empty={!loading && result.required !== false && !isRequiredValueFilled(value, result.type)}
         use:tooltip={{
           props: { text: result.name }
         }}
       >
         {result.name}
-        <span class="required-asterisk">*</span>
+        {#if result.required !== false}
+          <span class="required-asterisk">*</span>
+        {/if}
       </span>
       {#if !loading && liveInput}
         <EditBox
@@ -164,6 +170,7 @@
               size: 'large',
               width: '100%',
               justify: 'left',
+              attribute: result.attribute,
               type: result.type,
               docQuery: result.docQuery,
               value,
