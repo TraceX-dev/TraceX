@@ -234,7 +234,6 @@
       console.error('Failed to load people for mention scope', err)
       return undefined
     })
-    // Scope changed while open: reload the items
     if (reload) void updateItems(query)
   }
 

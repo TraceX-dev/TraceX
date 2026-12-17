@@ -522,7 +522,6 @@
 </script>
 
 <div class="flex-col no-print" bind:this={refContainer}>
-  <!-- The object the message is written to -->
   <WithDocScope {space} objectId={docId}>
     <input
       bind:this={inputFile}

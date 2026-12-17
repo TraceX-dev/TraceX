@@ -27,7 +27,6 @@
   export let compactMode: boolean = false
 </script>
 
-<!-- The card, wherever it is shown (panel, sidebar) -->
 <WithDocScope {doc}>
   {#if _id === doc._id}
     {#key doc._id}

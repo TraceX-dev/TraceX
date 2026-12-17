@@ -312,10 +312,8 @@ async function Move (docs: Doc | Doc[]): Promise<void> {
   showPopup(MoveView, { selected: docs }, undefined, undefined, undefined, getPopupOptions(docs))
 }
 
-/**
- * Popups of actions work with the documents the action is called for, also when it is called from the keyboard
- * and there is no element to take the scope from. Documents of different spaces give no scope.
- */
+// Scope of the documents of an action: there may be no element to take it from (keyboard).
+// Documents of different spaces give no scope.
 function getPopupOptions (doc: Doc | Doc[] | undefined): { category: string, overlay: boolean, docScope?: DocScope } {
   const docs = Array.isArray(doc) ? doc : doc !== undefined ? [doc] : []
   const options = { category: 'popup', overlay: true }

@@ -330,7 +330,6 @@ test.describe('Guest people scoped to the space', () => {
       await newIssueButton(page).click()
       const issuesPage = new IssuesPage(page)
 
-      // A popup opened from a popup: people come from the selected project.
       await issuesPage.buttonPopupCreateNewIssueProject().click()
       await issuesPage.selectMenuItem(page, projectA, true)
       await issuesPage.buttonPopupCreateNewIssueAssignee().click()

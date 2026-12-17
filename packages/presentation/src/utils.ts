@@ -371,7 +371,6 @@ export class LiveQuery {
   private reqId = 0
   unsubscribe: () => void = () => {}
   clientRecreated = false
-  // See `provideDocScope`
   private docScope: DocScope | undefined
 
   constructor (noDestroy: boolean = false) {
@@ -394,7 +393,6 @@ export class LiveQuery {
     if (!changed || this.oldClass === undefined || this.oldQuery === undefined || this.oldCallback === undefined) {
       return
     }
-    // Scope changed: rerun the query if it depends on it
     if (pipeline !== undefined && isDocScopeQuery(client.getHierarchy(), this.oldClass, this.oldQuery)) {
       this.doQuery(++this.reqId, this.oldClass, this.oldQuery, this.oldCallback, this.oldOptions)
     }

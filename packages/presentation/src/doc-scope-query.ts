@@ -27,9 +27,6 @@ export function isPeopleListQuery (query: DocumentQuery<Doc>): boolean {
   return true
 }
 
-/**
- * Limits a query for people to the given accounts, keeping its own conditions.
- */
 export function restrictPeopleQuery<T extends Doc> (
   query: DocumentQuery<T>,
   accounts: Iterable<AccountUuid>

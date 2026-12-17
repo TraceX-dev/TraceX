@@ -54,7 +54,6 @@
 
   let props: PanelProps | undefined
 
-  // Scope: the opened document
   $: objectId = props?._id as Ref<Doc> | undefined
   $: objectClass = props?._class as Ref<Class<Doc>> | undefined
 

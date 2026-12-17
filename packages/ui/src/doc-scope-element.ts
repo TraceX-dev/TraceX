@@ -62,9 +62,8 @@ export function withOuter (own: DocScope | undefined, outer: DocScope | undefine
 }
 
 /**
- * Scope of a popup: of the first provider inside that declares something (providers are given in the order
- * of their creation, outer ones first), otherwise of the opener.
- * `own` is what a provider declares itself, `scope` is the same with the scopes above it.
+ * Scope of a popup: of the first provider inside that declares something (in the order of creation),
+ * otherwise of the opener. `own` is what a provider declares itself, `scope` includes the scopes above it.
  */
 export function resolvePopupScope (
   providers: Array<{ own: DocScope | undefined, scope: DocScope | undefined }>,
@@ -135,7 +134,6 @@ export function findDocScope (element: Element | null | undefined): DocScopeStor
   const marked = element?.closest?.(`[${attribute}]`)
   if (marked == null) return undefined
   const marks = scopesByElement.get(marked) ?? []
-  // The last mark is in effect, the mark of a popup root goes before the others
   for (let i = marks.length - 1; i >= 0; i--) {
     if (marks[i].root) return marks[i].store
   }

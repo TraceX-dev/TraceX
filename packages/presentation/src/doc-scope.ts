@@ -58,10 +58,7 @@ async function getScopeSpace (client: Client, scope: DocScope): Promise<Ref<Spac
   return doc?.space
 }
 
-/**
- * Narrows a query matching `isDocScopeQuery` to the people of the scope (see `getGuestScopedAccounts`).
- * Returns the query as is when there is nothing to narrow by.
- */
+// Returns the query as is when there is nothing to narrow by
 export async function narrowQueryByDocScope<T extends Doc> (
   client: Client,
   scope: DocScope,
@@ -71,10 +68,8 @@ export async function narrowQueryByDocScope<T extends Doc> (
   return accounts !== undefined ? restrictPeopleQuery(query, accounts) : query
 }
 
-/**
- * The closest scope that gives something to narrow by: the scope itself, otherwise the enclosing ones.
- * E.g. a list row of a document from a system space falls back to the panel the list is shown in.
- */
+// The closest scope that gives something to narrow by: e.g. a list row of a document from a system space
+// falls back to the panel the list is shown in
 async function resolveGuestScope (
   client: Client,
   scope: DocScope
@@ -87,10 +82,7 @@ async function resolveGuestScope (
   return undefined
 }
 
-/**
- * The scope for `getGuestScopedAccounts`, with the space resolved by the object. Undefined for non-guests
- * and when there is nothing to narrow by.
- */
+// Undefined for non-guests and when there is nothing to narrow by
 export async function getGuestPeopleScope (
   client: Client,
   scope: DocScope | undefined

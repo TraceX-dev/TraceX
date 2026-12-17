@@ -34,7 +34,6 @@
   export let contentPanel: HTMLElement | undefined
   export let popup: CompAndProps
 
-  // Pass the opener's scope to the content and nested popups
   const docScope = hostDocScope(popup.docScope)
 
   // We should not update props after popup is created using standard mechanism,

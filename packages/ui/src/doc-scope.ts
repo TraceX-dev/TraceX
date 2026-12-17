@@ -59,7 +59,6 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
   const store: DocScopeStore =
     parent !== undefined ? derived([own, parent], ([$own, $parent]) => withOuter($own, $parent)) : own
   setContext(contextKey, store)
-  // Inside of a popup the scope of the whole popup is taken from its providers, see `hostDocScope`
   const release = getContext<DocScopeHost | undefined>(hostContextKey)?.claim(own, store)
   if (release !== undefined) onDestroy(release)
   setContext(hostContextKey, undefined)
@@ -76,9 +75,7 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
 }
 
 /**
- * For a popup root. The content gets the scope of the opener. The popup itself, i.e. the popups opened from
- * any part of it, gets the scope of the first provider inside that declares something (e.g. a create dialog
- * or its space selector), otherwise the scope of the opener. The action marks the root element.
+ * For a popup root: the content gets the scope of the opener, popups opened from it get `resolvePopupScope`.
  * Must be called during component initialization.
  * @public
  */
