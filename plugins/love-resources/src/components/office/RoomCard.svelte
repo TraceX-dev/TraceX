@@ -23,6 +23,7 @@
     ButtonIcon,
     eventToHTMLElement,
     Icon,
+    IconChevronRight,
     IconDelete,
     IconMoreH,
     IconSettings,
@@ -118,33 +119,29 @@
 
 <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
 <!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="card flex-col" tabindex="0" on:click={activate} on:keydown={onKey}>
-  <div class="flex-row-center flex-gap-2">
+<div class="card flex-row-center flex-gap-2" tabindex="0" on:click={activate} on:keydown={onKey}>
+  <div class="type flex-center flex-no-shrink">
     <Icon icon={room.type === RoomType.Audio ? love.icon.Mic : love.icon.Cam} size={'small'} />
-    <span class="title overflow-label flex-grow">{room.name}</span>
-    <div class="flex-row-center flex-gap-1 flex-no-shrink content-dark-color">
-      {#if locked}
-        <span use:tooltip={{ label: love.string.DND }}><Icon icon={love.icon.DND} size={'small'} /></span>
-      {/if}
-      {#if room.startWithTranscription}
-        <span use:tooltip={{ label: love.string.StartWithTranscription }}>
-          <Icon icon={love.icon.MeetingMinutes} size={'small'} />
-        </span>
-      {/if}
-      {#if room.startWithRecording}
-        <span use:tooltip={{ label: love.string.StartWithRecording }}>
-          <Icon icon={love.icon.Record} size={'small'} />
-        </span>
-      {/if}
-      {#if canManage}
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <div on:click|stopPropagation>
-          <ButtonIcon icon={IconMoreH} kind={'tertiary'} size={'extra-small'} on:click={showMenu} />
-        </div>
-      {/if}
-    </div>
   </div>
-  <div class="flex-between flex-gap-2 footer">
+  <div class="flex-col flex-grow min-w-0">
+    <div class="flex-row-center flex-gap-1 min-w-0">
+      <span class="title overflow-label">{room.name}</span>
+      <div class="flex-row-center flex-gap-1 flex-no-shrink content-dark-color">
+        {#if locked}
+          <span use:tooltip={{ label: love.string.DND }}><Icon icon={love.icon.DND} size={'small'} /></span>
+        {/if}
+        {#if room.startWithTranscription}
+          <span use:tooltip={{ label: love.string.StartWithTranscription }}>
+            <Icon icon={love.icon.MeetingMinutes} size={'small'} />
+          </span>
+        {/if}
+        {#if room.startWithRecording}
+          <span use:tooltip={{ label: love.string.StartWithRecording }}>
+            <Icon icon={love.icon.Record} size={'small'} />
+          </span>
+        {/if}
+      </div>
+    </div>
     <div class="flex-row-center flex-gap-2 min-w-0 caption">
       {#if people > 0}
         <span class="flex-no-shrink" use:tooltip={{ label: getEmbeddedLabel(names) }}>
@@ -173,39 +170,43 @@
         {/if}
       </span>
     </div>
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <div class="action flex-no-shrink" class:shown={people > 0} on:click|stopPropagation>
-      {#if action === 'none'}
-        <span class="content-dark-color"><Label label={love.string.NotAvailable} /></span>
-      {:else if action === 'leave'}
-        <ModernButton
-          label={love.string.LeaveRoom}
-          kind={'negative'}
-          size={'small'}
-          on:click={() => {
-            void leaveMeeting()
-          }}
-        />
-      {:else}
-        <ModernButton
-          label={action === 'join' ? love.string.Join : love.string.StartMeeting}
-          kind={action === 'join' ? 'primary' : 'secondary'}
-          size={'small'}
-          loading={busy}
-          on:click={enter}
-        />
-      {/if}
-    </div>
+  </div>
+  <!-- svelte-ignore a11y-click-events-have-key-events -->
+  <div class="action flex-row-center flex-gap-1 flex-no-shrink" class:shown={people > 0} on:click|stopPropagation>
+    {#if action === 'none'}
+      <span class="content-dark-color"><Label label={love.string.NotAvailable} /></span>
+    {:else if action === 'leave'}
+      <ModernButton
+        label={love.string.LeaveRoom}
+        kind={'negative'}
+        size={'small'}
+        on:click={() => {
+          void leaveMeeting()
+        }}
+      />
+    {:else}
+      <ModernButton
+        label={action === 'join' ? love.string.Join : love.string.StartMeeting}
+        kind={action === 'join' ? 'primary' : 'secondary'}
+        size={'small'}
+        loading={busy}
+        on:click={enter}
+      />
+    {/if}
+    {#if canManage}
+      <ButtonIcon icon={IconMoreH} kind={'tertiary'} size={'extra-small'} on:click={showMenu} />
+    {/if}
+  </div>
+  <div class="chevron flex-no-shrink content-dark-color" class:shown={people > 0}>
+    <Icon icon={IconChevronRight} size={'small'} />
   </div>
 </div>
 
 <style lang="scss">
   .card {
-    justify-content: space-between;
-    gap: var(--spacing-1);
     padding: var(--spacing-1_5) var(--spacing-2);
     min-width: 0;
-    min-height: 4.75rem;
+    min-height: 4rem;
     border: 1px solid var(--theme-divider-color);
     border-radius: var(--medium-BorderRadius);
     background-color: var(--theme-panel-color);
@@ -219,26 +220,40 @@
       box-shadow: 0 0 0 2px var(--primary-button-default);
     }
   }
+  .type {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--small-BorderRadius);
+    background-color: var(--theme-button-hovered);
+    color: var(--theme-content-color);
+  }
   .title {
     font-weight: 500;
     color: var(--theme-caption-color);
   }
-  .footer {
-    min-height: 2rem;
-  }
   .caption {
+    min-height: 1.5rem;
     font-size: 0.8125rem;
     color: var(--theme-dark-color);
   }
   .live {
     color: var(--theme-state-positive-color);
   }
-  // The action of an empty room is shown on hover or keyboard focus
+  // An empty room shows a chevron: a click opens the room. Its action replaces the chevron on hover or keyboard
+  // focus; a room with people always shows the action
   .action:not(.shown) {
-    visibility: hidden;
+    display: none;
   }
-  .card:hover .action,
-  .card:focus-within .action {
-    visibility: visible;
+  .chevron.shown {
+    display: none;
+  }
+  .card:hover,
+  .card:focus-within {
+    .action {
+      display: flex;
+    }
+    .chevron {
+      display: none;
+    }
   }
 </style>

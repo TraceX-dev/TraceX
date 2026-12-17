@@ -28,6 +28,7 @@
   import { Icon, Label, TimeSince, tooltip } from '@hcengineering/ui'
   import { openDoc } from '@hcengineering/view-resources'
 
+  import { getShortMeetingTitle } from '../../office'
   import love from '../../plugin'
 
   export let limit: number = 3
@@ -91,13 +92,7 @@
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="row flex-row-center flex-gap-3 cursor-pointer" on:click={() => open(meeting)}>
-          <div class="flex-col flex-grow min-w-0">
-            <span class="overflow-label">{meeting.title}</span>
-            <span class="ended flex-row-center flex-gap-1">
-              <Label label={love.string.Ended} />
-              <TimeSince value={meeting.meetingEnd ?? meeting.modifiedOn} />
-            </span>
-          </div>
+          <span class="title overflow-label flex-grow">{getShortMeetingTitle(meeting.title)}</span>
           {#if (meeting.transcription ?? 0) > 0}
             <span class="content-dark-color" use:tooltip={{ label: love.string.Transcription }}>
               <Icon icon={love.icon.MeetingMinutes} size={'small'} />
@@ -108,11 +103,14 @@
               <Icon icon={love.icon.Record} size={'small'} />
             </span>
           {/if}
+          <span class="time flex-no-shrink">
+            <TimeSince value={meeting.meetingEnd ?? meeting.modifiedOn} />
+          </span>
           <CombineAvatars
             _class={contact.mixin.Employee}
             items={getParticipants(meeting, collaborators, $employeeRefByAccountUuidStore)}
             size={'x-small'}
-            limit={2}
+            limit={3}
           />
         </div>
       {/each}
@@ -134,8 +132,24 @@
       border-bottom: 1px solid var(--theme-divider-color);
     }
   }
-  .ended {
-    font-size: 0.75rem;
+  .row:hover {
+    background-color: var(--theme-button-hovered);
+  }
+  .row:first-child {
+    border-radius: var(--medium-BorderRadius) var(--medium-BorderRadius) 0 0;
+  }
+  .row:last-child {
+    border-radius: 0 0 var(--medium-BorderRadius) var(--medium-BorderRadius);
+  }
+  .row:only-child {
+    border-radius: var(--medium-BorderRadius);
+  }
+  .time {
+    font-size: 0.8125rem;
     color: var(--theme-dark-color);
+  }
+  .title {
+    font-weight: 500;
+    color: var(--theme-caption-color);
   }
 </style>

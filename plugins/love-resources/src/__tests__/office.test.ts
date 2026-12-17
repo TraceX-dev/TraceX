@@ -34,6 +34,7 @@ import {
   getNextScheduled,
   getPersonState,
   getRoomAction,
+  getShortMeetingTitle,
   getSharedRooms,
   getUpcomingItems,
   isMeetingVisible,
@@ -303,5 +304,17 @@ describe('getUpcomingItems', () => {
     const events = [1, 2, 3, 4].map((it) => event(NOON + it * 60 * MINUTE))
 
     expect(getUpcomingItems(events, byId(), NOON, 3)).toHaveLength(3)
+  })
+})
+
+describe('getShortMeetingTitle', () => {
+  it('drops the date of a generated title', () => {
+    expect(getShortMeetingTitle('All hands 7 December 2026')).toEqual('All hands')
+    expect(getShortMeetingTitle('Meeting Room 1 17 December 2026')).toEqual('Meeting Room 1')
+  })
+
+  it('keeps titles given by people', () => {
+    expect(getShortMeetingTitle('Sprint planning')).toEqual('Sprint planning')
+    expect(getShortMeetingTitle('Plan for 2026')).toEqual('Plan for 2026')
   })
 })

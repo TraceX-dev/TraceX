@@ -45,7 +45,7 @@
 </script>
 
 <div class="row flex-row-center flex-gap-2" class:offline={state === 'offline'}>
-  <Avatar person={employee} {name} size={'small'} />
+  <Avatar person={employee} name={employee.name} size={'x-small'} showStatus />
   <div class="flex-col flex-grow min-w-0">
     <span class="name overflow-label">{name}</span>
     {#if state === 'busy' && roomName !== undefined}
@@ -85,7 +85,7 @@
 <style lang="scss">
   .row {
     padding: var(--spacing-0_5) 0;
-    min-height: 2.5rem;
+    min-height: 2.25rem;
 
     &.offline {
       opacity: 0.6;

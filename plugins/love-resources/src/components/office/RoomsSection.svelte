@@ -55,7 +55,7 @@
 <style lang="scss">
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(18.75rem, 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
     gap: var(--spacing-1_5);
   }
 </style>

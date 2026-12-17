@@ -24,6 +24,7 @@
     Header,
     IconAdd,
     IconCalendar,
+    Label,
     ModernButton,
     Scroller,
     SelectPopup,
@@ -115,12 +116,9 @@
     />
     <svelte:fragment slot="actions">
       {#if view === 'home'}
-        <ModernButton
-          label={love.string.AllMeetings}
-          kind={'tertiary'}
-          size={'small'}
-          on:click={() => (view = 'meetings')}
-        />
+        <button class="all-meetings" on:click={() => (view = 'meetings')}>
+          <Label label={love.string.AllMeetings} />
+        </button>
       {/if}
       <ModernButton icon={contact.icon.Phone} label={love.string.Call} size={'small'} on:click={call} />
       <ModernButton
@@ -138,25 +136,59 @@
       <MeetingMinutesTable rooms={getMeetingRooms($rooms, $myOffice)} on:open />
     </div>
   {:else}
-    <Scroller>
-      <div class="home">
-        <div class="main flex-col">
-          <LiveNowSection {now} />
-          <div class="meetings">
-            <UpcomingList {now} />
-            <PastList />
+    <div class="page">
+      <Scroller>
+        <div class="home">
+          <div class="main flex-col">
+            <LiveNowSection {now} />
+            <RoomsSection {now} />
+            <div class="meetings">
+              <UpcomingList {now} />
+              <PastList />
+            </div>
           </div>
-          <RoomsSection {now} />
+          <div class="side">
+            <PeoplePanel />
+          </div>
         </div>
-        <div class="side">
-          <PeoplePanel />
-        </div>
-      </div>
-    </Scroller>
+      </Scroller>
+    </div>
   {/if}
 </div>
 
 <style lang="scss">
+  // Sections are panels on a tinted page, so they read as blocks without relying on their borders
+  .page {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    min-height: 0;
+    background-color: var(--theme-bg-color);
+    border-radius: 0 0 var(--small-focus-BorderRadius) var(--small-focus-BorderRadius);
+
+    // Section titles lead the cards under them, whose own titles are medium
+    :global(.fs-title) {
+      font-weight: 600;
+    }
+  }
+  // The dark theme has the same colour for the page and for panels: darken the page instead
+  :global(.theme-dark) .page {
+    background-color: var(--theme-back-color);
+  }
+  .all-meetings {
+    padding: 0 var(--spacing-1);
+    color: var(--theme-link-color);
+    font-weight: 500;
+    white-space: nowrap;
+
+    &:hover {
+      text-decoration: underline;
+    }
+    &:focus-visible {
+      border-radius: var(--extra-small-BorderRadius);
+      box-shadow: 0 0 0 2px var(--primary-button-default);
+    }
+  }
   .home {
     display: flex;
     flex-wrap: wrap;
@@ -173,9 +205,6 @@
     flex: 1 1 18rem;
     max-width: 24rem;
     min-width: 0;
-    // Every section starts with a header row (min-h-8) and a gap (flex-gap-2) before its content;
-    // the panel starts where that content starts
-    margin-top: calc(2rem + 0.5rem);
   }
   .meetings {
     display: grid;

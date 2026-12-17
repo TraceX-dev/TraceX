@@ -19,7 +19,7 @@
   import { type Ref } from '@hcengineering/core'
   import { isOffice, RoomAccess, type MeetingMinutes, type ParticipantInfo, type Room } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
-  import { Label, SearchInput } from '@hcengineering/ui'
+  import { Icon, IconChevronDown, IconChevronRight, Label, SearchInput } from '@hcengineering/ui'
   import { onMount } from 'svelte'
 
   import { comparePersonStates, getPersonState, isMeetingVisible, matchesSearch, type PersonState } from '../../office'
@@ -97,6 +97,7 @@
   $: filtered = items.filter((it) => matchesSearch(search, it.name))
   $: present = filtered.filter((it) => it.state !== 'offline')
   $: offline = filtered.filter((it) => it.state === 'offline')
+  $: offlineShown = showOffline || search.trim() !== ''
   $: onlineCount = items.filter((it) => it.state !== 'offline').length
 
   onMount(() => {
@@ -123,10 +124,14 @@
     {#if offline.length > 0}
       <!-- svelte-ignore a11y-click-events-have-key-events -->
       <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <span class="offline-toggle cursor-pointer content-dark-color" on:click={() => (showOffline = !showOffline)}>
+      <span
+        class="offline-toggle flex-row-center flex-gap-1 cursor-pointer content-dark-color"
+        on:click={() => (showOffline = !showOffline)}
+      >
+        <Icon icon={offlineShown ? IconChevronDown : IconChevronRight} size={'small'} />
         <Label label={love.string.OfflineCount} params={{ count: offline.length }} />
       </span>
-      {#if showOffline || search.trim() !== ''}
+      {#if offlineShown}
         {#each offline as item (item.employee._id)}
           <PersonRow employee={item.employee} state={item.state} isMe={item.employee._id === me} />
         {/each}
