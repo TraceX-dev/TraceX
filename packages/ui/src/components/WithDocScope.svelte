@@ -17,7 +17,8 @@
   import { provideDocScope } from '../doc-scope'
 
   // Declares the document or space the content works with, see `DocScope` in doc-scope.ts.
-  // Has no markup of its own, like `Theme`.
+  // Has no markup of its own, like `Theme`. The scope covers the element the component is placed in:
+  // put it inside of the root element of a component, or around the whole content when there is none.
   export let doc: Doc | undefined = undefined
   export let space: Ref<Space> | undefined = undefined
   export let objectId: Ref<Doc> | undefined = undefined

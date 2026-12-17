@@ -33,9 +33,7 @@ export { type DocScope, type DocScopeStore, docScopeOf, findDocScope } from './d
 export interface DocScopeProvider {
   store: DocScopeStore
   set: (scope: DocScope | undefined) => void
-  // Marks the element as the scope root: popups opened from inside inherit the scope
-  action: (node: HTMLElement) => { destroy: () => void }
-  // For hosts without a root element: put on a hidden child, marks its parent
+  // Put on a hidden child: marks its parent element, so popups opened from inside of it inherit the scope
   parentAction: (node: HTMLElement) => { destroy: () => void }
 }
 
@@ -50,7 +48,7 @@ interface DocScopeHost {
 
 /**
  * Declares the scope for the content of the current component; while it is empty, the scope of the host above
- * stays in effect. Must be called during component initialization.
+ * stays in effect. Must be called during component initialization. Used through `WithDocScope`.
  * @public
  */
 export function provideDocScope (initial?: DocScope): DocScopeProvider {
@@ -73,7 +71,6 @@ export function provideDocScope (initial?: DocScope): DocScopeProvider {
       current = scope
       own.set(scope)
     },
-    action: (node) => markElement(node, store),
     parentAction: (node) => markElement(node.parentElement, store)
   }
 }

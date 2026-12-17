@@ -21,7 +21,7 @@
     ButtonKind,
     ButtonShape,
     ButtonSize,
-    provideDocScope
+    WithDocScope
   } from '@hcengineering/ui'
   import { ComponentType, createEventDispatcher } from 'svelte'
   import { ObjectCreate } from '../types'
@@ -51,9 +51,6 @@
   export let create: ObjectCreate | undefined = undefined
   const dispatch = createEventDispatcher()
 
-  // Scope: the selected space. In a dialog it becomes the scope of the whole dialog (the first provider wins).
-  const docScope = provideDocScope()
-  $: docScope.set(space !== undefined ? { space } : undefined)
   let oldSpace = space
   $: if (oldSpace !== space) {
     oldSpace = space
@@ -61,28 +58,31 @@
   }
 </script>
 
-<SpaceSelect
-  {create}
-  focusIndex={-10}
-  {focus}
-  {_class}
-  spaceQuery={query}
-  spaceOptions={queryOptions}
-  {allowDeselect}
-  {label}
-  {size}
-  {kind}
-  {shape}
-  {justify}
-  {width}
-  {component}
-  {componentProps}
-  {autoSelect}
-  {clearInvalidValue}
-  {readonly}
-  {iconWithEmoji}
-  {defaultIcon}
-  bind:value={space}
-  on:object
-  {findDefaultSpace}
-/>
+<!-- In a dialog the selected space becomes the scope of the whole dialog -->
+<WithDocScope {space}>
+  <SpaceSelect
+    {create}
+    focusIndex={-10}
+    {focus}
+    {_class}
+    spaceQuery={query}
+    spaceOptions={queryOptions}
+    {allowDeselect}
+    {label}
+    {size}
+    {kind}
+    {shape}
+    {justify}
+    {width}
+    {component}
+    {componentProps}
+    {autoSelect}
+    {clearInvalidValue}
+    {readonly}
+    {iconWithEmoji}
+    {defaultIcon}
+    bind:value={space}
+    on:object
+    {findDefaultSpace}
+  />
+</WithDocScope>

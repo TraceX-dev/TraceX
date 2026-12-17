@@ -40,7 +40,7 @@
   import { EmptyMarkup } from '@hcengineering/text'
   import textEditor, { type RefAction } from '@hcengineering/text-editor'
   import { AttachIcon, EditorKitOptions, StyledTextBox } from '@hcengineering/text-editor-resources'
-  import { ButtonSize, provideDocScope } from '@hcengineering/ui'
+  import { ButtonSize, WithDocScope } from '@hcengineering/ui'
   import { type FileUploadCallbackParams, uploadFiles } from '@hcengineering/uploader'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
@@ -50,10 +50,6 @@
   export let objectId: Ref<Doc> | undefined = undefined
   export let space: Ref<Space> | undefined = undefined
   export let _class: Ref<Class<Doc>> | undefined = undefined
-
-  // Scope: the edited object
-  const docScope = provideDocScope()
-  $: docScope.set({ space, objectId })
   export let content: Markup = EmptyMarkup
   export let placeholder: IntlString | undefined = undefined
   export let alwaysEdit = false
@@ -416,7 +412,6 @@
 <div
   class="flex-col clear-mins"
   class:w-full={fullWidth}
-  use:docScope.action
   on:paste={(ev) => pasteAction(ev)}
   on:dragover|preventDefault={() => {}}
   on:dragleave={() => {}}
@@ -424,39 +419,41 @@
     fileDrop(ev)
   }}
 >
-  <StyledTextBox
-    {focusIndex}
-    bind:this={refInput}
-    bind:content
-    {placeholder}
-    {alwaysEdit}
-    {showButtons}
-    {buttonSize}
-    {maxHeight}
-    {focusable}
-    {kind}
-    {kitOptions}
-    {isScrollable}
-    {boundary}
-    {extraActions}
-    on:changeSize
-    on:changeContent
-    on:blur
-    on:focus
-    {attachFile}
-  >
-    <slot name="actions" slot="actions" />
-  </StyledTextBox>
-  {#if attachments.size > 0 && enableAttachments}
-    <AttachmentsGrid
-      attachments={Array.from(attachments.values())}
-      {progress}
-      {useAttachmentPreview}
-      on:remove={async (evt) => {
-        if (evt.detail !== undefined) {
-          await removeAttachment(evt.detail)
-        }
-      }}
-    />
-  {/if}
+  <WithDocScope {space} {objectId}>
+    <StyledTextBox
+      {focusIndex}
+      bind:this={refInput}
+      bind:content
+      {placeholder}
+      {alwaysEdit}
+      {showButtons}
+      {buttonSize}
+      {maxHeight}
+      {focusable}
+      {kind}
+      {kitOptions}
+      {isScrollable}
+      {boundary}
+      {extraActions}
+      on:changeSize
+      on:changeContent
+      on:blur
+      on:focus
+      {attachFile}
+    >
+      <slot name="actions" slot="actions" />
+    </StyledTextBox>
+    {#if attachments.size > 0 && enableAttachments}
+      <AttachmentsGrid
+        attachments={Array.from(attachments.values())}
+        {progress}
+        {useAttachmentPreview}
+        on:remove={async (evt) => {
+          if (evt.detail !== undefined) {
+            await removeAttachment(evt.detail)
+          }
+        }}
+      />
+    {/if}
+  </WithDocScope>
 </div>

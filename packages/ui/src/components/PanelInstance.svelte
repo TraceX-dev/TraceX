@@ -19,11 +19,11 @@
   import { afterUpdate, onMount } from 'svelte'
 
   import { deviceOptionsStore as deviceInfo, resizeObserver } from '..'
-  import { provideDocScope } from '../doc-scope'
   import { closePanel, PanelProps, panelstore } from '../panelup'
   import { fitPopupElement, popupstore } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupOptions } from '../types'
   import Spinner from './Spinner.svelte'
+  import WithDocScope from './WithDocScope.svelte'
 
   export let contentPanel: HTMLElement | undefined
   export let embedded: boolean = false
@@ -55,10 +55,9 @@
   let props: PanelProps | undefined
 
   // Scope: the opened document
-  const docScope = provideDocScope()
-  $: docScope.set(
-    props != null ? { objectId: props._id as Ref<Doc>, objectClass: props._class as Ref<Class<Doc>> } : undefined
-  )
+  $: objectId = props?._id as Ref<Doc> | undefined
+  $: objectClass = props?._class as Ref<Class<Doc>> | undefined
+
   function _close (): void {
     closePanel()
   }
@@ -189,7 +188,6 @@
     <div
       class="panel-instance"
       bind:this={modalHTML}
-      use:docScope.action
       style:top={options?.props?.top}
       style:bottom={options?.props?.bottom}
       style:left={options?.props?.left}
@@ -201,20 +199,22 @@
       style:min-width={options?.props?.minWidth}
       style:transform={options?.props?.transform}
     >
-      <svelte:component
-        this={component}
-        bind:this={componentInstance}
-        _id={props._id}
-        _class={props._class}
-        rightSection={props.rightSection}
-        position={props.element}
-        {readonly}
-        {embedded}
-        bind:popupOptions={options}
-        on:open={_open}
-        on:close={_close}
-        on:update={_update}
-      />
+      <WithDocScope {objectId} {objectClass}>
+        <svelte:component
+          this={component}
+          bind:this={componentInstance}
+          _id={props._id}
+          _class={props._class}
+          rightSection={props.rightSection}
+          position={props.element}
+          {readonly}
+          {embedded}
+          bind:popupOptions={options}
+          on:open={_open}
+          on:close={_close}
+          on:update={_update}
+        />
+      </WithDocScope>
     </div>
     {#if props.element !== 'content'}
       <!-- svelte-ignore a11y-no-static-element-interactions -->
