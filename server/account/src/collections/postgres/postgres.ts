@@ -935,6 +935,27 @@ export class PostgresAccountDB implements AccountDB {
     })
   }
 
+  async setWorkspaceMemberInvite (
+    accountUuid: AccountUuid,
+    workspaceUuid: WorkspaceUuid,
+    inviteId: string | null
+  ): Promise<void> {
+    await this.withRetry(
+      async (rTx) =>
+        await rTx`UPDATE ${this.client(this.getWsMembersTableName())} SET joined_by_invite = ${inviteId} WHERE workspace_uuid = ${workspaceUuid} AND account_uuid = ${accountUuid}`
+    )
+  }
+
+  async getWorkspaceMemberInvite (accountUuid: AccountUuid, workspaceUuid: WorkspaceUuid): Promise<string | null> {
+    return await this.withRetry(async (rTx) => {
+      const res =
+        await rTx`SELECT joined_by_invite FROM ${this.client(this.getWsMembersTableName())} WHERE workspace_uuid = ${workspaceUuid} AND account_uuid = ${accountUuid}`
+      const inviteId = res[0]?.joined_by_invite
+      // int8 columns come back as strings, like invite ids
+      return inviteId != null ? String(inviteId) : null
+    })
+  }
+
   async getWorkspaceRoles (accountUuid: AccountUuid): Promise<Map<WorkspaceUuid, AccountRole>> {
     return await this.withRetry(async (rTx) => {
       const res =

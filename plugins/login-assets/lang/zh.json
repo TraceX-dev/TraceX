@@ -113,6 +113,7 @@
     "InviteLinkExpires": "{date} 到期",
     "InvitePeople": "邀请成员",
     "JoinAs": "加入角色",
+    "AddToGroups": "添加到群组",
     "LinkExpires": "有效期",
     "LimitUses": "使用次数上限",
     "UsesLimit": "{count, plural, other {最多 # 次}}",

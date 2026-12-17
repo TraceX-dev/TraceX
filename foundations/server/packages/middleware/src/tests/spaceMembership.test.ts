@@ -392,6 +392,19 @@ describe('SpaceMembershipMiddleware', () => {
       expect(sent).toHaveLength(2)
     })
 
+    it('only maintainers and owners manage invite access, and only in the user groups space', async () => {
+      const { middleware, sent } = await setup()
+      const create = (space = core.space.UserGroups, groups: any = [GROUP_ID]): Tx =>
+        factory.createTxCreateDoc(core.class.InviteAccess, space, { groups })
+      await expect(middleware.tx(sessionCtx(AccountRole.User), [create()])).rejects.toThrow()
+      await expect(middleware.tx(sessionCtx(AccountRole.Guest), [create()])).rejects.toThrow()
+      await expect(middleware.tx(sessionCtx(AccountRole.Owner), [create(core.space.Workspace)])).rejects.toThrow()
+      await expect(middleware.tx(sessionCtx(AccountRole.Owner), [create(undefined, 'group-1')])).rejects.toThrow()
+      await middleware.tx(sessionCtx(AccountRole.Maintainer), [create()])
+      await middleware.tx(sessionCtx(AccountRole.Owner), [create()])
+      expect(sent).toHaveLength(2)
+    })
+
     it('a group can not hold the anonymous guest account', async () => {
       const { middleware } = await setup()
       const create = factory.createTxCreateDoc(core.class.UserGroup, core.space.UserGroups, {

@@ -39,7 +39,8 @@ import core, {
   type TxCUD,
   TxProcessor,
   type TxUpdateDoc,
-  type UserGroup
+  type UserGroup,
+  type InviteAccess
 } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import {
@@ -147,6 +148,10 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     const hierarchy = this.context.hierarchy
     if (hierarchy.isDerived(cud.objectClass, core.class.UserGroup)) {
       this.checkUserGroupTx(ctx, cud as TxCUD<UserGroup>)
+      return
+    }
+    if (hierarchy.isDerived(cud.objectClass, core.class.InviteAccess)) {
+      this.checkInviteAccessTx(ctx, cud as TxCUD<InviteAccess>)
       return
     }
     if (!hierarchy.isDerived(cud.objectClass, core.class.Space)) return
@@ -363,6 +368,25 @@ export class SpaceMembershipMiddleware extends BaseMiddleware implements Middlew
     }
     // Anonymous access is granted per space; a group would spread it to every bound space.
     if (members.includes(readOnlyGuestAccountUuid)) badRequest()
+  }
+
+  /**
+   * Invite access adds the members joining by an invite to groups, so it is managed like the groups themselves:
+   * by maintainers and owners, in the space hidden from guests.
+   */
+  private checkInviteAccessTx (ctx: MeasureContext<SessionData>, tx: TxCUD<InviteAccess>): void {
+    if (!canManageGroups(ctx)) {
+      this.forbid(ctx, 'manage-invite-access-not-allowed', { _class: tx.objectClass })
+    }
+    if (
+      tx.objectSpace !== core.space.UserGroups ||
+      (tx._class === core.class.TxUpdateDoc && touchesAttribute((tx as TxUpdateDoc<InviteAccess>).operations, 'space'))
+    ) {
+      badRequest()
+    }
+    if (tx._class === core.class.TxCreateDoc && !isStringArray((tx as TxCreateDoc<InviteAccess>).attributes.groups)) {
+      badRequest()
+    }
   }
 
   /** A rejected attempt to manage groups; successful changes are audited next to the storage. */
