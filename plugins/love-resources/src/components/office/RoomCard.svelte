@@ -186,7 +186,7 @@
       />
     {:else}
       <ModernButton
-        label={action === 'join' ? love.string.Join : love.string.StartMeeting}
+        label={action === 'join' ? love.string.Join : love.string.Start}
         kind={action === 'join' ? 'primary' : 'secondary'}
         size={'small'}
         loading={busy}

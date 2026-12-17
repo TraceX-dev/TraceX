@@ -15,7 +15,7 @@
 <script lang="ts">
   import { AccountRole, getCurrentAccount, hasAccountRole, type Ref } from '@hcengineering/core'
   import { type ParticipantInfo, type Room } from '@hcengineering/love'
-  import { IconAdd, Label, ModernButton, showPopup } from '@hcengineering/ui'
+  import { ButtonIcon, IconAdd, Label, showPopup } from '@hcengineering/ui'
 
   import { getSharedRooms } from '../../office'
   import love from '../../plugin'
@@ -39,10 +39,16 @@
 </script>
 
 <div class="flex-col flex-gap-2">
-  <div class="flex-between min-h-8">
+  <div class="flex-row-center flex-gap-1 min-h-8">
     <span class="fs-title"><Label label={love.string.Rooms} /></span>
     {#if canCreate}
-      <ModernButton icon={IconAdd} label={love.string.NewRoom} size={'small'} on:click={addRoom} />
+      <ButtonIcon
+        icon={IconAdd}
+        kind={'tertiary'}
+        size={'small'}
+        tooltip={{ label: love.string.NewRoom }}
+        on:click={addRoom}
+      />
     {/if}
   </div>
   <div class="cards">

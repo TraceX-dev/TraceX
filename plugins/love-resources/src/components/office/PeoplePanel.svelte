@@ -19,7 +19,7 @@
   import { type Ref } from '@hcengineering/core'
   import { isOffice, RoomAccess, type MeetingMinutes, type ParticipantInfo, type Room } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
-  import { Icon, IconChevronDown, IconChevronRight, Label, SearchInput } from '@hcengineering/ui'
+  import ui, { Icon, IconChevronDown, IconChevronRight, Label, SearchInput } from '@hcengineering/ui'
   import { onMount } from 'svelte'
 
   import { comparePersonStates, getPersonState, isMeetingVisible, matchesSearch, type PersonState } from '../../office'
@@ -35,11 +35,17 @@
     meetingTitle: string | undefined
   }
 
+  // Without a card of its own, as a part of the navigator
+  export let embedded: boolean = false
+  // Show this many online people until the list is expanded or searched
+  export let limit: number | undefined = undefined
+
   const me = getCurrentEmployee()
   const hierarchy = getClient().getHierarchy()
 
   let search = ''
   let showOffline = false
+  let expanded = false
 
   // The AI bot is an employee too, but it is not a person to call or message
   let aiBot: Ref<Person> | undefined
@@ -97,7 +103,11 @@
   $: filtered = items.filter((it) => matchesSearch(search, it.name))
   $: present = filtered.filter((it) => it.state !== 'offline')
   $: offline = filtered.filter((it) => it.state === 'offline')
-  $: offlineShown = showOffline || search.trim() !== ''
+  $: searching = search.trim() !== ''
+  $: limited = limit !== undefined && !expanded && !searching
+  $: shown = limited ? present.slice(0, limit) : present
+  $: canExpand = limit !== undefined && !searching && present.length > limit
+  $: offlineShown = showOffline || searching
   $: onlineCount = items.filter((it) => it.state !== 'offline').length
 
   onMount(() => {
@@ -105,22 +115,28 @@
   })
 </script>
 
-<div class="panel flex-col flex-gap-2">
+<div class="panel flex-col flex-gap-2" class:embedded>
   <div class="flex-between min-h-8">
     <span class="fs-title"><Label label={love.string.People} /></span>
     <span class="content-dark-color"><Label label={love.string.OnlineCount} params={{ count: onlineCount }} /></span>
   </div>
   <SearchInput bind:value={search} placeholder={love.string.FindPerson} delay={100} width={'100%'} />
   <div class="flex-col">
-    {#each present as item (item.employee._id)}
+    {#each shown as item (item.employee._id)}
       <PersonRow
         employee={item.employee}
         state={item.state}
         roomName={item.roomName}
         meetingTitle={item.meetingTitle}
         isMe={item.employee._id === me}
+        compact={embedded}
       />
     {/each}
+    {#if canExpand}
+      <button class="expand" on:click={() => (expanded = !expanded)}>
+        <Label label={expanded ? ui.string.ShowLess : ui.string.ShowMore} />
+      </button>
+    {/if}
     {#if offline.length > 0}
       <!-- svelte-ignore a11y-click-events-have-key-events -->
       <!-- svelte-ignore a11y-no-static-element-interactions -->
@@ -133,7 +149,7 @@
       </span>
       {#if offlineShown}
         {#each offline as item (item.employee._id)}
-          <PersonRow employee={item.employee} state={item.state} isMe={item.employee._id === me} />
+          <PersonRow employee={item.employee} state={item.state} isMe={item.employee._id === me} compact={embedded} />
         {/each}
       {/if}
     {/if}
@@ -146,6 +162,26 @@
     border: 1px solid var(--theme-divider-color);
     border-radius: var(--medium-BorderRadius);
     background-color: var(--theme-panel-color);
+  }
+  .panel.embedded {
+    padding: var(--spacing-1) var(--spacing-1_5);
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+  }
+  .expand {
+    align-self: flex-start;
+    padding: var(--spacing-1) var(--spacing-0_5);
+    color: var(--theme-link-color);
+    font-weight: 500;
+
+    &:hover {
+      text-decoration: underline;
+    }
+    &:focus-visible {
+      border-radius: var(--extra-small-BorderRadius);
+      box-shadow: 0 0 0 2px var(--primary-button-default);
+    }
   }
   .offline-toggle {
     padding: var(--spacing-1) 0;

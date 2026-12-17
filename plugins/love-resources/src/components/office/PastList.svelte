@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import activity from '@hcengineering/activity'
   import contact, { type Employee } from '@hcengineering/contact'
   import { CombineAvatars, employeeRefByAccountUuidStore } from '@hcengineering/contact-resources'
   import core, {
@@ -92,7 +93,16 @@
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- svelte-ignore a11y-no-static-element-interactions -->
         <div class="row flex-row-center flex-gap-3 cursor-pointer" on:click={() => open(meeting)}>
-          <span class="title overflow-label flex-grow">{getShortMeetingTitle(meeting.title)}</span>
+          <span class="title overflow-label">{getShortMeetingTitle(meeting.title)}</span>
+          {#if (meeting.messages ?? 0) > 0}
+            <span
+              class="count flex-row-center flex-gap-1 flex-no-shrink"
+              use:tooltip={{ label: activity.string.Messages }}
+            >
+              <Icon icon={contact.icon.Chat} size={'small'} />
+              {meeting.messages}
+            </span>
+          {/if}
           {#if (meeting.transcription ?? 0) > 0}
             <span class="content-dark-color" use:tooltip={{ label: love.string.Transcription }}>
               <Icon icon={love.icon.MeetingMinutes} size={'small'} />
@@ -103,6 +113,7 @@
               <Icon icon={love.icon.Record} size={'small'} />
             </span>
           {/if}
+          <span class="flex-grow" />
           <span class="time flex-no-shrink">
             <TimeSince value={meeting.meetingEnd ?? meeting.modifiedOn} />
           </span>
@@ -143,6 +154,10 @@
   }
   .row:only-child {
     border-radius: var(--medium-BorderRadius);
+  }
+  .count {
+    font-size: 0.8125rem;
+    color: var(--theme-dark-color);
   }
   .time {
     font-size: 0.8125rem;

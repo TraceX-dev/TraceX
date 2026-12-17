@@ -367,7 +367,35 @@ export function createModel (builder: Builder): void {
       alias: loveId,
       hidden: false,
       position: 'top',
+      // The component reads its section from the location; the specials give the sections an address and a place
+      // in the navigator
       component: love.component.Main,
+      navigatorModel: {
+        spaces: [],
+        specials: [
+          {
+            id: 'overview',
+            label: love.string.Overview,
+            icon: love.icon.Love,
+            component: love.component.Main,
+            position: 'top'
+          },
+          {
+            id: 'meetings',
+            label: love.string.AllMeetings,
+            icon: love.icon.MeetingMinutes,
+            component: love.component.Main,
+            position: 'top'
+          }
+        ],
+        groups: [
+          {
+            id: 'people',
+            label: love.string.People,
+            component: love.component.OfficePeople
+          }
+        ]
+      },
       order: 400
     },
     love.app.Love

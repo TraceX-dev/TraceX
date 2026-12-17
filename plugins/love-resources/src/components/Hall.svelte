@@ -13,16 +13,25 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
-  import { onDestroy } from 'svelte'
+  import { loveId } from '@hcengineering/love'
+  import { location, navigate, type Location } from '@hcengineering/ui'
+
+  import { officeSpecials, type OfficeView } from '../types'
   import OfficeHome from './office/OfficeHome.svelte'
 
-  let replacedPanel: HTMLElement
+  // Sections are specials of the workbench navigator: the third path segment after the application
+  let view: OfficeView
+  $: view = $location.path[3] === officeSpecials.meetings ? 'meetings' : 'home'
 
-  $: $deviceInfo.replacedPanel = replacedPanel
-  onDestroy(() => ($deviceInfo.replacedPanel = undefined))
+  // Without a section (the first visit) open the overview, so the navigator shows where we are
+  $: openDefault($location)
+
+  function openDefault (loc: Location): void {
+    if (loc.path[2] !== loveId || loc.path[3] !== undefined) return
+    const path = [...loc.path]
+    path[3] = officeSpecials.overview
+    navigate({ path }, true)
+  }
 </script>
 
-<div class="antiPanel-component filledNav" bind:this={replacedPanel}>
-  <OfficeHome on:open />
-</div>
+<OfficeHome {view} on:open />

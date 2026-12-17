@@ -6,6 +6,7 @@ import ControlExt from './components/meeting/ControlExt.svelte'
 import InvitesExt from './components/meeting/invites/InvitesExt.svelte'
 import EditMeetingData from './components/EditMeetingData.svelte'
 import Main from './components/Main.svelte'
+import OfficePeople from './components/office/OfficePeople.svelte'
 import MeetingData from './components/MeetingData.svelte'
 import SelectScreenSourcePopup from './components/SelectScreenSourcePopup.svelte'
 import Settings from './components/Settings.svelte'
@@ -65,6 +66,7 @@ export { setCustomCreateScreenTracks } from './utils'
 export default async (): Promise<Resources> => ({
   component: {
     Main,
+    OfficePeople,
     ControlExt,
     InvitesExt,
     Settings,

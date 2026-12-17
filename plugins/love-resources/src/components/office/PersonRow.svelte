@@ -30,6 +30,8 @@
   export let roomName: string | undefined = undefined
   export let meetingTitle: string | undefined = undefined
   export let isMe: boolean = false
+  // In the navigator the row is narrow: actions take the place of the status on hover or keyboard focus
+  export let compact: boolean = false
 
   const hierarchy = getClient().getHierarchy()
 
@@ -44,7 +46,7 @@
         : undefined
 </script>
 
-<div class="row flex-row-center flex-gap-2" class:offline={state === 'offline'}>
+<div class="row flex-row-center flex-gap-2" class:offline={state === 'offline'} class:compact>
   <Avatar person={employee} name={employee.name} size={'x-small'} showStatus />
   <div class="flex-col flex-grow min-w-0">
     <span class="name overflow-label">{name}</span>
@@ -59,26 +61,28 @@
     {/if}
   </div>
   {#if !isMe}
-    <ButtonIcon
-      icon={contact.icon.Chat}
-      kind={'tertiary'}
-      size={'small'}
-      tooltip={{ label: love.string.Message }}
-      on:click={() => {
-        void startConversationAction(employee)
-      }}
-    />
-    {#if state === 'available'}
+    <div class="actions flex-row-center flex-no-shrink">
       <ButtonIcon
-        icon={contact.icon.Phone}
+        icon={contact.icon.Chat}
         kind={'tertiary'}
         size={'small'}
-        tooltip={{ label: love.string.Call }}
+        tooltip={{ label: love.string.Message }}
         on:click={() => {
-          void sendInvites([employee._id])
+          void startConversationAction(employee)
         }}
       />
-    {/if}
+      {#if state === 'available'}
+        <ButtonIcon
+          icon={contact.icon.Phone}
+          kind={'tertiary'}
+          size={'small'}
+          tooltip={{ label: love.string.Call }}
+          on:click={() => {
+            void sendInvites([employee._id])
+          }}
+        />
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -89,6 +93,22 @@
 
     &.offline {
       opacity: 0.6;
+    }
+    &.compact {
+      padding: 0 var(--spacing-0_5);
+      border-radius: var(--small-BorderRadius);
+
+      .actions {
+        display: none;
+      }
+      &:hover,
+      &:focus-within {
+        background-color: var(--theme-button-hovered);
+
+        .actions {
+          display: flex;
+        }
+      }
     }
   }
   .name {
