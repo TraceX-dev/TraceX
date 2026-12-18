@@ -168,9 +168,11 @@ export interface SpacesNavModel {
 export interface GroupsNavModel {
   id: string // Id could be used for extending of navigation model
   label?: IntlString
-  groupByClass: Ref<Class<Doc>> // Any class to group by (MasterTag, Project, etc.)
+  // Any class to group by (MasterTag, Project, etc.); not set for a group that only renders its component
+  groupByClass?: Ref<Class<Doc>>
   icon?: Asset
-  component?: AnyComponent // Component to render the group navigation (e.g., TypesNavigator)
+  // Component to render in the navigator: the group navigation (e.g., TypesNavigator) or any block of the application
+  component?: AnyComponent
 
   // Child special items.
   specials?: SpecialNavModel[]
