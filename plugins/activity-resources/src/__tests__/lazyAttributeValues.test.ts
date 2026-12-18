@@ -18,6 +18,7 @@ import core, { type Ref } from '@hcengineering/core'
 
 import {
   hasValuePlaceholders,
+  markupUpdatesProjection,
   loadAttributeValues,
   prevValueNotLoaded,
   valueNotLoaded,
@@ -112,6 +113,23 @@ describe('lazy attribute values', () => {
 
     expect(requested).toEqual([{ query: { _id: { $in: ['m1'] } }, options: { showArchived: true } }])
     expect(values).toEqual({ value: 'live', prevValue: 'initial' })
+  })
+
+  it('projection leaves out only the values', () => {
+    const keys = Object.keys(markupUpdatesProjection ?? {})
+
+    expect(keys.includes('attributeUpdates.attrClass')).toBe(true)
+    expect(keys.includes('reactions')).toBe(true)
+    expect(keys.some((key) => key === 'attributeUpdates' || /^attributeUpdates\.(set|prevValue)$/.test(key))).toBe(
+      false
+    )
+  })
+
+  it('projection stays the same after LiveQuery adds its fields', () => {
+    // LiveQuery.query() replaces options.projection with this; equal options avoid a re-subscription.
+    const extended = { ...markupUpdatesProjection, _class: 1, space: 1, modifiedOn: 1 }
+
+    expect(Object.keys(extended).length).toBe(Object.keys(markupUpdatesProjection ?? {}).length)
   })
 
   it('does not request anything when values are present', async () => {

@@ -13,7 +13,11 @@
 // limitations under the License.
 //
 
-import activity, { type DisplayDocUpdateMessage, type DocUpdateMessage } from '@hcengineering/activity'
+import activity, {
+  type DisplayDocUpdateMessage,
+  type DocAttributeUpdates,
+  type DocUpdateMessage
+} from '@hcengineering/activity'
 import core, { type Class, type Doc, type DocumentQuery, type FindOptions, type Ref } from '@hcengineering/core'
 
 // Every change of a markup attribute (a card content, a description) is stored in the activity
@@ -48,10 +52,13 @@ export const otherMessagesQuery: DocumentQuery<DocUpdateMessage> = {
   'attributeUpdates.attrClass': { $ne: markupUpdatesClass }
 }
 
-/**
- * Everything of a doc update message except `attributeUpdates.set` and `attributeUpdates.prevValue`.
- */
-export const markupUpdatesProjection = {
+// Typed as records over the interfaces: a field added to DocUpdateMessage or DocAttributeUpdates
+// fails compilation here until it is listed, instead of silently missing for markup changes.
+const messageFields: Record<Exclude<keyof DocUpdateMessage, 'attributeUpdates'>, 1> = {
+  _id: 1,
+  // LiveQuery adds _class to the projection object it is given; listing it here keeps the options
+  // equal between calls, otherwise Activity.svelte re-subscribes on every update of the document.
+  _class: 1,
   space: 1,
   modifiedOn: 1,
   modifiedBy: 1,
@@ -70,12 +77,23 @@ export const markupUpdatesProjection = {
   objectClass: 1,
   txId: 1,
   action: 1,
-  updateCollection: 1,
-  'attributeUpdates.attrKey': 1,
-  'attributeUpdates.attrClass': 1,
-  'attributeUpdates.added': 1,
-  'attributeUpdates.removed': 1,
-  'attributeUpdates.isMixin': 1
+  updateCollection: 1
+}
+
+const attributeUpdatesFields: Record<Exclude<keyof DocAttributeUpdates, 'set' | 'prevValue'>, 1> = {
+  attrKey: 1,
+  attrClass: 1,
+  added: 1,
+  removed: 1,
+  isMixin: 1
+}
+
+/**
+ * Everything of a doc update message except `attributeUpdates.set` and `attributeUpdates.prevValue`.
+ */
+export const markupUpdatesProjection = {
+  ...messageFields,
+  ...Object.fromEntries(Object.keys(attributeUpdatesFields).map((key) => [`attributeUpdates.${key}`, 1]))
 } as unknown as FindOptions<DocUpdateMessage>['projection']
 
 /**
