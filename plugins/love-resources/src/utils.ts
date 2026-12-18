@@ -351,14 +351,6 @@ export async function navigateToMeetingMinutes (mm: MeetingMinutes): Promise<voi
   await navigateToOfficeDoc(mm)
 }
 
-export function calculateFloorSize (_rooms: Room[], _preview?: boolean): number {
-  let fH: number = 5
-  _rooms.forEach((room) => {
-    if (room.y + room.height + 2 > fH) fH = room.y + room.height + 2
-  })
-  return fH
-}
-
 async function checkTranscriptionAvailable (endpoint: string): Promise<void> {
   try {
     const res = await fetch(concatLink(endpoint, '/checkTranscriptionAvailable'))
@@ -434,7 +426,8 @@ export async function createMeeting (
         title: event.title,
         startWithRecording: false,
         startWithTranscription: false,
-        meetingScheduledDate: event.date
+        meetingScheduledDate: event.date,
+        direct: false
       }
     )
 

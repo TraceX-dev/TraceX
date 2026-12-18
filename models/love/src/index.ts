@@ -301,6 +301,10 @@ export class TMeetingMinutes extends TAttachedDoc implements MeetingMinutes, Tod
   access!: RoomAccess
 
   language!: RoomLanguage
+
+  direct?: boolean
+
+  private?: boolean
 }
 
 @Mixin(love.mixin.MeetingSchedule, calendar.class.Schedule)
@@ -363,7 +367,35 @@ export function createModel (builder: Builder): void {
       alias: loveId,
       hidden: false,
       position: 'top',
+      // The component reads its section from the location; the specials give the sections an address and a place
+      // in the navigator
       component: love.component.Main,
+      navigatorModel: {
+        spaces: [],
+        specials: [
+          {
+            id: 'overview',
+            label: love.string.Overview,
+            icon: love.icon.Love,
+            component: love.component.Main,
+            position: 'top'
+          },
+          {
+            id: 'meetings',
+            label: love.string.AllMeetings,
+            icon: love.icon.MeetingMinutes,
+            component: love.component.Main,
+            position: 'top'
+          }
+        ],
+        groups: [
+          {
+            id: 'people',
+            label: love.string.People,
+            component: love.component.OfficePeople
+          }
+        ]
+      },
       order: 400
     },
     love.app.Love
@@ -670,50 +702,6 @@ export function createModel (builder: Builder): void {
       variant: 'embedded'
     },
     love.viewlet.TableMeetingMinutesEmbedded
-  )
-
-  builder.createDoc(
-    view.class.ViewletDescriptor,
-    core.space.Model,
-    {
-      label: love.string.Floor,
-      icon: love.icon.Love,
-      component: love.component.FloorView
-    },
-    love.viewlet.FloorDescriptor
-  )
-
-  builder.createDoc(
-    view.class.ViewletDescriptor,
-    core.space.Model,
-    {
-      label: love.string.MeetingMinutes,
-      icon: view.icon.Table,
-      component: love.component.MeetingMinutesTable
-    },
-    love.viewlet.MeetingMinutesDescriptor
-  )
-
-  builder.createDoc(
-    view.class.Viewlet,
-    core.space.Model,
-    {
-      attachTo: love.class.Floor,
-      descriptor: love.viewlet.FloorDescriptor,
-      config: []
-    },
-    love.viewlet.Floor
-  )
-
-  builder.createDoc(
-    view.class.Viewlet,
-    core.space.Model,
-    {
-      attachTo: love.class.Floor,
-      descriptor: love.viewlet.MeetingMinutesDescriptor,
-      config: []
-    },
-    love.viewlet.FloorMeetingMinutes
   )
 
   builder.createDoc(
