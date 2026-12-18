@@ -55,7 +55,6 @@ import { InlineCommentCollaborationExtension } from '../components/extension/inl
 import { LeftMenuExtension } from '../components/extension/leftMenu'
 import { NoteExtension } from '../components/extension/note'
 import { QMSInlineCommentExtension } from '../components/extension/qms/qmsInlineComment'
-import { QMSInlineCommentMark } from '../components/extension/qms/qmsInlineCommentMark'
 import { referenceConfig, ReferenceExtension } from '../components/extension/reference'
 import { FileUploadExtension } from '../components/extension/shortcuts/fileUpload'
 import { ImageUploadExtension } from '../components/extension/shortcuts/imageUpload'
@@ -228,7 +227,8 @@ const subKits = {
     'qms-kit',
     (e) =>
       ({
-        qmsInlineCommentMark: e(QMSInlineCommentMark),
+        // QMSInlineCommentExtension.addExtensions() registers QMSInlineCommentMark ('node-uuid') with the comment options.
+        // qmsInlineCommentMark: e(QMSInlineCommentMark),
         qmsInlineComment: e(QMSInlineCommentExtension)
       }) as const
   )
