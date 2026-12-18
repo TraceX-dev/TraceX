@@ -89,9 +89,29 @@ export const globalIndexer = {
 
 let indexCounter = 0
 
+/**
+ * Documents were not stored into the fulltext index, so the index is incomplete.
+ * @public
+ */
+export class FulltextPushError extends Error {
+  constructor (
+    readonly workspace: WorkspaceUuid,
+    readonly failed: number,
+    readonly cause: unknown
+  ) {
+    super(`Failed to push ${failed} document(s) to fulltext index of workspace ${workspace}`)
+    this.name = 'FulltextPushError'
+  }
+}
+
 class ElasticPushQueue {
   pushQueue = new RateLimiter(5)
   indexedDocs: IndexedDoc[] = []
+
+  // Documents which were not stored into the index
+  failed: number = 0
+  // The first error, it is the most probable reason of the following ones
+  firstError: unknown
 
   constructor (
     readonly fulltextAdapter: FullTextAdapter,
@@ -114,6 +134,15 @@ class ElasticPushQueue {
     await this.pushQueue.waitProcessing()
   }
 
+  /**
+   * Index is incomplete if some documents were not stored, a caller should not report success.
+   */
+  throwIfFailed (): void {
+    if (this.failed > 0) {
+      throw new FulltextPushError(this.workspace.uuid, this.failed, this.firstError)
+    }
+  }
+
   async pushToIndex (): Promise<void> {
     const docs = [...this.indexedDocs]
     this.indexedDocs = []
@@ -133,6 +162,8 @@ class ElasticPushQueue {
           await this.control?.heartbeat()
         } catch (err: any) {
           Analytics.handleError(err)
+          this.firstError ??= err
+          let failed = 0
           // Try to push one by one
           await this.ctx.with(
             'push-elastic-by-one',
@@ -140,8 +171,10 @@ class ElasticPushQueue {
             async () => {
               for (const d of docs) {
                 try {
-                  await this.fulltextAdapter.update(this.ctx, this.workspace.uuid, d.id, d)
+                  // Index and not update: update fails for documents missing in the index
+                  await this.fulltextAdapter.index(this.ctx, this.workspace.uuid, d)
                 } catch (err2: any) {
+                  failed++
                   Analytics.handleError(err2)
                 }
               }
@@ -150,8 +183,18 @@ class ElasticPushQueue {
               workspace: this.workspace.uuid
             }
           )
+          if (failed > 0) {
+            this.failed += failed
+            this.ctx.error('failed to push documents to fulltext index', {
+              workspace: this.workspace.uuid,
+              failed,
+              err
+            })
+          }
         }
       } catch (err: any) {
+        this.failed += docs.length
+        this.firstError ??= err
         Analytics.handleError(err)
       }
     })
@@ -267,8 +310,11 @@ export class FullTextIndexPipeline implements FullTextPipeline {
             }
           }
           await pushQueue.waitProcessing()
+          pushQueue.throwIfFailed()
         } catch (err: any) {
-          ctx.error('failed to restore index state', { err })
+          // Index of the domain is incomplete, let the caller retry instead of reporting success
+          ctx.error('failed to restore index state', { err, domain, workspace: this.workspace.uuid, processed })
+          throw err
         } finally {
           await allDocs.close()
         }
@@ -555,6 +601,8 @@ export class FullTextIndexPipeline implements FullTextPipeline {
 
     await pushQueue.waitProcessing()
     this.scheduleBroadcast()
+    // Let the caller know that transactions were not indexed
+    pushQueue.throwIfFailed()
   }
 
   private async loadDocsFromTx (
