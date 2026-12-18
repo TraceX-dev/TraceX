@@ -83,6 +83,7 @@
         "SetPasswordNow": "지금 비밀번호 설정",
         "LoginAsGuest": "게스트로 계속",
         "SignUpToCreateWorkspace": "게스트 액세스가 가능한 워크스페이스가 없습니다. 회원가입하여 직접 워크스페이스를 만드세요.",
+        "WorkspaceCreationRestricted": "워크스페이스 생성이 제한되어 있습니다. 관리자에게 워크스페이스 초대를 요청하세요.",
         "WhatIsYourName": "이름이 무엇인가요?",
         "AccessExpired": "액세스 시간이 만료되었습니다. 새 액세스 링크를 요청하세요.",
         "AccessNotActive": "액세스 시간이 아직 시작되지 않았습니다. 시작까지: ",

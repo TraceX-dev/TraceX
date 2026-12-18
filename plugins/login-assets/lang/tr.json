@@ -78,6 +78,7 @@
     "SetPasswordNow": "Şifreyi şimdi ayarlayacağım",
     "LoginAsGuest": "Misafir olarak devam et",
     "SignUpToCreateWorkspace": "Misafir erişimi olan çalışma alanı yok. Kendi alanınızı oluşturmak için lütfen kayıt olun.",
+    "WorkspaceCreationRestricted": "Çalışma alanı oluşturma kısıtlanmıştır. Bir yöneticiden sizi bir çalışma alanına davet etmesini isteyin.",
     "WhatIsYourName": "Adınız nedir?",
     "AccessExpired": "Erişim süresi doldu. Lütfen yeni bir erişim bağlantısı isteyin.",
     "AccessNotActive": "Erişim süresi henüz başlamadı. Başlangıç zamanı: ",

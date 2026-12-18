@@ -83,6 +83,7 @@
     "SetPasswordNow": "Ustawię hasło teraz",
     "LoginAsGuest": "Kontynuuj jako gość",
     "SignUpToCreateWorkspace": "Nie ma obszarów roboczych z dostępem dla gości. Zarejestruj się, aby utworzyć własny.",
+    "WorkspaceCreationRestricted": "Tworzenie przestrzeni roboczych jest ograniczone. Poproś administratora o zaproszenie do przestrzeni roboczej.",
     "WhatIsYourName": "Jak masz na imię?",
     "AccessExpired": "Czas dostępu wygasł. Poproś o nowy link dostępu.",
     "AccessNotActive": "Czas dostępu jeszcze się nie rozpoczął. Rozpocznie się za: ",
