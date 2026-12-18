@@ -317,6 +317,7 @@
     "NoUserGroups": "Zatím žádné skupiny",
     "UserGroupsNotSupported": "K tomuto typu prostoru nelze připojit skupiny",
     "SearchSpaces": "Hledat prostory",
+    "NumberSpaces": "{count, plural, =0 {žádné prostory} one {# prostor} few {# prostory} other {# prostorů}}",
     "SearchMembers": "Hledat členy",
     "NoSpaces": "Žádné prostory",
     "SelectMemberToViewSpaces": "Vyberte člena a zobrazte jeho prostory",
