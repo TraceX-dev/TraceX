@@ -58,6 +58,7 @@
       values={attributeUpdates.set}
       {space}
       prevValue={attributeUpdates.prevValue}
+      {message}
       {preview}
     />
   {/if}

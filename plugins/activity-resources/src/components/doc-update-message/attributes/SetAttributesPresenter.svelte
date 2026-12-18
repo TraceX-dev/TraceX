@@ -13,11 +13,18 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import ui, { Icon, Label, IconEdit } from '@hcengineering/ui'
+  import ui, { Icon, Label, IconEdit, Spinner } from '@hcengineering/ui'
   import { AttributeModel } from '@hcengineering/view'
-  import activity, { DocAttributeUpdates, DocUpdateMessageViewlet } from '@hcengineering/activity'
+  import activity, {
+    DisplayDocUpdateMessage,
+    DocAttributeUpdates,
+    DocUpdateMessageViewlet
+  } from '@hcengineering/activity'
+  import { Analytics } from '@hcengineering/analytics'
+  import { getClient } from '@hcengineering/presentation'
 
   import ChangeAttributesTemplate from './ChangeAttributesTemplate.svelte'
+  import { AttributeValues, hasValuePlaceholders, loadAttributeValues } from '../../../lazyAttributeValues'
   import { getIsTextType } from '../../../utils'
   import { Ref, Space } from '@hcengineering/core'
 
@@ -27,19 +34,48 @@
   export let prevValue: any
   export let preview = false
   export let space: Ref<Space> | undefined = undefined
+  export let message: DisplayDocUpdateMessage | undefined = undefined
+
+  // The activity feed comes without markup values, they are loaded when the diff is opened.
+  let loaded: AttributeValues | undefined
+  let isDiffShown = false
+  let isLoadingValues = false
+
+  $: isLazy = loaded === undefined && hasValuePlaceholders(values[0], prevValue)
+  $: shownValue = loaded !== undefined ? loaded.value : values[0]
+  $: shownPrevValue = loaded !== undefined ? loaded.prevValue : prevValue
+
+  async function loadValues (): Promise<void> {
+    if (message === undefined || isLoadingValues) return
+    isLoadingValues = true
+    try {
+      const client = getClient()
+      loaded = await loadAttributeValues(client.findAll.bind(client), message, {
+        value: values[0],
+        prevValue
+      })
+    } catch (err: any) {
+      Analytics.handleError(err)
+      isDiffShown = false
+    } finally {
+      isLoadingValues = false
+    }
+  }
 
   $: attrViewletConfig = viewlet?.config?.[attributeModel.key]
   $: attributeIcon = attrViewletConfig?.icon ?? attributeModel.icon ?? IconEdit
-  $: isUnset = values.length > 0 && !values.some((value) => value != null && value !== '')
+  $: shownValues = loaded !== undefined ? [loaded.value ?? null] : values
+  $: isUnset = shownValues.length > 0 && !shownValues.some((value) => value != null && value !== '')
 
   $: isTextType = getIsTextType(attributeModel)
   $: isTooLarge =
-    isTextType && (values[0] === activity.string.ValueTooLarge || prevValue === activity.string.ValueTooLarge)
-
-  let isDiffShown = false
+    isTextType && (shownValue === activity.string.ValueTooLarge || shownPrevValue === activity.string.ValueTooLarge)
 
   function toggleShowMore (): void {
     isDiffShown = !isDiffShown
+    if (isDiffShown && isLazy) {
+      void loadValues()
+    }
   }
 </script>
 
@@ -70,14 +106,18 @@
       <Label label={isDiffShown ? ui.string.ShowLess : ui.string.ShowMore} />
     </div>
     {#if isDiffShown}
-      <svelte:component
-        this={attributeModel.presenter}
-        attribute={attributeModel.attribute}
-        value={values[0]}
-        {prevValue}
-        withShowMore={false}
-        showOnlyDiff
-      />
+      {#if isLazy}
+        <Spinner size="small" />
+      {:else}
+        <svelte:component
+          this={attributeModel.presenter}
+          attribute={attributeModel.attribute}
+          value={shownValue}
+          prevValue={shownPrevValue}
+          withShowMore={false}
+          showOnlyDiff
+        />
+      {/if}
     {/if}
   {/if}
 {:else}

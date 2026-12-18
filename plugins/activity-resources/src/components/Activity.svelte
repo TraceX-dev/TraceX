@@ -19,6 +19,7 @@
     ActivityMessage,
     ActivityReference,
     DisplayActivityMessage,
+    DocUpdateMessage,
     WithReferences
   } from '@hcengineering/activity'
   import { Class, Doc, getCurrentAccount, Ref, SortingOrder } from '@hcengineering/core'
@@ -29,6 +30,12 @@
 
   import { editingMessageStore, messageInFocus } from '../activity'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
+  import {
+    markupUpdatesProjection,
+    markupUpdatesQuery,
+    otherMessagesQuery,
+    withValuePlaceholders
+  } from '../lazyAttributeValues'
   import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace } from '../utils'
   import ActivityMessagePresenter from './activity-message/ActivityMessagePresenter.svelte'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
@@ -43,6 +50,7 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
   const activityMessagesQuery = createQuery()
+  const markupUpdatesLiveQuery = createQuery()
   const refsQuery = createQuery()
 
   let extensions: ActivityExtension[] = []
@@ -52,7 +60,10 @@
   let messages: ActivityMessage[] = []
   let refs: ActivityReference[] = []
 
-  let isMessagesLoading = false
+  let otherMessages: ActivityMessage[] = []
+  let markupUpdates: ActivityMessage[] = []
+  let isOtherMessagesLoading = false
+  let isMarkupUpdatesLoading = false
   let isRefsLoading = true
 
   let activityBox: HTMLElement | undefined
@@ -216,31 +227,61 @@
 
   $: allMessages = sortActivityMessages(messages.concat(refs))
 
-  function updateActivityMessages (objectId: Ref<Doc>, order: SortingOrder): void {
-    isMessagesLoading = true
+  // Changes of markup attributes carry the whole new and previous markup, megabytes on a document
+  // edited many times. They are loaded without these values, see lazyAttributeValues.ts.
+  function updateActivityMessages (objectId: Ref<Doc>): void {
+    const space = getSpace(object)
+    const options = {
+      sort: {
+        createdOn: SortingOrder.Ascending
+      },
+      showArchived: true
+    }
 
-    const res = activityMessagesQuery.query(
+    isOtherMessagesLoading = true
+    const otherChanged = activityMessagesQuery.query(
       activity.class.ActivityMessage,
-      { attachedTo: objectId, space: getSpace(object) },
+      { attachedTo: objectId, space, ...otherMessagesQuery },
       (result: ActivityMessage[]) => {
-        messages = combineActivityMessages(result, order)
-        isMessagesLoading = false
+        otherMessages = result
+        isOtherMessagesLoading = false
       },
       {
-        sort: {
-          createdOn: SortingOrder.Ascending
-        },
+        ...options,
         lookup: {
           _id: {
             reactions: activity.class.Reaction
           }
-        },
-        showArchived: true
+        }
       }
     )
-    if (!res) {
-      isMessagesLoading = false
+    if (!otherChanged) {
+      isOtherMessagesLoading = false
     }
+
+    isMarkupUpdatesLoading = true
+    const markupChanged = markupUpdatesLiveQuery.query(
+      activity.class.DocUpdateMessage,
+      { attachedTo: objectId, space, ...markupUpdatesQuery },
+      (result: DocUpdateMessage[]) => {
+        markupUpdates = withValuePlaceholders(result)
+        isMarkupUpdatesLoading = false
+      },
+      // No lookup here: with a lookup the server returns documents in full, ignoring the projection.
+      // Reactions of these messages are loaded by ReactionsPresenter when a message has any.
+      { ...options, projection: markupUpdatesProjection }
+    )
+    if (!markupChanged) {
+      isMarkupUpdatesLoading = false
+    }
+  }
+
+  $: isMessagesLoading = isOtherMessagesLoading || isMarkupUpdatesLoading
+  $: if (!isMessagesLoading) {
+    messages = combineActivityMessages(
+      otherMessages.concat(markupUpdates),
+      isNewestFirst ? SortingOrder.Descending : SortingOrder.Ascending
+    )
   }
 
   $: isLoading = isMessagesLoading || isRefsLoading
@@ -251,7 +292,7 @@
     void scrollToMessage(selectedMessageId)
   }
 
-  $: updateActivityMessages(object._id, isNewestFirst ? SortingOrder.Descending : SortingOrder.Ascending)
+  $: updateActivityMessages(object._id)
 
   export function editLastMessage (): void {
     if (isMessagesLoading) return
