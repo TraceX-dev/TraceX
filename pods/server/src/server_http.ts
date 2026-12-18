@@ -56,9 +56,9 @@ import cors from 'cors'
 import express, { type Response as ExpressResponse, type NextFunction, type Request } from 'express'
 import http, { type IncomingMessage } from 'http'
 import morgan from 'morgan'
+import { type Socket } from 'net'
 import os from 'os'
 import { compress } from 'snappy'
-import { setImmediate } from 'timers/promises'
 import 'utf-8-validate'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import { registerRPC } from './rpc'
@@ -89,6 +89,32 @@ let profiling = false
 const rpcHandler = new RPCHandler()
 
 const backpressureSize = 100 * 1024
+// Safety net in case a 'drain' is missed; also bounds how long we keep waiting on a dead socket.
+const backpressurePollInterval = 250
+
+/**
+ * Resolves when the underlying socket has flushed its write buffer, was closed, or after
+ * backpressurePollInterval. Used instead of spinning on setImmediate, which kept one
+ * core busy for as long as a slow client was receiving a large response.
+ * @internal
+ */
+export async function waitSocketDrain (ws: WebSocket): Promise<void> {
+  const socket: Socket | null | undefined = (ws as any)._socket
+  await new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      socket?.off('drain', done)
+      socket?.off('close', done)
+      ws.off('close', done)
+      resolve()
+    }
+    const timer = setTimeout(done, backpressurePollInterval)
+    timer.unref()
+    socket?.once('drain', done)
+    socket?.once('close', done)
+    ws.once('close', done)
+  })
+}
 /**
  * @public
  * @param port -
@@ -659,7 +685,10 @@ export function startHttpServer (
     )
   }
 }
-function createWebsocketClientSocket (
+/**
+ * @internal
+ */
+export function createWebsocketClientSocket (
   ws: WebSocket,
   data: {
     remoteAddress: string
@@ -670,6 +699,8 @@ function createWebsocketClientSocket (
     model: any
   }
 ): ConnectionSocket {
+  let draining: Promise<void> | undefined
+  let sendQueue: Promise<void> = Promise.resolve()
   const cs: ConnectionSocket = {
     id: generateId(),
     isClosed: false,
@@ -684,8 +715,12 @@ function createWebsocketClientSocket (
         return
       }
       await ctx.with('backpressure', {}, async () => {
-        while (ws.bufferedAmount > backpressureSize) {
-          await setImmediate()
+        while (ws.bufferedAmount > backpressureSize && ws.readyState === ws.OPEN && !cs.isClosed) {
+          // One shared wait per socket: every request pending on this socket awaits the same promise.
+          draining ??= waitSocketDrain(ws).finally(() => {
+            draining = undefined
+          })
+          await draining
         }
       })
     },
@@ -715,29 +750,49 @@ function createWebsocketClientSocket (
         return
       }
 
-      // We need to be sure all data is send before we will send more.
-      if (cs.isBackpressure()) {
-        await cs.backpressure(ctx)
-      }
-
-      let sendMsg = smsg
-      if (_compression) {
-        sendMsg = await compress(smsg)
-      }
-      const st = platformNow()
-      await new Promise<void>((resolve) => {
-        const handleErr = (err?: Error): void => {
-          ctx.counter('server-msg-send-delta', platformNow() - st)
-          if (err != null) {
-            if (!`${err.message}`.includes('WebSocket is not open')) {
-              ctx.error('send error', { err })
-              Analytics.handleError(err)
-            }
-          }
-          resolve() // In any case we need to resolve.
-        }
-        ws.send(sendMsg, { binary: true }, handleErr)
+      // Messages are handed to the socket one at a time, in call order. Everybody waiting for
+      // backpressure wakes up together, so without this they would all pass the check below
+      // before the first of them has put its data into the socket.
+      const previous = sendQueue
+      let release: () => void = () => {}
+      sendQueue = new Promise<void>((resolve) => {
+        release = resolve
       })
+      let sent: Promise<void>
+      try {
+        await previous
+
+        // We need to be sure all data is send before we will send more.
+        if (cs.isBackpressure()) {
+          await cs.backpressure(ctx)
+        }
+
+        let sendMsg = smsg
+        if (_compression) {
+          sendMsg = await compress(smsg)
+        }
+        if (ws.readyState !== ws.OPEN || cs.isClosed) {
+          return
+        }
+        const st = platformNow()
+        sent = new Promise<void>((resolve) => {
+          const handleErr = (err?: Error): void => {
+            ctx.counter('server-msg-send-delta', platformNow() - st)
+            if (err != null) {
+              if (!`${err.message}`.includes('WebSocket is not open')) {
+                ctx.error('send error', { err })
+                Analytics.handleError(err)
+              }
+            }
+            resolve() // In any case we need to resolve.
+          }
+          ws.send(sendMsg, { binary: true }, handleErr)
+        })
+      } finally {
+        // The data is in the socket buffer now, the next message may check backpressure.
+        release()
+      }
+      await sent
     }
   }
   return cs
