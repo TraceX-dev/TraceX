@@ -319,6 +319,7 @@
     "NoUserGroups": "Henüz grup yok",
     "UserGroupsNotSupported": "Bu tür alanlara grup bağlanamaz",
     "SearchSpaces": "Alanlarda ara",
+    "NumberSpaces": "{count} alan",
     "SearchMembers": "Üyelerde ara",
     "NoSpaces": "Alan yok",
     "SelectMemberToViewSpaces": "Alanlarını görmek için bir üye seçin",

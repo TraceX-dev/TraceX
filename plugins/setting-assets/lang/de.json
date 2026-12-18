@@ -319,6 +319,7 @@
     "NoUserGroups": "Noch keine Gruppen",
     "UserGroupsNotSupported": "Mit dieser Art von Bereich können keine Gruppen verknüpft werden",
     "SearchSpaces": "Bereiche suchen",
+    "NumberSpaces": "{count, plural, =0 {keine Bereiche} one {# Bereich} other {# Bereiche}}",
     "SearchMembers": "Mitglieder suchen",
     "NoSpaces": "Keine Bereiche",
     "SelectMemberToViewSpaces": "Wählen Sie ein Mitglied aus, um dessen Bereiche anzuzeigen",

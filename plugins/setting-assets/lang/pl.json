@@ -317,6 +317,7 @@
     "NoUserGroups": "Brak grup",
     "UserGroupsNotSupported": "Do tego typu przestrzeni nie można przypisać grup",
     "SearchSpaces": "Szukaj przestrzeni",
+    "NumberSpaces": "{count, plural, =0 {brak przestrzeni} one {# przestrzeń} few {# przestrzenie} many {# przestrzeni} other {# przestrzeni}}",
     "SearchMembers": "Szukaj członków",
     "NoSpaces": "Brak przestrzeni",
     "SelectMemberToViewSpaces": "Wybierz członka, aby zobaczyć jego przestrzenie",

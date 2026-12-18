@@ -317,6 +317,7 @@
         "NoUserGroups": "아직 그룹이 없습니다",
         "UserGroupsNotSupported": "이 유형의 스페이스에는 그룹을 연결할 수 없습니다",
         "SearchSpaces": "스페이스 검색",
+        "NumberSpaces": "스페이스 {count}개",
         "SearchMembers": "멤버 검색",
         "NoSpaces": "스페이스 없음",
         "SelectMemberToViewSpaces": "멤버를 선택하면 해당 스페이스를 볼 수 있습니다",
