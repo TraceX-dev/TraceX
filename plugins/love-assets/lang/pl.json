@@ -23,6 +23,8 @@
     "TeamRoom": "Pokój zespołu",
     "MeetingRoom": "Sala konferencyjna",
     "KnockingTo": "Pukanie do ...",
+    "AdmitKnock": "Wpuść",
+    "DeclineKnock": "Odrzuć",
     "Cancel": "Anuluj",
     "AnotherWindowError": "Połączenie jest już nawiązane w innym oknie. Użyj tego okna lub ponownie się połącz",
     "Speaker": "Głośnik",

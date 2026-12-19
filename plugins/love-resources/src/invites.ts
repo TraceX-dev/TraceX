@@ -71,7 +71,11 @@ export interface InviteResponse {
  * Send meeting invites to multiple persons
  * Shows popup for sender with cancel button
  */
-export async function sendInvites (persons: Array<Ref<Person>>, meeting?: Ref<MeetingMinutes>): Promise<void> {
+export async function sendInvites (
+  persons: Array<Ref<Person>>,
+  meeting?: Ref<MeetingMinutes>,
+  options?: { knock?: boolean }
+): Promise<void> {
   if (getCurrentAccount().role === AccountRole.ReadOnlyGuest) {
     return
   }
@@ -116,7 +120,8 @@ export async function sendInvites (persons: Array<Ref<Person>>, meeting?: Ref<Me
       to: person,
       expiresAt,
       status: 'pending',
-      ...(meetingId !== undefined && { meeting: meetingId })
+      ...(meetingId !== undefined && { meeting: meetingId }),
+      ...(options?.knock === true && { knock: true })
     })
     await apply.commit()
   }

@@ -396,6 +396,7 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
             from: invite.from,
             to: invite.to,
             meeting: invite.meeting,
+            ...(invite.knock === true && { knock: true }),
             expiresAt: invite.expiresAt,
             status: 'pending'
           },
@@ -453,14 +454,16 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
         // Don't set headerObjectId/headerObjectClass to show sender's avatar instead
         const inviterName =
           senderInfo.person != null ? formatName(senderInfo.person.name, control.branding?.lastNameFirst) : ''
+        const isKnock = invite.knock === true
         const data: Partial<Data<CommonInboxNotification>> = {
           ...content,
-          message: love.string.InvitingYou,
+          // A knock is a request to be let in, not an invitation to join
+          message: isKnock ? love.string.IsKnocking : love.string.InvitingYou,
           props: {
             name: inviterName
           },
-          header: love.string.MeetingRequest,
-          headerIcon: love.icon.Invite
+          header: isKnock ? love.string.KnockingLabel : love.string.MeetingRequest,
+          headerIcon: isKnock ? love.icon.Knock : love.icon.Invite
         }
 
         const notificationTxes = await getCommonNotificationTxes(

@@ -51,7 +51,8 @@ export async function createMeeting (
   const currentPerson = await getPersonByPersonRef(me)
 
   if (isOffice(room) && room.person != null && room.person !== currentPerson?._id) {
-    await sendInvites([room.person])
+    // Knock at someone else's office
+    await sendInvites([room.person], undefined, { knock: true })
     return
   }
 
@@ -145,7 +146,7 @@ export async function joinMeeting (meeting: MeetingMinutes): Promise<void> {
 
   const officePerson = room != null ? (isOffice(room) ? room.person : undefined) : undefined
   if ((isGuest || (meeting.access === RoomAccess.Knock && !isOwnOffice)) && officePerson != null && !isOwnOffice) {
-    await sendInvites([officePerson], meeting._id)
+    await sendInvites([officePerson], meeting._id, { knock: true })
     return
   }
 

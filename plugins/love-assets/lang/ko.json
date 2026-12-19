@@ -23,6 +23,8 @@
         "TeamRoom": "팀 룸",
         "MeetingRoom": "회의 룸",
         "KnockingTo": "노크 중...",
+        "AdmitKnock": "입장 허용",
+        "DeclineKnock": "거절",
         "Cancel": "취소",
         "AnotherWindowError": "다른 창에서 이미 연결되어 있습니다. 해당 창을 사용하거나 다시 연결하세요",
         "Speaker": "스피커",

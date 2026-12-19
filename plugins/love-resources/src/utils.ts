@@ -658,7 +658,11 @@ export async function getUserMeetingInviteTitle (
   const sender = await client.findOne(contact.class.Person, { _id: invite.from })
   const senderName = sender?.name ?? ''
 
-  return await translate(love.string.InvitingYou, { name: senderName }, getCurrentLanguage())
+  return await translate(
+    invite.knock === true ? love.string.IsKnocking : love.string.InvitingYou,
+    { name: senderName },
+    getCurrentLanguage()
+  )
 }
 
 export async function queryMeetingMinutes (
