@@ -123,30 +123,23 @@
     }
   }
 
-  async function deleteProcess (): Promise<void> {
-    if (value === undefined) return
-    // to do handle on server trigger
-    await client.remove(value)
-    const loc = getCurrentLocation()
-    loc.path.length = 5
-    clearSettingsStore()
-    navigate(loc)
-  }
-
-  async function handleDelete (): Promise<void> {
-    if (value === undefined) return
-    const execution = await client.findOne(process.class.Execution, { process: value?._id })
-    if (execution !== undefined) {
-      showPopup(MessageBox, {
-        label: process.string.DeleteProcess,
-        message: process.string.DeleteProcessConfirm,
-        action: async () => {
-          await deleteProcess()
-        }
-      })
-    } else {
-      await deleteProcess()
-    }
+  function handleDelete (): void {
+    const target = value
+    if (target === undefined) return
+    showPopup(MessageBox, {
+      label: process.string.DeleteProcess,
+      message: process.string.DeleteProcessConfirm,
+      okLabel: view.string.Delete,
+      dangerous: true,
+      action: async () => {
+        await client.remove(target)
+        const loc = getCurrentLocation()
+        if (loc.path[5] !== process.component.ProcessEditor || loc.path[6] !== target._id) return
+        loc.path.length = 5
+        clearSettingsStore()
+        navigate(loc)
+      }
+    })
   }
 
   defineSeparators('spaceTypeEditor', secondNavSeparators)
