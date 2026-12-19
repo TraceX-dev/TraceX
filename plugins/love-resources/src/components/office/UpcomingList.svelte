@@ -23,14 +23,13 @@
   import { openDoc } from '@hcengineering/view-resources'
 
   import { joinMeeting } from '../../meetings'
-  import { getUpcomingItems, startOfDay, type UpcomingItem } from '../../office'
+  import { getUpcomingItems, getUpcomingRange, startOfDay, type UpcomingItem } from '../../office'
   import love from '../../plugin'
   import { meetings } from '../../stores'
 
   export let now: number
   export let limit: number = 3
 
-  const DAY_MS = 24 * 60 * 60 * 1000
   const client = getClient()
   const calendarsQuery = createQuery()
   const query = createQuery()
@@ -51,11 +50,12 @@
     }
   )
 
-  // Today and tomorrow; the query is renewed when the day changes
+  // The nearest meetings of a week; the query is renewed when the day changes
   $: dayStart = startOfDay(now)
+  $: range = getUpcomingRange(dayStart)
   $: query.query(
     love.mixin.MeetingEventLink,
-    { calendar: { $in: calendars }, date: { $gte: dayStart, $lt: dayStart + 2 * DAY_MS } },
+    { calendar: { $in: calendars }, date: { $gte: range.from, $lt: range.to } },
     (res) => {
       events = res
       loaded = true

@@ -37,6 +37,7 @@ import {
   getShortMeetingTitle,
   getSharedRooms,
   getUpcomingItems,
+  getUpcomingRange,
   isMeetingVisible,
   matchesSearch
 } from '../office'
@@ -304,6 +305,15 @@ describe('getUpcomingItems', () => {
     const events = [1, 2, 3, 4].map((it) => event(NOON + it * 60 * MINUTE))
 
     expect(getUpcomingItems(events, byId(), NOON, 3)).toHaveLength(3)
+  })
+})
+
+describe('getUpcomingRange', () => {
+  it('covers a week starting from the beginning of today', () => {
+    const now = new Date(2026, 11, 19, 15, 22).getTime()
+    const { from, to } = getUpcomingRange(now)
+    expect(from).toBe(new Date(2026, 11, 19).getTime())
+    expect(to).toBe(new Date(2026, 11, 26).getTime())
   })
 })
 
