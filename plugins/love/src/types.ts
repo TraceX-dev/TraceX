@@ -262,6 +262,11 @@ export interface UserMeetingInvite extends Doc {
   to: Ref<Person>
   /** Meeting ID if already created */
   meeting?: Ref<MeetingMinutes>
+  /**
+   * true when the sender is knocking at the recipient's office (asking to be let in),
+   * false/undefined when the sender is inviting the recipient to join
+   */
+  knock?: boolean
   /** Expiration timestamp (30 seconds from creation) */
   expiresAt: Timestamp
   /** Status of the invite */

@@ -333,6 +333,9 @@ export class TUserMeetingInvite extends TDoc implements UserMeetingInvite {
   @Prop(TypeRef(love.class.MeetingMinutes), love.string.Meeting)
     meeting?: Ref<MeetingMinutes>
 
+  @Prop(TypeBoolean(), love.string.KnockAction)
+    knock?: boolean
+
   @Prop(TypeTimestamp(), love.string.ExpiresAt)
   @Index(IndexKind.Indexed)
     expiresAt!: Timestamp

@@ -57,7 +57,8 @@ export async function createMeeting (
   const currentPerson = await getPersonByPersonRef(me)
 
   if (isOffice(room) && room.person != null && room.person !== currentPerson?._id) {
-    await sendInvites([room.person])
+    // Knock at someone else's office
+    await sendInvites([room.person], undefined, { knock: true })
     return
   }
 
@@ -208,7 +209,7 @@ export async function joinMeeting (meeting: MeetingMinutes): Promise<void> {
     // Guests do not knock: they enter a meeting in a personal office by an invite only
     if (!canStartCalls()) return
     if (meeting.access === RoomAccess.Knock) {
-      await sendInvites([officePerson], meeting._id)
+      await sendInvites([officePerson], meeting._id, { knock: true })
       return
     }
   }
