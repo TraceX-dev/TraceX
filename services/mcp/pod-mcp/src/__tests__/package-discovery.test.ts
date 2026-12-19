@@ -25,6 +25,7 @@ import core, {
 } from '@hcengineering/core'
 import marketplace, {
   createDefinitionPackageRelease,
+  parseDefinitionPackageRelease,
   serializeDefinitionPackageRelease,
   withDefinitionPackageDependencies,
   type CatalogPackage,
@@ -323,6 +324,14 @@ processes:
     label: Review
     slots:
       amount: {type: number}
+    start:
+      begin:
+        to: done
+        on: OnExecutionStart
+        actions:
+          review_task:
+            method: CreateToDo
+            params: {title: Review request, description: Check all details, user: reviewer}
     states:
       done: {}
   notify:
@@ -352,7 +361,11 @@ processes:
   > {
     const ws = fixture('https://catalog.test/api', options.allowed, options.role)
     const cardType = { _id: typeId, _class: card.class.MasterTag, removed: options.removed }
-    ws.modelDocuments.push(cardType)
+    ws.modelDocuments.push(
+      cardType,
+      { _id: process.trigger.OnExecutionStart, _class: process.class.Trigger, requiredParams: [] },
+      { _id: process.method.CreateToDo, _class: process.class.Method, requiredParams: ['title', 'user'] }
+    )
     ws.findOne.mockImplementation(async (clazz: string) => (clazz === core.class.Class ? cardType : undefined))
     ws.findAttribute.mockImplementation((owner, key) =>
       owner === typeId && key === 'stored_amount' ? { type: { _class: core.class.TypeNumber } } : undefined
@@ -448,6 +461,56 @@ processes:
     expect(records[1][2]).toMatchObject({ package: { id: 'vendor/archive', author: 'vendor' } })
   })
 
+  it('sets a local To-do title on import using the inspected release action ID', async () => {
+    const ws = await setup()
+    const read = await ws.call('package_inspect', { id: ws.args.id, author: ws.args.author, version: ws.args.version })
+    expect(read.structuredContent).toMatchObject({
+      todoActions: [
+        { actionId: 'review_task', transitionId: 'begin', processMember: 'review', title: 'Review request' }
+      ]
+    })
+    const args = { ...ws.args, todoTitles: { review_task: ' Review the purchase request ' } }
+    const result = await ws.call('package_attach_processes', args)
+    expect(result.structuredContent).toMatchObject({ created: true })
+    const records = ws.createDoc.mock.calls.map(([clazz, space, data, id]) => ({
+      ...data,
+      _class: clazz,
+      space,
+      _id: id
+    }))
+    const installed = records.find((doc) => doc._class === marketplace.class.DefinitionPackageInstallation)
+    const saved = records.find((doc) => doc._class === process.class.Transition)
+    expect(saved).toMatchObject({
+      _id: installed.identities.begin,
+      actions: [
+        {
+          _id: installed.identities.review_task,
+          params: { title: 'Review the purchase request', description: 'Check all details', user: 'reviewer' }
+        }
+      ]
+    })
+    expect(ws.createDoc).not.toHaveBeenCalledWith(
+      core.class.Attribute,
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    )
+    const baseline = await parseDefinitionPackageRelease(installed.release)
+    expect(baseline.contentHash).toBe(ws.args.contentHash)
+    expect(baseline.definition.docs.find((doc) => doc._id === 'begin')).toMatchObject({
+      actions: [{ params: { title: 'Review request' } }]
+    })
+
+    ws.findAll.mockImplementation(async (clazz: string) => records.filter((doc) => doc._class === clazz))
+    expect((await ws.call('package_attach_processes', args)).structuredContent).toMatchObject({
+      installationId: installed._id,
+      created: false
+    })
+    const different = { ...args, todoTitles: { review_task: 'A different title' } }
+    expect(JSON.stringify(await ws.call('package_attach_processes', different))).toContain('todo_title_conflict')
+    expect(ws.commit).toHaveBeenCalledTimes(1)
+  })
+
   it.each([true, false])('checks member availability when reusing a UI installation (%s)', async (available) => {
     const ws = await setup()
     expect((await ws.call('package_attach_processes', ws.args)).isError).not.toBe(true)
@@ -519,6 +582,8 @@ processes:
     [{ bindings: { review: { amount: 'unknown' } } }, 'processes.review.slots.amount'],
     [{ bindings: { review: { unknown: 'stored_amount' } } }, 'Unknown external slot'],
     [{ bindings: { unknown: {} } }, 'Unknown process member'],
+    [{ todoTitles: { begin: 'A transition is not an action' } }, 'todoTitles.begin'],
+    [{ todoTitles: { review_task: '   ' } }, 'nonempty To-do title'],
     [{ contentHash: `sha256:${'0'.repeat(64)}` }, 'package_content_conflict']
   ])('rejects invalid attachment arguments (%j) before writes', async (input, message) => {
     const ws = await setup()
