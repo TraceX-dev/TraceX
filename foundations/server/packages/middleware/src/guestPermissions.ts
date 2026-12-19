@@ -25,6 +25,7 @@ import serverCore, {
 import core, {
   type Account,
   AccountRole,
+  type Association,
   type AttachedDoc,
   type Class,
   type CustomSequence,
@@ -37,6 +38,7 @@ import core, {
   type MeasureContext,
   type PersonId,
   type Ref,
+  type Relation,
   type SessionData,
   type Space,
   type Tx,
@@ -204,7 +206,11 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
     for (const tx of createTxes) {
       const permitted = await this.getCreatePolicies(ctx, tx, policies, scope)
       if (permitted.length === 0) continue
-      scope.createdTargets.set(tx.objectId, { space: tx.objectSpace, policies: permitted })
+      scope.createdTargets.set(tx.objectId, {
+        objectClass: tx.objectClass,
+        space: tx.objectSpace,
+        policies: permitted
+      })
       const classes = scope.relatedCreates.get(tx.objectSpace) ?? new Set<Ref<Class<Doc>>>()
       for (const policy of permitted) {
         for (const relatedClass of policy.relatedCreateClasses) classes.add(relatedClass)
@@ -328,6 +334,75 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
       ) {
         return true
       }
+    }
+    return false
+  }
+
+  /**
+   * Relations are stored in the workspace space, so the related classes of a policy, which follow the space of
+   * the target, can not cover them. A guest may create a relation together with a permitted target, e.g. when a
+   * card is copied with its relations. One end is a target created in the same apply scope. The other end is
+   * such a target too, a document the guest can read, or the end of a relation the guest copies.
+   */
+  private async isRelationOfCreatedTarget (
+    ctx: MeasureContext,
+    tx: TxCreateDoc<Doc>,
+    account: Account,
+    scope: GuestTxScope
+  ): Promise<boolean> {
+    if (scope.createdTargets.size === 0 || tx.objectSpace !== core.space.Workspace) return false
+    const h = this.context.hierarchy
+    if (!h.isDerived(tx.objectClass, core.class.Relation)) return false
+
+    const { docA, docB, association } = tx.attributes as unknown as Partial<Relation>
+    if (typeof docA !== 'string' || typeof docB !== 'string' || association !== tx.objectClass) return false
+
+    const createdA = await this.isNewTarget(ctx, docA, scope)
+    const createdB = await this.isNewTarget(ctx, docB, scope)
+    if (!createdA && !createdB) return false
+    if (createdA && createdB) return true
+
+    const model = h.findClass(tx.objectClass) as Association | undefined
+    if (model === undefined) return false
+    const otherId = createdA ? docB : docA
+    const other = await this.findDoc(ctx, createdA ? model.classB : model.classA, otherId)
+    if (other !== undefined && (await this.canGuestRead(ctx, other, account))) return true
+    return await this.isCopiedRelation(ctx, tx.objectClass as Ref<Association>, model, otherId, createdA, account)
+  }
+
+  /**
+   * A target of the scope whose id is not taken: a create with the id of an existing document does not make
+   * that document a created target.
+   */
+  private async isNewTarget (ctx: MeasureContext, _id: Ref<Doc>, scope: GuestTxScope): Promise<boolean> {
+    const created = scope.createdTargets.get(_id)
+    if (created === undefined) return false
+    return (await this.findDoc(ctx, created.objectClass, _id)) === undefined
+  }
+
+  /**
+   * A relation to a document the guest can not read is accepted as a copy: a document the guest can read
+   * already has a relation of the same association to the same end. The guest sees that relation and the id
+   * of its end, and a relation grants no access to the documents it links.
+   */
+  private async isCopiedRelation (
+    ctx: MeasureContext,
+    association: Ref<Association>,
+    model: Association,
+    otherId: Ref<Doc>,
+    otherIsB: boolean,
+    account: Account
+  ): Promise<boolean> {
+    const existing = (await this.findAll(
+      ctx,
+      association,
+      otherIsB ? { docB: otherId } : { docA: otherId }
+    )) as unknown as Relation[]
+    const sources = Array.from(new Set(existing.map((it) => (otherIsB ? it.docA : it.docB))))
+    if (sources.length === 0) return false
+    const docs = await this.findAll(ctx, otherIsB ? model.classA : model.classB, { _id: { $in: sources } })
+    for (const doc of docs) {
+      if (await this.canGuestRead(ctx, doc, account)) return true
     }
     return false
   }
@@ -549,6 +624,7 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
         return false
       }
       if (await this.isGuestRelatedCreateOnOwnDoc(ctx, createTx, account, policies, scope)) return false
+      if (await this.isRelationOfCreatedTarget(ctx, createTx, account, scope)) return false
     }
 
     if (

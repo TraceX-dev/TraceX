@@ -89,6 +89,7 @@
     if (creationManagedByProcess || value.versionCreationDisabled === true) return
     try {
       const _id = await createNewVersion(value)
+      if (_id === undefined) return
       const loc = getCurrentLocation()
       loc.path[2] = cardId
       loc.path[3] = _id
