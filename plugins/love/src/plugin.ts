@@ -102,6 +102,8 @@ const love = plugin(loveId, {
     LeaveParticipant: '' as IntlString,
     KnockAction: '' as IntlString,
     KnockingTo: '' as IntlString,
+    AdmitKnock: '' as IntlString,
+    DeclineKnock: '' as IntlString,
     ShowParticipants: '' as IntlString,
     HideParticipants: '' as IntlString,
     Scheduled: '' as IntlString,
