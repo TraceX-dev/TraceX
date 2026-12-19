@@ -76,6 +76,7 @@ const db: Partial<AccountDB> = {
   otp: otpCollection as AccountDB['otp'],
   workspace: workspaceCollection as AccountDB['workspace'],
   workspaceStatus: statusCollection as AccountDB['workspaceStatus'],
+  getWorkspaceMemberInvite: jest.fn(async () => null),
   getWorkspaceRole: jest.fn().mockResolvedValue(null),
   assignWorkspace: jest.fn(),
   updateWorkspaceRole: jest.fn()

@@ -335,6 +335,7 @@ export interface GuestTxValidatorControl {
   ctx: MeasureContext
   account: Account
   hierarchy: Hierarchy
+  modelDb: ModelDb
   findAll: <T extends Doc>(
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,

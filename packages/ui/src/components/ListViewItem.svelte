@@ -19,7 +19,7 @@
   export let addClass: string | undefined = undefined
   export let selected = false
   export let element: HTMLElement | undefined = undefined
-  export let kind: 'default' | 'thin' | 'full-size' = 'default'
+  export let kind: 'default' | 'thin' | 'full-size' | 'card' = 'default'
   export let isHighlighted = false
 </script>
 
@@ -59,6 +59,28 @@
 
     &.full-size {
       margin: 0;
+    }
+
+    // Rows of a list drawn as one panel: full width, separated by lines; paddings belong to the row content.
+    // The outer corners follow the panel, which can not clip them when the list does not scroll
+    &.card {
+      margin: 0;
+      border-radius: 0;
+
+      &:not(:first-child) {
+        border-top: 1px solid var(--theme-divider-color);
+      }
+      &:first-child {
+        border-top-left-radius: var(--medium-BorderRadius);
+        border-top-right-radius: var(--medium-BorderRadius);
+      }
+      &:last-child {
+        border-bottom-left-radius: var(--medium-BorderRadius);
+        border-bottom-right-radius: var(--medium-BorderRadius);
+      }
+      &:hover:not(.selection):not(.highlighted) {
+        background-color: var(--theme-button-hovered);
+      }
     }
 
     &.default.highlighted:hover:not(.highlighted) {

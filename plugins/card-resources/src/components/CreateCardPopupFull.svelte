@@ -18,7 +18,16 @@
   import { createEventDispatcher } from 'svelte'
   import core, { Data, generateId, Ref, Markup, getCurrentAccount } from '@hcengineering/core'
   import { getResource, translate, getEmbeddedLabel } from '@hcengineering/platform'
-  import { Notice, Label, Modal, ModernEditbox, languageStore, showPopup, Component } from '@hcengineering/ui'
+  import {
+    Notice,
+    Label,
+    Modal,
+    ModernEditbox,
+    languageStore,
+    showPopup,
+    Component,
+    WithDocScope
+  } from '@hcengineering/ui'
   import { AttachmentStyledBox } from '@hcengineering/attachment-resources'
   import { EmptyMarkup } from '@hcengineering/text'
   import { Employee, getCurrentEmployee, getGuestScopedEmployees } from '@hcengineering/contact'
@@ -184,96 +193,99 @@
     !isBaseTypeWithSubtypes(hierarchy, type)
 </script>
 
-<Modal
-  label={getEmbeddedLabel(label)}
-  type="type-popup"
-  width="large"
-  okLabel={presentation.string.Create}
-  {okAction}
-  okLoading={creating}
-  canSave={data.title != null && data.title.trim().length > 0 && _space != null && allowed && fieldsValid}
-  onCancel={handleCancel}
-  maxWidth="90vw"
-  on:close
->
-  <div class="hulyModal-content__titleGroup" style="padding: 0">
-    <ModernEditbox
-      bind:value={data.title}
-      label={view.string.Title}
-      size="large"
-      kind="ghost"
-      style="font-size: 1.125rem;"
-      disabled={extension?.disableTitle ?? false}
-      autoFocus={!(extension?.disableTitle ?? false)}
-    />
-
-    {#if type != null}
-      <AttachmentStyledBox
-        objectId={_id}
-        _class={type}
-        space={_space}
-        alwaysEdit
-        showButtons={false}
-        bind:content={description}
-        placeholder={core.string.Description}
-        kind="indented"
-        isScrollable={true}
-        kitOptions={{ reference: true }}
-        enableAttachments={false}
+<!-- The space selector is not always shown: the dialog declares the scope itself -->
+<WithDocScope space={_space}>
+  <Modal
+    label={getEmbeddedLabel(label)}
+    type="type-popup"
+    width="large"
+    okLabel={presentation.string.Create}
+    {okAction}
+    okLoading={creating}
+    canSave={data.title != null && data.title.trim().length > 0 && _space != null && allowed && fieldsValid}
+    onCancel={handleCancel}
+    maxWidth="90vw"
+    on:close
+  >
+    <div class="hulyModal-content__titleGroup" style="padding: 0">
+      <ModernEditbox
+        bind:value={data.title}
+        label={view.string.Title}
+        size="large"
+        kind="ghost"
+        style="font-size: 1.125rem;"
+        disabled={extension?.disableTitle ?? false}
+        autoFocus={!(extension?.disableTitle ?? false)}
       />
-    {/if}
-  </div>
 
-  <div class="hulyModal-content__settingsSet">
-    {#if changeType}
-      <div class="hulyModal-content__settingsSet-line">
-        <span class="label"><Label label={card.string.MasterTag} /></span>
-        <TypeSelector bind:value={type} allowedRootTypes={selectedSpace?.types} excludeBaseTypes size={'medium'} />
-      </div>
-    {/if}
-    {#if (space == null || allowChangeSpace) && !(extension?.hideSpace ?? false)}
-      <div class="hulyModal-content__settingsSet-line">
-        <span class="label"><Label label={core.string.Space} /></span>
-        <SpaceSelector
-          _class={card.class.CardSpace}
-          query={{
-            archived: false,
-            members: getCurrentAccount().uuid
-          }}
-          label={core.string.Space}
-          bind:space={_space}
-          focus={false}
-          clearInvalidValue={true}
-          kind={'regular'}
-          size={'medium'}
+      {#if type != null}
+        <AttachmentStyledBox
+          objectId={_id}
+          _class={type}
+          space={_space}
+          alwaysEdit
+          showButtons={false}
+          bind:content={description}
+          placeholder={core.string.Description}
+          kind="indented"
+          isScrollable={true}
+          kitOptions={{ reference: true }}
+          enableAttachments={false}
         />
-      </div>
-    {/if}
-
-    <CardCollaborators
-      ids={collaborators}
-      disableRemoveFor={[me]}
-      on:add={openSelectUsersPopup}
-      on:remove={(ev) => {
-        collaborators = collaborators.filter((id) => id !== ev.detail)
-      }}
-    />
-
-    {#if extension?.component}
-      <Component is={extension.component} props={{ collaborators, data, space: _space }} on:change={handleChange} />
-    {/if}
-    {#if type != null}
-      <CreateCardFields {type} bind:data bind:valid={fieldsValid} />
-    {/if}
-  </div>
-
-  <div slot="afterContent" class="p-4 flex-row-reverse">
-    {#if !allowed}
-      {#if missingSelection}
-        <Notice kind="warning" label={card.string.SelectTypeAndSpace} />
-      {:else}
-        <Notice kind="error" label={view.string.NoCreatePermissionTitle} />
       {/if}
-    {/if}
-  </div>
-</Modal>
+    </div>
+
+    <div class="hulyModal-content__settingsSet">
+      {#if changeType}
+        <div class="hulyModal-content__settingsSet-line">
+          <span class="label"><Label label={card.string.MasterTag} /></span>
+          <TypeSelector bind:value={type} allowedRootTypes={selectedSpace?.types} excludeBaseTypes size={'medium'} />
+        </div>
+      {/if}
+      {#if (space == null || allowChangeSpace) && !(extension?.hideSpace ?? false)}
+        <div class="hulyModal-content__settingsSet-line">
+          <span class="label"><Label label={core.string.Space} /></span>
+          <SpaceSelector
+            _class={card.class.CardSpace}
+            query={{
+              archived: false,
+              members: getCurrentAccount().uuid
+            }}
+            label={core.string.Space}
+            bind:space={_space}
+            focus={false}
+            clearInvalidValue={true}
+            kind={'regular'}
+            size={'medium'}
+          />
+        </div>
+      {/if}
+
+      <CardCollaborators
+        ids={collaborators}
+        disableRemoveFor={[me]}
+        on:add={openSelectUsersPopup}
+        on:remove={(ev) => {
+          collaborators = collaborators.filter((id) => id !== ev.detail)
+        }}
+      />
+
+      {#if extension?.component}
+        <Component is={extension.component} props={{ collaborators, data, space: _space }} on:change={handleChange} />
+      {/if}
+      {#if type != null}
+        <CreateCardFields {type} bind:data bind:valid={fieldsValid} />
+      {/if}
+    </div>
+
+    <div slot="afterContent" class="p-4 flex-row-reverse">
+      {#if !allowed}
+        {#if missingSelection}
+          <Notice kind="warning" label={card.string.SelectTypeAndSpace} />
+        {:else}
+          <Notice kind="error" label={view.string.NoCreatePermissionTitle} />
+        {/if}
+      {/if}
+    </div>
+  </Modal>
+</WithDocScope>

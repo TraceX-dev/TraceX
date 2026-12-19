@@ -13,7 +13,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { type GuestPeopleScope } from '@hcengineering/contact'
 import { type Class, type Doc, type Ref, type Space } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import { getClient, type PrintContext } from '@hcengineering/presentation'
@@ -56,7 +55,6 @@ import { InlineCommentCollaborationExtension } from '../components/extension/inl
 import { LeftMenuExtension } from '../components/extension/leftMenu'
 import { NoteExtension } from '../components/extension/note'
 import { QMSInlineCommentExtension } from '../components/extension/qms/qmsInlineComment'
-import { QMSInlineCommentMark } from '../components/extension/qms/qmsInlineCommentMark'
 import { referenceConfig, ReferenceExtension } from '../components/extension/reference'
 import { FileUploadExtension } from '../components/extension/shortcuts/fileUpload'
 import { ImageUploadExtension } from '../components/extension/shortcuts/imageUpload'
@@ -83,8 +81,6 @@ export interface EditorKitContext {
   objectId?: Ref<Doc>
   objectClass?: Ref<Class<Doc>>
   objectSpace?: Ref<Space>
-  // Narrows the people suggested to guests in mentions
-  peopleScope?: GuestPeopleScope
 }
 
 export type EditorKitOptions = EditorKitContext & (typeof StaticEditorKit)['options']
@@ -143,8 +139,7 @@ const StaticEditorKit = extensionKit(
       editorContext: e(EditorContextExtension, {
         objectId: context.objectId,
         objectClass: context.objectClass,
-        objectSpace: context.objectSpace,
-        peopleScope: context.peopleScope
+        objectSpace: context.objectSpace
       }),
 
       collaboration: e(subKits.collaboration, false),
@@ -232,7 +227,8 @@ const subKits = {
     'qms-kit',
     (e) =>
       ({
-        qmsInlineCommentMark: e(QMSInlineCommentMark),
+        // QMSInlineCommentExtension.addExtensions() registers QMSInlineCommentMark ('node-uuid') with the comment options.
+        // qmsInlineCommentMark: e(QMSInlineCommentMark),
         qmsInlineComment: e(QMSInlineCommentExtension)
       }) as const
   )

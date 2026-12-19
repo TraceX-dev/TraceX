@@ -13,42 +13,25 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Contact, Person } from '@hcengineering/contact'
-  import { Ref } from '@hcengineering/core'
-  import { Floor as FloorType, Office, Room, isOffice } from '@hcengineering/love'
-  import { deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
-  import { onDestroy } from 'svelte'
-  import { activeFloor, floors, rooms, selectedFloor } from '../stores'
-  import Floor from './Floor.svelte'
-  import FloorConfigure from './FloorConfigure.svelte'
+  import { loveId } from '@hcengineering/love'
+  import { location, navigate, type Location } from '@hcengineering/ui'
 
-  function getRooms (rooms: Room[], floor: Ref<FloorType>): Room[] {
-    return rooms.filter((p) => p.floor === floor)
+  import { officeSpecials, type OfficeView } from '../types'
+  import OfficeHome from './office/OfficeHome.svelte'
+
+  // Sections are specials of the workbench navigator: the third path segment after the application
+  let view: OfficeView
+  $: view = $location.path[3] === officeSpecials.meetings ? 'meetings' : 'home'
+
+  // Without a section (the first visit) open the overview, so the navigator shows where we are
+  $: openDefault($location)
+
+  function openDefault (loc: Location): void {
+    if (loc.path[2] !== loveId || loc.path[3] !== undefined) return
+    const path = [...loc.path]
+    path[3] = officeSpecials.overview
+    navigate({ path }, true)
   }
-
-  let floor = $selectedFloor ?? ($activeFloor === '' ? $floors[0]?._id : $activeFloor)
-  $: floor = $selectedFloor ?? ($activeFloor === '' ? $floors[0]?._id : $activeFloor)
-  let configure: boolean = false
-  let replacedPanel: HTMLElement
-
-  let excludedPersons: Ref<Contact>[] = []
-  $: excludedPersons = $rooms
-    .filter((p) => isOffice(p) && p.person !== null)
-    .map((p) => (p as Office).person) as Ref<Person>[]
-
-  $: $deviceInfo.replacedPanel = replacedPanel
-  onDestroy(() => ($deviceInfo.replacedPanel = undefined))
 </script>
 
-<div class="antiPanel-component filledNav" bind:this={replacedPanel}>
-  {#if configure}
-    <FloorConfigure
-      rooms={getRooms($rooms, floor)}
-      {floor}
-      {excludedPersons}
-      on:configure={() => (configure = false)}
-    />
-  {:else}
-    <Floor rooms={getRooms($rooms, floor)} {floor} on:configure={() => (configure = true)} on:open />
-  {/if}
-</div>
+<OfficeHome {view} on:open />

@@ -22,6 +22,7 @@ import core, {
   type DocumentQuery,
   type Ref,
   type Tx,
+  type TxCreateDoc,
   type TxMixin,
   type TxUpdateDoc
 } from '@hcengineering/core'
@@ -101,6 +102,22 @@ describe('OnEmployee', () => {
     expect(update._class).toBe(core.class.TxUpdateDoc)
     expect(update.objectId).toBe(office)
     expect(update.operations.person).toBe(person)
+  })
+
+  it('creates an office when there is no free one', async () => {
+    const control = createControl({
+      employees: [{ _id: person, role: 'USER' }],
+      offices: [],
+      botIdentities: []
+    })
+
+    const result = await OnEmployee([employeeTx(person, true), employeeTx(person, true)], control)
+
+    expect(result).toHaveLength(1)
+    const create = result[0] as TxCreateDoc<Office>
+    expect(create._class).toBe(core.class.TxCreateDoc)
+    expect(create.objectClass).toBe(love.class.Office)
+    expect(create.attributes.person).toBe(person)
   })
 
   it('does not assign an office if the person already has one', async () => {

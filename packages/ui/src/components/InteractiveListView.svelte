@@ -33,7 +33,7 @@
   export let getActions: InteractiveListActionsProvider | undefined = undefined
   export let addClass: string | undefined = undefined
   export let noScroll: boolean = false
-  export let kind: 'default' | 'thin' | 'full-size' = 'default'
+  export let kind: 'default' | 'thin' | 'full-size' | 'card' = 'default'
   export let colorsSchema: 'default' | 'lumia' = 'default'
   export let updateOnMouse: boolean = true
   export let lazy: boolean = false

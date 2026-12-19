@@ -53,6 +53,7 @@
     "CreatedToDo": "Creato Elemento d'Azione",
     "NewToDoDetails": "Nuovo Elemento d'Azione: {details}",
     "MarkedAsDone": "Completato",
+    "GuestCompleteToDosPermission": "Completare gli elementi d'azione assegnati",
     "WorkSchedule": "Programma di lavoro",
     "SummaryDuration": "Riepilogo",
     "UnassignToDo": "Dissocia Elemento d'Azione",

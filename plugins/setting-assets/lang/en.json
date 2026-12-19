@@ -319,6 +319,7 @@
     "UserGroupsNotSupported": "Groups can't be bound to this kind of space",
     "Active": "Active",
     "SearchSpaces": "Search spaces",
+    "NumberSpaces": "{count, plural, =0 {no spaces} one {# space} other {# spaces}}",
     "SearchMembers": "Search members",
     "MembersAndTheirSpaces": "Members and their spaces",
     "NoSpaces": "No spaces",

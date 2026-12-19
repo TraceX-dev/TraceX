@@ -17,7 +17,7 @@
 <script lang="ts">
   import core, { type Class, type Doc, type Ref } from '@hcengineering/core'
   import type { AnySvelteComponent, ButtonKind, ButtonSize } from '@hcengineering/ui'
-  import { Icon, Label, tooltip } from '@hcengineering/ui'
+  import { Icon, Label, tooltip, WithDocScope } from '@hcengineering/ui'
   import { isEmptyMarkup } from '@hcengineering/text'
   import view from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
@@ -106,45 +106,49 @@
       {/if}
     </span>
     <div class="flex flex-grow min-w-0">
-      <svelte:component
-        this={editor}
-        readonly={isReadonly}
-        editable={!isReadonly}
-        disabled={isReadonly}
-        label={attribute?.label}
-        placeholder={attribute?.label}
-        {kind}
-        {size}
-        {width}
-        {justify}
-        type={attribute?.type}
-        {maxWidth}
-        {attribute}
-        {attributeKey}
-        {...{ value: getAttribute(client, object, { key: attributeKey, attr: attribute }) }}
-        space={object.space}
-        {onChange}
-        {focus}
-        {object}
-      />
+      <WithDocScope space={object.space} objectId={object._id} objectClass={object._class}>
+        <svelte:component
+          this={editor}
+          readonly={isReadonly}
+          editable={!isReadonly}
+          disabled={isReadonly}
+          label={attribute?.label}
+          placeholder={attribute?.label}
+          {kind}
+          {size}
+          {width}
+          {justify}
+          type={attribute?.type}
+          {maxWidth}
+          {attribute}
+          {attributeKey}
+          {...{ value: getAttribute(client, object, { key: attributeKey, attr: attribute }) }}
+          space={object.space}
+          {onChange}
+          {focus}
+          {object}
+        />
+      </WithDocScope>
     </div>
   {:else}
     <div style="grid-column: 1/3;" class:required-empty={isRequiredAndEmpty}>
-      <svelte:component
-        this={editor}
-        type={attribute?.type}
-        {maxWidth}
-        {attributeKey}
-        {...{ value: getAttribute(client, object, { key: attributeKey, attr: attribute }) }}
-        readonly={isReadonly}
-        disabled={isReadonly}
-        space={object.space}
-        {onChange}
-        {attribute}
-        {focus}
-        {object}
-        {size}
-      />
+      <WithDocScope space={object.space} objectId={object._id} objectClass={object._class}>
+        <svelte:component
+          this={editor}
+          type={attribute?.type}
+          {maxWidth}
+          {attributeKey}
+          {...{ value: getAttribute(client, object, { key: attributeKey, attr: attribute }) }}
+          readonly={isReadonly}
+          disabled={isReadonly}
+          space={object.space}
+          {onChange}
+          {attribute}
+          {focus}
+          {object}
+          {size}
+        />
+      </WithDocScope>
     </div>
   {/if}
 {/if}

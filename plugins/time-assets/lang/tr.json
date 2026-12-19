@@ -53,6 +53,7 @@
     "CreatedToDo": "Eylem Öğesi Oluşturuldu",
     "NewToDoDetails": "Yeni Eylem Öğesi: {details}",
     "MarkedAsDone": "Tamamlandı",
+    "GuestCompleteToDosPermission": "Atanan eylem öğelerini tamamla",
     "WorkSchedule": "Çalışma programı",
     "SummaryDuration": "Özet",
     "UnassignToDo": "Eylem Öğesinin Atamasını Kaldır",

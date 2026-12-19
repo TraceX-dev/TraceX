@@ -53,6 +53,7 @@
     "CreatedToDo": "Aufgabe erstellt",
     "NewToDoDetails": "Neue Aufgabe: {details}",
     "MarkedAsDone": "Als erledigt markiert",
+    "GuestCompleteToDosPermission": "Zugewiesene Aufgaben erledigen",
     "WorkSchedule": "Arbeitsplan",
     "SummaryDuration": "Zusammenfassung",
 

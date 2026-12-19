@@ -319,6 +319,7 @@
     "NoUserGroups": "グループはまだありません",
     "UserGroupsNotSupported": "この種類のスペースにはグループを紐付けられません",
     "SearchSpaces": "スペースを検索",
+    "NumberSpaces": "{count} スペース",
     "SearchMembers": "メンバーを検索",
     "NoSpaces": "スペースがありません",
     "SelectMemberToViewSpaces": "メンバーを選択するとそのスペースが表示されます",

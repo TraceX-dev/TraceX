@@ -21,7 +21,7 @@ import {
   navigateToOfficeDoc
 } from './utils'
 import { get } from 'svelte/store'
-import { infos, myInfo, myOffice, rooms, myConnectingSessionId, meetings } from './stores'
+import { currentMeetingMinutes, infos, myInfo, myOffice, rooms, myConnectingSessionId, meetings } from './stores'
 import { getCurrentEmployee, type Person } from '@hcengineering/contact'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
 import { getMetadata } from '@hcengineering/platform'
@@ -31,7 +31,17 @@ import { lkIsConnecting } from './liveKitClient'
 export let currentMeetingRoom: Ref<Room> | undefined
 export let currentMeeting: Ref<MeetingMinutes> | undefined
 
-export async function createMeeting (room: Room, meeting?: MeetingMinutes): Promise<MeetingMinutes | undefined> {
+export interface NewMeetingOptions {
+  // Purpose of an ad-hoc meeting. A meeting in a personal office without it is a direct call.
+  title?: string
+  private?: boolean
+}
+
+export async function createMeeting (
+  room: Room,
+  meeting?: MeetingMinutes,
+  options?: NewMeetingOptions
+): Promise<MeetingMinutes | undefined> {
   if (room.access === RoomAccess.DND) {
     return
   }
@@ -59,8 +69,26 @@ export async function createMeeting (room: Room, meeting?: MeetingMinutes): Prom
   }
 
   // Create MeetingMinutes document before connecting to LiveKit (atomic apply -> Pending)
-  meeting = await createMeetingDocument(room)
+  meeting = await createMeetingDocument(room, options)
   await connectToMeeting(meeting, room)
+  return meeting
+}
+
+/**
+ * Start an ad-hoc meeting with a purpose. It is hosted in the personal office of the current user:
+ * invited people join by the invite, others have to knock.
+ */
+export async function startAdHocMeeting (
+  title: string,
+  persons: Array<Ref<Person>>,
+  isPrivate: boolean
+): Promise<MeetingMinutes | undefined> {
+  const office = get(myOffice)
+  if (office === undefined) return
+  const meeting = await createMeeting(office, undefined, { title, private: isPrivate })
+  if (meeting !== undefined && persons.length > 0) {
+    await sendInvites(persons, meeting._id)
+  }
   return meeting
 }
 
@@ -89,8 +117,9 @@ export async function leaveMeeting (): Promise<void> {
   } else {
     if (currentParticipationInfo.room !== office._id) {
       await client.update(currentParticipationInfo, { room: office._id, x: 0, y: 0 })
-    } else {
-      // kick all participants in case of own office
+    } else if (get(currentMeetingMinutes)?.direct !== false) {
+      // Kick all participants of a direct call in own office.
+      // An ad-hoc meeting goes on while somebody is still in it.
       const allRooms = get(rooms)
       const participantsInfo = get(infos)
       const otherParticipants = participantsInfo.filter((p) => p.room === office._id && p !== currentParticipationInfo)
@@ -255,8 +284,10 @@ async function moveToMeetingRoom (mm: MeetingMinutes, room?: Room): Promise<void
   // position/room if ParticipantInfo already exists.
 }
 
-async function createMeetingDocument (room: Room): Promise<MeetingMinutes> {
+async function createMeetingDocument (room: Room, options?: NewMeetingOptions): Promise<MeetingMinutes> {
   const client = getClient()
+  const title = options?.title?.trim() ?? ''
+  const direct = isOffice(room) && title === ''
 
   while (true) {
     // First, check if there is an Active or Pending meeting already
@@ -286,11 +317,13 @@ async function createMeetingDocument (room: Room): Promise<MeetingMinutes> {
         status: MeetingStatus.Pending,
         transcriptionState: TranscriptionState.NotStarted,
         recordingState: RecordingState.NotStarted,
-        title: await getNewMeetingTitle(room),
+        title: title !== '' ? title : await getNewMeetingTitle(room),
         language: room.language,
         access: room.access,
         startWithRecording: room.startWithRecording ?? false,
-        startWithTranscription: room.startWithTranscription ?? false
+        startWithTranscription: room.startWithTranscription ?? false,
+        direct,
+        private: direct || options?.private === true
       }
     )
     try {

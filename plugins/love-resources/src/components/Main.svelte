@@ -13,20 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
-  import { onDestroy } from 'svelte'
   import Hall from './Hall.svelte'
-
-  const localNav: boolean = $deviceInfo.navigator.visible
-  const savedNav = localStorage.getItem('love-visibleNav')
-  if (savedNav !== undefined) $deviceInfo.navigator.visible = savedNav === 'true'
-  $: localStorage.setItem('love-visibleNav', JSON.stringify($deviceInfo.navigator.visible))
-
-  onDestroy(() => {
-    $deviceInfo.navigator.visible = localNav
-  })
 </script>
 
-<div class="hulyPanels-container">
-  <Hall />
-</div>
+<Hall />
