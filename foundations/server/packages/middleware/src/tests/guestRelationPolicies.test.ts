@@ -254,7 +254,9 @@ describe('GuestPermissionsMiddleware relations of a created target', () => {
     await forbidden([
       apply([card(newCard), relation(newCard, product, ASSOCIATION, { attributes: { association: CARD_ASSOCIATION } })])
     ])
-    await forbidden([apply([card(newCard), relation(newCard, product, ASSOCIATION, { attributes: { docB: undefined } })])])
+    await forbidden([
+      apply([card(newCard), relation(newCard, product, ASSOCIATION, { attributes: { docB: undefined } })])
+    ])
   })
 
   it('forbids relations while the guest can not create cards', async () => {

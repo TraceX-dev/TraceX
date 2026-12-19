@@ -53,8 +53,8 @@ export interface GuestClassPermissionPolicy {
 export interface GuestTxScope {
   relatedCreates: Map<Ref<Space>, Set<Ref<Class<Doc>>>>
   createdTargets: Map<
-  Ref<Doc>,
-  { objectClass: Ref<Class<Doc>>, space: Ref<Space>, policies: GuestClassPermissionPolicy[] }
+    Ref<Doc>,
+    { objectClass: Ref<Class<Doc>>, space: Ref<Space>, policies: GuestClassPermissionPolicy[] }
   >
   sequenceGuards: Set<string>
   spaceClasses: Map<Ref<Space>, Ref<Class<Space>> | undefined>

@@ -396,7 +396,7 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
     const existing = (await this.findAll(
       ctx,
       association,
-      (otherIsB ? { docB: otherId } : { docA: otherId })
+      otherIsB ? { docB: otherId } : { docA: otherId }
     )) as unknown as Relation[]
     const sources = Array.from(new Set(existing.map((it) => (otherIsB ? it.docA : it.docB))))
     if (sources.length === 0) return false
