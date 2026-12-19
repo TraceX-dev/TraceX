@@ -101,6 +101,16 @@ export type DocCreatePhase = 'pre' | 'post'
 
 /**
  * @public
+ *
+ * State shared between the components of a create extension and its apply function.
+ */
+export interface DocCreateExtensionState extends Record<string, any> {
+  // Set to true while the extension data is incomplete; the create dialog should not create the document then.
+  invalid?: boolean
+}
+
+/**
+ * @public
  */
 export type DocCreateFunction = (
   client: TxOperations,
@@ -108,7 +118,7 @@ export type DocCreateFunction = (
   space: Space,
   document: DocData<Doc>,
 
-  extraData: Record<string, any>,
+  extraData: DocCreateExtensionState,
 
   phase: DocCreatePhase
 ) => Promise<void>

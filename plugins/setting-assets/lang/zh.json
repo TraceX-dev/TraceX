@@ -319,6 +319,7 @@
     "NoUserGroups": "暂无用户组",
     "UserGroupsNotSupported": "无法将用户组绑定到此类空间",
     "SearchSpaces": "搜索空间",
+    "NumberSpaces": "{count} 个空间",
     "SearchMembers": "搜索成员",
     "NoSpaces": "暂无空间",
     "SelectMemberToViewSpaces": "选择成员以查看其空间",

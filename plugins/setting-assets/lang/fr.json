@@ -319,6 +319,7 @@
     "NoUserGroups": "Aucun groupe pour l'instant",
     "UserGroupsNotSupported": "Impossible de lier des groupes à ce type d'espace",
     "SearchSpaces": "Rechercher des espaces",
+    "NumberSpaces": "{count, plural, =0 {aucun espace} one {# espace} other {# espaces}}",
     "SearchMembers": "Rechercher des membres",
     "NoSpaces": "Aucun espace",
     "SelectMemberToViewSpaces": "Sélectionnez un membre pour voir ses espaces",

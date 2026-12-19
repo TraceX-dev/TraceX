@@ -51,7 +51,7 @@
 
 <div class="antiPopup invite-popup flex-gap-4">
   <div class="popup-header">
-    <Label label={love.string.YouInvite} />
+    <Label label={invite.knock === true ? love.string.KnockingTo : love.string.YouInvite} />
     {#if timeLeft <= 10}
       <span class="timer urgent">{timeLeft}s</span>
     {/if}

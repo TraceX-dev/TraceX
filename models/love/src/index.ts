@@ -333,12 +333,17 @@ export class TUserMeetingInvite extends TDoc implements UserMeetingInvite {
   @Prop(TypeRef(love.class.MeetingMinutes), love.string.Meeting)
     meeting?: Ref<MeetingMinutes>
 
+  @Prop(TypeBoolean(), love.string.KnockAction)
+    knock?: boolean
+
   @Prop(TypeTimestamp(), love.string.ExpiresAt)
   @Index(IndexKind.Indexed)
     expiresAt!: Timestamp
 
   @Prop(TypeString(), love.string.Status)
     status!: 'pending' | 'accepted' | 'declined'
+
+  toAccount?: AccountUuid
 }
 
 export default love
@@ -640,6 +645,14 @@ export function createModel (builder: Builder): void {
 
   builder.mixin(love.class.MeetingMinutes, core.class.Class, view.mixin.ObjectTitle, {
     titleProvider: love.function.MeetingMinutesTitleProvider
+  })
+
+  // Guests can not create invites or meetings, but they answer the invites addressed to them
+  builder.mixin(love.class.UserMeetingInvite, core.class.Class, core.mixin.TxAccessLevel, {
+    ownerAttribute: 'toAccount',
+    ownerUpdateAttributes: ['status', 'meeting'],
+    // The recipient removes an expired invite when the sender is gone
+    ownerRemove: true
   })
 
   builder.mixin(love.class.UserMeetingInvite, core.class.Class, view.mixin.ObjectTitle, {

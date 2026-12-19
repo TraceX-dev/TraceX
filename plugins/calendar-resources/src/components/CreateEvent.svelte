@@ -71,6 +71,7 @@
   const allDayDuration = 24 * 60 * 60 * 1000 - 1
 
   const docCreateManager = DocCreateExtensionManager.create(calendar.class.Event)
+  const extensionsInvalid = docCreateManager.invalid
 
   let startDate =
     date === undefined ? now.getTime() : withTime ? date.getTime() : date.setHours(now.getHours(), now.getMinutes())
@@ -109,6 +110,7 @@
     if (date === undefined) return
     if (_calendar === undefined) return
     if (title === '') return
+    if (!docCreateManager.isValid()) return
     const user = myPrimaryId
     const _id = generateId<Event>()
     if (rules.length > 0) {
@@ -272,7 +274,7 @@
       label={presentation.string.Create}
       focusIndex={10104}
       on:click={saveEvent}
-      disabled={title === ''}
+      disabled={title === '' || $extensionsInvalid}
     />
   </div>
 </div>

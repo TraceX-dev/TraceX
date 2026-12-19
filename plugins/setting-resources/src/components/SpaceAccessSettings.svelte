@@ -23,7 +23,8 @@
     type WorkspaceMemberInfo,
     AccountRole,
     isGuestRole,
-    setWorkspaceGuestAutoJoinRoles
+    setWorkspaceGuestAutoJoinRoles,
+    supportsUserGroups
   } from '@hcengineering/core'
   import { getMetadata } from '@hcengineering/platform'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
@@ -195,6 +196,31 @@
     })
   }
 
+  // Binds a group to exactly the given spaces (from the User groups tab): adds it where missing, removes it elsewhere.
+  async function updateGroupSpaces (group: UserGroup, spaceIds: Array<Ref<Space>>): Promise<void> {
+    const target = new Set(spaceIds)
+    const bindings = new Map<Ref<Space>, Array<Ref<UserGroup>>>()
+    for (const space of spaces) {
+      if (!supportsUserGroups(hierarchy, space._class)) continue
+      const current = space.groups ?? []
+      const has = current.includes(group._id)
+      const wants = target.has(space._id)
+      if (has === wants) continue
+      bindings.set(space._id, wants ? [...current, group._id] : current.filter((id) => id !== group._id))
+    }
+    if (bindings.size === 0) return
+    const changed = spaces.filter((space) => bindings.has(space._id))
+    if (!canChangeUserGroups(changed, { groups, bindings }, core.string.UserGroups)) return
+    await Promise.all(
+      changed.map(
+        async (space) =>
+          await runSpaceOperation(space, 'groups', async () => {
+            await client.updateDoc(space._class, space.space, space._id, { groups: bindings.get(space._id) ?? [] })
+          })
+      )
+    )
+  }
+
   async function setAutoJoin (space: Space, value: boolean): Promise<void> {
     await runSpaceOperation(space, 'autojoin', async () => {
       await client.updateDoc(space._class, space.space, space._id, { autoJoin: value })
@@ -313,7 +339,14 @@
           handleError={handleOperationError}
         />
       {:else if activeTab === 'groups'}
-        <GroupsAccessSettings {spaces} {groups} {groupsLoading} handleError={handleOperationError} />
+        <GroupsAccessSettings
+          {spaces}
+          {groups}
+          {groupsLoading}
+          {pendingSpaceOperations}
+          {updateGroupSpaces}
+          handleError={handleOperationError}
+        />
       {:else if activeTab === 'spaceRoles'}
         <div class="spaceRolesPanel">
           <SpaceRolesSettings embedded />

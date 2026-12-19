@@ -12,7 +12,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Person } from '@hcengineering/contact'
+  import { Person, formatName } from '@hcengineering/contact'
   import { Avatar } from '@hcengineering/contact-resources'
   import { ModernButton, TimeLeft, ticker1 } from '@hcengineering/ui'
   import { getEmbeddedLabel } from '@hcengineering/platform'
@@ -25,10 +25,23 @@
   export let type: 'outgoing' | 'incoming'
   export let onClick: (e: MouseEvent, invite: UserMeetingInvite, person: Person) => void
 
-  $: label = type === 'incoming' ? love.string.YouInvite : love.string.KnockingLabel
+  $: isKnock = invite.knock === true
+  $: name = formatName(person.name)
+
+  // outgoing: what I am doing (inviting / knocking); incoming: what the other person is doing
+  $: label =
+    type === 'outgoing'
+      ? isKnock
+        ? love.string.KnockingLabel
+        : love.string.YouInvite
+      : isKnock
+        ? love.string.IsKnocking
+        : love.string.InvitingYou
 
   $: tooltipLabel =
-    type === 'outgoing' ? getEmbeddedLabel(`Inviting ${person.name}`) : getEmbeddedLabel(`Invited by ${person.name}`)
+    type === 'outgoing'
+      ? getEmbeddedLabel(isKnock ? `Knocking at ${name}` : `Inviting ${name}`)
+      : getEmbeddedLabel(isKnock ? `${name} is knocking` : `Invited by ${name}`)
 
   $: if (invite.expiresAt < $ticker1) {
     void getClient().remove(invite)
@@ -37,6 +50,7 @@
 
 <ModernButton
   {label}
+  labelParams={{ name }}
   kind="primary"
   size="small"
   tooltip={{ label: tooltipLabel, direction: 'bottom' }}

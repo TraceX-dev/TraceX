@@ -158,6 +158,7 @@ export default mergeIds(settingId, setting, {
     UserGroupsNotSupported: '' as IntlString,
     Active: '' as IntlString,
     SearchSpaces: '' as IntlString,
+    NumberSpaces: '' as IntlString,
     SearchMembers: '' as IntlString,
     MembersAndTheirSpaces: '' as IntlString,
     OtherSpaces: '' as IntlString,

@@ -332,6 +332,7 @@
     "UserGroupsNotSupported": "К этому виду пространств нельзя привязать группы",
     "Active": "Активно",
     "SearchSpaces": "Поиск пространств",
+    "NumberSpaces": "{count, plural, =0 {нет пространств} one {# пространство} few {# пространства} many {# пространств} other {# пространства}}",
     "SearchMembers": "Поиск участников",
     "MembersAndTheirSpaces": "Участники и их пространства",
     "NoSpaces": "Нет пространств",

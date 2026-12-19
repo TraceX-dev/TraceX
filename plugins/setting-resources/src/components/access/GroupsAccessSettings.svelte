@@ -14,11 +14,12 @@
 -->
 <script lang="ts">
   import { AccountArrayEditor, employeeRefByAccountUuidStore, getAnonymousRefs } from '@hcengineering/contact-resources'
-  import core, { type AccountUuid, type Ref, type Space, type UserGroup } from '@hcengineering/core'
+  import core, { type AccountUuid, type Ref, type Space, supportsUserGroups, type UserGroup } from '@hcengineering/core'
   import presentation, { getClient, MessageBox } from '@hcengineering/presentation'
   import {
     Button,
     ButtonIcon,
+    DropdownLabels,
     EditBox,
     IconAdd,
     IconDelete,
@@ -41,9 +42,17 @@
   export let spaces: Space[]
   export let groups: UserGroup[]
   export let groupsLoading: boolean
+  export let pendingSpaceOperations: Set<string>
+  export let updateGroupSpaces: (group: UserGroup, spaces: Array<Ref<Space>>) => Promise<void>
   export let handleError: (error: unknown) => void
 
   const client = getClient()
+  const hierarchy = client.getHierarchy()
+
+  // Only spaces whose class supports groups can be bound (the same ones the Spaces tab lets you edit).
+  $: bindableSpaces = spaces.filter((space) => supportsUserGroups(hierarchy, space._class))
+  $: spaceItems = bindableSpaces.map((space) => ({ id: space._id, label: space.name }))
+  $: groupsPending = [...pendingSpaceOperations].some((key) => key.endsWith(':groups'))
   // The anonymous guest can not be a group member (the server rejects it).
   $: anonymousRefs = getAnonymousRefs($employeeRefByAccountUuidStore)
 
@@ -149,7 +158,31 @@
                   allowGuests
                   onChange={(refs) => updateMembers(group, refs)}
                 />
-                <span class="caption-color" title={bound.map((space) => space.name).join(', ')}>{bound.length}</span>
+                <div class="spacesCell" title={bound.map((space) => space.name).join(', ')}>
+                  <DropdownLabels
+                    icon={setting.icon.Views}
+                    justify={'left'}
+                    items={spaceItems}
+                    multiselect
+                    selected={bound.map((space) => space._id)}
+                    label={setting.string.Spaces}
+                    placeholder={setting.string.SearchSpaces}
+                    kind={'link'}
+                    size={'small'}
+                    disabled={groupsPending}
+                    on:selected={(event) => {
+                      updateGroupSpaces(group, event.detail ?? []).catch(handleError)
+                    }}
+                  >
+                    <svelte:fragment slot="content" let:selected>
+                      {@const count = Array.isArray(selected) ? selected.length : 0}
+                      <Label
+                        label={count > 0 ? setting.string.NumberSpaces : setting.string.Spaces}
+                        params={{ count }}
+                      />
+                    </svelte:fragment>
+                  </DropdownLabels>
+                </div>
                 <ButtonIcon
                   icon={IconDelete}
                   size={'small'}
@@ -174,7 +207,7 @@
   }
   .groupRow {
     display: grid;
-    grid-template-columns: minmax(8rem, 1.6fr) minmax(7.5rem, 1fr) 3rem 2rem;
+    grid-template-columns: minmax(8rem, 1.6fr) minmax(7.5rem, 1fr) minmax(7.5rem, 1fr) 2rem;
     min-width: 22.5rem;
     align-items: center;
     gap: var(--spacing-2);
@@ -184,6 +217,11 @@
     & > :global(*) {
       min-width: 0;
     }
+  }
+  .spacesCell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
   }
   // A card narrower than the row scrolls the table instead of clipping it (the card hides its overflow).
   .groupsTable {
