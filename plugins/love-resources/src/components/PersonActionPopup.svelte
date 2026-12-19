@@ -6,12 +6,13 @@
   import love from '../plugin'
   import { myOffice } from '../stores'
   import { kick } from '../meetings'
-  import { sendInvites } from '../invites'
+  import { canStartCalls, sendInvites } from '../invites'
 
   export let room: Room
   export let person: Ref<Person>
 
   const me = getCurrentEmployee()
+  const canInvite = canStartCalls()
   // Check if this is my office using myOffice store (available even when not in a meeting)
   $: isMyOffice = isOffice(room) && room._id === $myOffice?._id
 </script>
@@ -28,7 +29,7 @@
       }}
     />
   {/if}
-  {#if person !== me}
+  {#if canInvite && person !== me}
     <ActionIcon
       size={'small'}
       label={love.string.Invite}

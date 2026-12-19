@@ -262,8 +262,18 @@ export interface UserMeetingInvite extends Doc {
   to: Ref<Person>
   /** Meeting ID if already created */
   meeting?: Ref<MeetingMinutes>
+  /**
+   * true when the sender is knocking at the recipient's office (asking to be let in),
+   * false/undefined when the sender is inviting the recipient to join
+   */
+  knock?: boolean
   /** Expiration timestamp (30 seconds from creation) */
   expiresAt: Timestamp
   /** Status of the invite */
   status: 'pending' | 'accepted' | 'declined'
+  /**
+   * Account of the recipient, set by the server on an invite-response.
+   * The recipient may answer the invite even when the role does not allow other changes (guests).
+   */
+  toAccount?: AccountUuid
 }

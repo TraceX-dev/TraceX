@@ -19,7 +19,7 @@
   import { SelectUsersPopup } from '@hcengineering/contact-resources'
   import { Ref } from '@hcengineering/core'
   import { createEventDispatcher } from 'svelte'
-  import { sendInvites } from '../../../invites'
+  import { canStartCalls, sendInvites } from '../../../invites'
   import { currentMeetingMinutes, infos } from '../../../stores'
 
   export let employee: Employee | undefined = undefined
@@ -30,6 +30,8 @@
   export let withBackground: boolean = true
 
   const dispatch = createEventDispatcher()
+  // Guests do not invite people to a meeting
+  const canInvite = canStartCalls()
 
   async function invite (): Promise<void> {
     if (employee !== undefined) {
@@ -61,17 +63,19 @@
   }
 </script>
 
-<div class:button-container={withBackground}>
-  <ModernButton
-    label={type === 'type-button-icon' ? undefined : love.string.Invite}
-    icon={love.icon.Invite}
-    {size}
-    {iconSize}
-    {type}
-    {kind}
-    on:click={invite}
-  />
-</div>
+{#if canInvite}
+  <div class:button-container={withBackground}>
+    <ModernButton
+      label={type === 'type-button-icon' ? undefined : love.string.Invite}
+      icon={love.icon.Invite}
+      {size}
+      {iconSize}
+      {type}
+      {kind}
+      on:click={invite}
+    />
+  </div>
+{/if}
 
 <style lang="scss">
   .button-container {

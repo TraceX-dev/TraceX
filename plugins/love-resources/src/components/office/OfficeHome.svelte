@@ -33,7 +33,8 @@
   } from '@hcengineering/ui'
   import { onDestroy } from 'svelte'
 
-  import { sendInvites } from '../../invites'
+  import { canStartCalls } from '../../invites'
+  import { callPersons } from '../../meetings'
   import { getSharedRooms } from '../../office'
   import love from '../../plugin'
   import { myOffice, rooms } from '../../stores'
@@ -48,6 +49,9 @@
   const NOW_REFRESH_MS = 30 * 1000
 
   export let view: OfficeView = 'home'
+
+  // Guests are called and invited, they do not start calls or meetings
+  const canCall = canStartCalls()
 
   // Durations and "join" availability are derived from the current time
   let now = Date.now()
@@ -79,7 +83,7 @@
       'top',
       (result?: Array<Ref<Employee>>) => {
         if (result != null) {
-          void sendInvites(result)
+          void callPersons(result)
         }
       }
     )
@@ -95,7 +99,8 @@
       if (result === 'now') {
         showPopup(NewMeetingPopup, {}, 'top')
       } else if (result === 'later') {
-        showPopup(calendar.component.CreateEvent, { withTime: true }, 'top')
+        // Scheduled from the Office, the event is always a meeting in a room: a plain event is not listed here
+        showPopup(calendar.component.CreateEvent, { withTime: true, extensionProps: { meeting: true } }, 'top')
       }
     })
   }
@@ -104,15 +109,17 @@
 <Header adaptive={'disabled'}>
   <Breadcrumbs items={breadcrumbs} selected={0} />
   <svelte:fragment slot="actions">
-    <ModernButton icon={contact.icon.Phone} label={love.string.Call} size={'small'} on:click={call} />
-    <ModernButton
-      icon={IconAdd}
-      label={love.string.NewMeeting}
-      kind={'primary'}
-      size={'small'}
-      hasMenu
-      on:click={newMeeting}
-    />
+    {#if canCall}
+      <ModernButton icon={contact.icon.Phone} label={love.string.Call} size={'small'} on:click={call} />
+      <ModernButton
+        icon={IconAdd}
+        label={love.string.NewMeeting}
+        kind={'primary'}
+        size={'small'}
+        hasMenu
+        on:click={newMeeting}
+      />
+    {/if}
   </svelte:fragment>
 </Header>
 {#if view === 'meetings'}

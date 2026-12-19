@@ -505,11 +505,12 @@ export class ApplyOperations extends TxOperations {
     ) {
       const st = platformNow()
       // Individual update, no need for apply
-      await this.ops.tx(this.txes[0])
+      const result = (await this.ops.tx(this.txes[0])) as Partial<TxApplyResult> | undefined
       const time = platformNow() - st
       this.txes = []
       return {
-        result: true,
+        // A client middleware reports a rejected transaction as an unsuccessful result instead of an error.
+        result: result?.success !== false,
         time,
         serverTime: time
       }
