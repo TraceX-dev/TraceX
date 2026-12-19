@@ -19,6 +19,9 @@
   import { Icon, Label, ModernButton } from '@hcengineering/ui'
   import { openDoc } from '@hcengineering/view-resources'
 
+  import { isOffice } from '@hcengineering/love'
+
+  import { canStartCalls } from '../../invites'
   import { joinMeeting, leaveMeeting } from '../../meetings'
   import { getDurationMinutes, getLiveMeetingAction, type LiveMeeting } from '../../office'
   import love from '../../plugin'
@@ -28,8 +31,12 @@
 
   const me = getCurrentEmployee()
 
+  const canKnock = canStartCalls()
+
   let busy = false
 
+  // Guests enter a meeting in somebody's personal office by an invite only
+  $: inviteOnly = !canKnock && live.room !== undefined && isOffice(live.room) && live.room.person !== me
   $: action = getLiveMeetingAction(live, me)
   $: persons = live.participants.map((it) => it.person)
   $: minutes = getDurationMinutes(live.startedAt, now)
@@ -75,6 +82,8 @@
         />
       {:else if action === 'dnd'}
         <span class="duration"><Label label={love.string.DND} /></span>
+      {:else if inviteOnly}
+        <!-- No action -->
       {:else if action === 'knock'}
         <ModernButton label={love.string.KnockAction} size={'small'} loading={busy} on:click={join} />
       {:else}

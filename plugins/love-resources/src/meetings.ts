@@ -25,7 +25,13 @@ import { currentMeetingMinutes, infos, myInfo, myOffice, rooms, myConnectingSess
 import { getCurrentEmployee, type Person } from '@hcengineering/contact'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
 import { getMetadata } from '@hcengineering/platform'
-import { sendInvites, unsubscribeFromIncomingInvites } from './invites'
+import {
+  cancelMeetingInvites,
+  canStartCalls,
+  sendInvites,
+  trackCallMeeting,
+  unsubscribeFromIncomingInvites
+} from './invites'
 import { lkIsConnecting } from './liveKitClient'
 
 export let currentMeetingRoom: Ref<Room> | undefined
@@ -68,6 +74,11 @@ export async function createMeeting (
     return meeting
   }
 
+  // Guests do not start meetings
+  if (!canStartCalls()) {
+    return
+  }
+
   // Create MeetingMinutes document before connecting to LiveKit (atomic apply -> Pending)
   meeting = await createMeetingDocument(room, options)
   await connectToMeeting(meeting, room)
@@ -92,6 +103,42 @@ export async function startAdHocMeeting (
   return meeting
 }
 
+/**
+ * Call people. A person with a personal office hosts the call there once the invite is accepted.
+ * A person without an office (a guest) can not host a meeting, so the call is hosted in my office:
+ * the meeting is started first and the invite leads to it.
+ */
+export async function callPersons (persons: Array<Ref<Person>>): Promise<void> {
+  if (!canStartCalls()) return
+  const me = getCurrentEmployee()
+  const targets = persons.filter((it) => it !== me)
+  if (targets.length === 0) return
+
+  const office = get(myOffice)
+  const withOffice = new Set<Ref<Person>>()
+  for (const room of get(rooms)) {
+    if (isOffice(room) && room.person != null) withOffice.add(room.person)
+  }
+  const needsHost = targets.some((it) => !withOffice.has(it))
+
+  // In a meeting the invite leads to this meeting. While the connection is being established
+  // the meeting is known by `currentMeeting` only.
+  const myMeeting = currentMeeting ?? get(currentMeetingMinutes)?._id
+  if (myMeeting !== undefined || !needsHost) {
+    await sendInvites(targets, myMeeting)
+    return
+  }
+
+  const meeting = office !== undefined ? await createMeeting(office) : undefined
+  if (meeting !== undefined) {
+    trackCallMeeting(meeting._id)
+    await sendInvites(targets, meeting._id)
+    return
+  }
+  // My office can not host the call (do not disturb): a person without an office can not answer, call the others
+  await sendInvites(targets.filter((it) => withOffice.has(it)))
+}
+
 export async function leaveMeeting (): Promise<void> {
   // If we're still in the process of connecting, don't disconnect
   if (get(lkIsConnecting)) {
@@ -102,6 +149,13 @@ export async function leaveMeeting (): Promise<void> {
 
   const currentParticipationInfo = get(myInfo)
   const office = get(myOffice)
+
+  // People I am still calling must not join a meeting I am not in anymore
+  const leaving = currentMeeting ?? currentParticipationInfo?.meeting
+  if (leaving !== undefined) {
+    await cancelMeetingInvites(leaving)
+  }
+
   if (currentParticipationInfo === undefined) {
     // If there was no active ParticipantInfo, ensure we still disconnect/cleanup state
     await liveKitClient.disconnect()
@@ -112,22 +166,30 @@ export async function leaveMeeting (): Promise<void> {
     return
   }
 
-  if (office === undefined) {
-    await client.update(currentParticipationInfo, { room: love.ids.Reception, x: 0, y: 0 })
-  } else {
-    if (currentParticipationInfo.room !== office._id) {
-      await client.update(currentParticipationInfo, { room: office._id, x: 0, y: 0 })
-    } else if (get(currentMeetingMinutes)?.direct !== false) {
-      // Kick all participants of a direct call in own office.
-      // An ad-hoc meeting goes on while somebody is still in it.
-      const allRooms = get(rooms)
-      const participantsInfo = get(infos)
-      const otherParticipants = participantsInfo.filter((p) => p.room === office._id && p !== currentParticipationInfo)
-      for (const participantInfo of otherParticipants) {
-        const participantOffice = allRooms.find((r) => isOffice(r) && r.person === participantInfo.person)
-        await client.update(participantInfo, { room: participantOffice?._id ?? love.ids.Reception, x: 0, y: 0 })
+  try {
+    if (office === undefined) {
+      await client.update(currentParticipationInfo, { room: love.ids.Reception, x: 0, y: 0 })
+    } else {
+      if (currentParticipationInfo.room !== office._id) {
+        await client.update(currentParticipationInfo, { room: office._id, x: 0, y: 0 })
+      } else if (get(currentMeetingMinutes)?.direct !== false) {
+        // Kick all participants of a direct call in own office.
+        // An ad-hoc meeting goes on while somebody is still in it.
+        const allRooms = get(rooms)
+        const participantsInfo = get(infos)
+        const otherParticipants = participantsInfo.filter(
+          (p) => p.room === office._id && p !== currentParticipationInfo
+        )
+        for (const participantInfo of otherParticipants) {
+          const participantOffice = allRooms.find((r) => isOffice(r) && r.person === participantInfo.person)
+          await client.update(participantInfo, { room: participantOffice?._id ?? love.ids.Reception, x: 0, y: 0 })
+        }
       }
     }
+  } catch (err: any) {
+    // The presence is removed by the server when the connection closes.
+    // A rejected update (a guest may not change it) must not keep the person in the call.
+    console.warn('[leaveMeeting] Failed to update participant info:', err)
   }
   await liveKitClient.disconnect()
   currentMeeting = undefined
@@ -138,15 +200,17 @@ export async function joinMeeting (meeting: MeetingMinutes): Promise<void> {
   const room = getRoomById(meeting.attachedTo as Ref<Room>)
   if (meeting.access === RoomAccess.DND) return
 
-  const isGuest = getCurrentAccount().role === AccountRole.Guest
-
   // Check if this is the user's own office - allow direct connection without knock
   const isOwnOffice = room !== undefined && isOffice(room) && room.person === getCurrentEmployee()
 
   const officePerson = room != null ? (isOffice(room) ? room.person : undefined) : undefined
-  if ((isGuest || (meeting.access === RoomAccess.Knock && !isOwnOffice)) && officePerson != null && !isOwnOffice) {
-    await sendInvites([officePerson], meeting._id)
-    return
+  if (officePerson != null && !isOwnOffice) {
+    // Guests do not knock: they enter a meeting in a personal office by an invite only
+    if (!canStartCalls()) return
+    if (meeting.access === RoomAccess.Knock) {
+      await sendInvites([officePerson], meeting._id)
+      return
+    }
   }
 
   await connectToMeeting(meeting)
