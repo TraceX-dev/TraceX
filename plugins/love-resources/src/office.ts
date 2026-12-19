@@ -32,6 +32,15 @@ export const JOIN_BEFORE_START_MS = 15 * 60 * 1000
 const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
 
+/** Upcoming lists the nearest meetings of this many days, starting from today. */
+export const UPCOMING_DAYS = 7
+
+/** The time range of the Upcoming list: from the start of today. */
+export function getUpcomingRange (now: number): { from: number, to: number } {
+  const from = startOfDay(now)
+  return { from, to: from + UPCOMING_DAYS * DAY_MS }
+}
+
 /** A scheduled meeting is still offered on its room card this long after its start time. */
 export const SCHEDULED_GRACE_MS = 60 * MINUTE_MS
 

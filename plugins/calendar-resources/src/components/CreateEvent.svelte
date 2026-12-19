@@ -65,6 +65,8 @@
   export let date: Date | undefined = undefined
   export let withTime = false
   export let participants: Ref<Person>[] = [currentUser]
+  // Passed to the components of create extensions, e.g. to open the dialog for a meeting
+  export let extensionProps: Record<string, any> = {}
 
   const now = new Date()
   const defaultDuration = 60 * 60 * 1000
@@ -241,7 +243,7 @@
       <EventParticipants focusIndex={10011} bind:participants bind:externalParticipants />
     </div>
     <div class="block">
-      <DocCreateExtComponent manager={docCreateManager} kind={'body'} />
+      <DocCreateExtComponent manager={docCreateManager} kind={'body'} props={extensionProps} />
     </div>
     <div class="block description">
       <div class="top-icon">

@@ -95,7 +95,8 @@
       if (result === 'now') {
         showPopup(NewMeetingPopup, {}, 'top')
       } else if (result === 'later') {
-        showPopup(calendar.component.CreateEvent, { withTime: true }, 'top')
+        // Scheduled from the Office, the event is always a meeting in a room: a plain event is not listed here
+        showPopup(calendar.component.CreateEvent, { withTime: true, extensionProps: { meeting: true } }, 'top')
       }
     })
   }

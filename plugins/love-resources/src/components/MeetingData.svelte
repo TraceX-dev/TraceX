@@ -23,6 +23,8 @@
   import { myOffice } from '../stores'
 
   export let state: Writable<MeetingDataState>
+  // The dialog is opened to schedule a meeting (from the Office): the event is always a meeting, only the room is chosen
+  export let meeting: boolean = false
 
   let isMeeting = false
 
@@ -34,6 +36,10 @@
   function setIsMeeting (val: boolean): void {
     isMeeting = val
     $state.isMeeting = val
+  }
+
+  if (meeting) {
+    setIsMeeting(true)
   }
 
   // A meeting gets the office as its default room; the office may load after the checkbox was turned on
@@ -57,25 +63,27 @@
   }
 </script>
 
-<div class="flex-row-center gap-1-5 mt-1">
-  <CheckBox
-    checked={isMeeting}
-    kind="primary"
-    on:value={(ev) => {
-      setIsMeeting(ev.detail)
-    }}
-  />
-  <Button
-    label={love.string.CreateMeeting}
-    kind="ghost"
-    padding="0 .5rem"
-    justify="left"
-    flex="1"
-    on:click={() => {
-      setIsMeeting(!isMeeting)
-    }}
-  />
-</div>
+{#if !meeting}
+  <div class="flex-row-center gap-1-5 mt-1">
+    <CheckBox
+      checked={isMeeting}
+      kind="primary"
+      on:value={(ev) => {
+        setIsMeeting(ev.detail)
+      }}
+    />
+    <Button
+      label={love.string.CreateMeeting}
+      kind="ghost"
+      padding="0 .5rem"
+      justify="left"
+      flex="1"
+      on:click={() => {
+        setIsMeeting(!isMeeting)
+      }}
+    />
+  </div>
+{/if}
 {#if isMeeting}
   <RoomSelector
     value={$state.room ?? undefined}
