@@ -145,6 +145,19 @@ A related class may be created in either of these cases:
 
 Listing a related class grants creation access. Callers must therefore keep `relatedCreateClasses` minimal.
 
+### Relations
+
+Relations are stored in `core.space.Workspace`, so `relatedCreateClasses`, which follows the space of the target, can not cover them. A guest may create a relation only together with a permitted target, as when a card is duplicated or gets a new version with its relations:
+
+- the relation is created in `core.space.Workspace` and its `association` equals its class;
+- one end is a policy target created in the same effective apply scope. A create with the id of an existing document does not count;
+- the other end is one of:
+  - such a target too;
+  - an existing document of the association class that the guest can read;
+  - the end of a copied relation: a document the guest can read already has a relation of the same association to the same end. The guest sees that relation already, and a relation grants no access to the documents it links. Without this rule one related document in a space the guest is not a member of would reject the whole copy.
+
+Relations between existing documents, own ones included, stay unavailable to guests. A relation created by the guest is its own document, so the generic own-document rule lets the guest remove it.
+
 ## `TxApplyIf` scope boundaries
 
 Policy-derived creation access follows the transaction tree:
