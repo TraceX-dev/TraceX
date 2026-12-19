@@ -57,6 +57,7 @@ export default mergeIds(loveId, love, {
   },
   string: {
     CreateMeeting: '' as IntlString,
+    SelectRoomForMeeting: '' as IntlString,
     LeaveRoom: '' as IntlString,
     AcceptRecording: '' as IntlString,
     LeaveRoomConfirmation: '' as IntlString,
