@@ -37,6 +37,7 @@
   import { openDoc } from '@hcengineering/view-resources'
 
   import { lkSessionConnected } from '../../liveKitClient'
+  import { canStartCalls } from '../../invites'
   import { createMeeting, joinMeeting, leaveMeeting } from '../../meetings'
   import { getDurationMinutes, getNextScheduled, getRoomAction } from '../../office'
   import love from '../../plugin'
@@ -48,6 +49,8 @@
 
   const client = getClient()
   const canManage = hasAccountRole(getCurrentAccount(), AccountRole.Maintainer)
+  // Guests join a meeting that is going on, they do not start one in an empty room
+  const canStart = canStartCalls()
 
   let busy = false
 
@@ -184,7 +187,7 @@
           void leaveMeeting()
         }}
       />
-    {:else}
+    {:else if action === 'join' || canStart}
       <ModernButton
         label={action === 'join' ? love.string.Join : love.string.Start}
         kind={action === 'join' ? 'primary' : 'secondary'}

@@ -271,4 +271,9 @@ export interface UserMeetingInvite extends Doc {
   expiresAt: Timestamp
   /** Status of the invite */
   status: 'pending' | 'accepted' | 'declined'
+  /**
+   * Account of the recipient, set by the server on an invite-response.
+   * The recipient may answer the invite even when the role does not allow other changes (guests).
+   */
+  toAccount?: AccountUuid
 }

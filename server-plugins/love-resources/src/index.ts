@@ -385,7 +385,17 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
       const recipientSpace = await getPersonSpace(control, invite.to)
       if (recipientSpace === undefined) continue
 
-      // Create invite-response in recipient's space
+      const employee = (
+        await control.findAll(
+          control.ctx,
+          contact.mixin.Employee,
+          { _id: invite.to as Ref<Employee>, active: true },
+          { limit: 1 }
+        )
+      )[0]
+
+      // Create invite-response in recipient's space.
+      // The response is created on behalf of the sender, `toAccount` lets the recipient answer it (see TxAccessLevel).
       const responseId = generateId<UserMeetingInvite>()
       result.push(
         control.txFactory.createTxCreateDoc(
@@ -398,21 +408,14 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
             meeting: invite.meeting,
             ...(invite.knock === true && { knock: true }),
             expiresAt: invite.expiresAt,
-            status: 'pending'
+            status: 'pending',
+            ...(employee?.personUuid != null ? { toAccount: employee.personUuid } : {})
           },
           responseId
         )
       )
 
       // Create notification for recipient
-      const employee = (
-        await control.findAll(
-          control.ctx,
-          contact.mixin.Employee,
-          { _id: invite.to as Ref<Employee>, active: true },
-          { limit: 1 }
-        )
-      )[0]
       if (employee?.personUuid != null) {
         const account = employee.personUuid
         const socialIds = await getSocialStrings(control, employee._id)

@@ -20,7 +20,8 @@
   import { getClient } from '@hcengineering/presentation'
   import { ButtonIcon, Label } from '@hcengineering/ui'
 
-  import { sendInvites } from '../../invites'
+  import { canStartCalls } from '../../invites'
+  import { callPersons } from '../../meetings'
   import { type PersonState } from '../../office'
   import love from '../../plugin'
 
@@ -34,6 +35,7 @@
   export let compact: boolean = false
 
   const hierarchy = getClient().getHierarchy()
+  const canCall = canStartCalls()
 
   $: name = getName(hierarchy, employee)
 
@@ -71,14 +73,14 @@
           void startConversationAction(employee)
         }}
       />
-      {#if state === 'available'}
+      {#if canCall && state === 'available'}
         <ButtonIcon
           icon={contact.icon.Phone}
           kind={'tertiary'}
           size={'small'}
           tooltip={{ label: love.string.Call }}
           on:click={() => {
-            void sendInvites([employee._id])
+            void callPersons([employee._id])
           }}
         />
       {/if}

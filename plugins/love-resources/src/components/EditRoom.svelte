@@ -24,6 +24,7 @@
   import { getRoomName } from '../utils'
   import { infos, myOffice, currentRoom, meetings, myConnectingSessionId } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
+  import { canStartCalls } from '../invites'
   import { createMeeting, joinMeeting } from '../meetings'
   import { get } from 'svelte/store'
   import ParticipantsPreview from './ParticipantsPreview.svelte'
@@ -92,6 +93,8 @@
     myOffice?: Room,
     currentRoom?: Room
   ): boolean {
+    // Guests do not knock at personal offices and do not start meetings in empty rooms
+    if (!canStartCalls() && (isOffice(object) || !info.some((p) => p.room === object._id))) return false
     if (isOffice(object)) {
       // Do not show connect button in own office
       if (object._id === myOffice?._id) return false
