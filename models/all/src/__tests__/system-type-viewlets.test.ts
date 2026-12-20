@@ -28,11 +28,8 @@ interface ViewletDoc extends Doc {
   config: Array<string | { key: string }>
 }
 
-type SystemType = Parameters<typeof systemTypeViewletId>[0]
-
 const viewletClass = 'view:class:Viewlet' as Ref<Class<ViewletDoc>>
-const viewletId = (type: Ref<Class<Doc>>, kind: SystemTypeViewletKind): Ref<Doc> =>
-  systemTypeViewletId(type as SystemType, kind)
+const viewletId = (type: Ref<Class<Doc>>, kind: SystemTypeViewletKind): Ref<Doc> => systemTypeViewletId(type, kind)
 
 const kinds: SystemTypeViewletKind[] = ['Table', 'List', 'Grid']
 
