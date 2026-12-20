@@ -16,14 +16,19 @@
 import card, { type MasterTag } from '@hcengineering/card'
 import core, {
   type AnyAttribute,
+  type Class,
   type Data,
   type DocumentUpdate,
+  DOMAIN_MODEL_TX,
   generateId,
   type Hierarchy,
+  type ModelDb,
+  type Ref,
+  type TxCUD,
   TxOperations,
   type TxResult
 } from '@hcengineering/core'
-import { type MigrationUpgradeClient } from '@hcengineering/model'
+import { type MigrationClient, type MigrationUpgradeClient } from '@hcengineering/model'
 import view, { type Viewlet } from '@hcengineering/view'
 import {
   addCardTitleSorting,
@@ -32,6 +37,7 @@ import {
   addShowAllVersionsViewOption,
   makeConfigSortable,
   migrateViewlets,
+  removeDanglingViewletTxes,
   removeVariantViewlets
 } from '../migration'
 import { isModelViewlet, systemTypeViewletId } from '../viewlets'
@@ -351,5 +357,82 @@ describe('migrateViewlets', () => {
     expect(create).not.toHaveBeenCalled()
     expect(update).toHaveBeenCalledTimes(1)
     expect(update.mock.calls[0][0]).toBe(copy)
+  })
+})
+
+describe('removeDanglingViewletTxes', () => {
+  const viewletTx = (_class: Ref<Class<TxCUD<Viewlet>>>, objectId: Viewlet['_id']): TxCUD<Viewlet> => {
+    const tx: Partial<TxCUD<Viewlet>> = { _id: generateId(), _class, objectId, objectClass: view.class.Viewlet }
+    return tx as TxCUD<Viewlet>
+  }
+
+  const migrationClient = (
+    txes: Array<TxCUD<Viewlet>>,
+    inModel: Array<Viewlet['_id']>
+  ): { client: MigrationClient, deleteMany: jest.Mock } => {
+    const model: Partial<ModelDb> = {
+      findObject: jest.fn().mockImplementation((_id: Viewlet['_id']) => (inModel.includes(_id) ? {} : undefined))
+    }
+    const deleteMany = jest.fn().mockResolvedValue(undefined)
+    const client: Partial<MigrationClient> = {
+      find: jest.fn().mockResolvedValue(txes),
+      deleteMany,
+      model: model as ModelDb
+    }
+    return { client: client as MigrationClient, deleteMany }
+  }
+
+  it('removes only the txes that match no viewlet', async () => {
+    const created = workspaceViewletId()
+    const removed = workspaceViewletId()
+    const danglingUpdate = viewletTx(core.class.TxUpdateDoc, workspaceViewletId())
+    const danglingRemove = viewletTx(core.class.TxRemoveDoc, workspaceViewletId())
+    const txes = [
+      danglingUpdate,
+      danglingRemove,
+      // The model defines the viewlet.
+      viewletTx(core.class.TxUpdateDoc, modelViewletId),
+      // The workspace created the viewlet.
+      viewletTx(core.class.TxCreateDoc, created),
+      viewletTx(core.class.TxUpdateDoc, created),
+      // The workspace created and removed the viewlet, so the model has no such document.
+      viewletTx(core.class.TxCreateDoc, removed),
+      viewletTx(core.class.TxUpdateDoc, removed),
+      viewletTx(core.class.TxRemoveDoc, removed)
+    ]
+    const { client, deleteMany } = migrationClient(txes, [modelViewletId, created])
+
+    await removeDanglingViewletTxes(client)
+
+    expect(client.find).toHaveBeenCalledWith(DOMAIN_MODEL_TX, { objectClass: view.class.Viewlet })
+    expect(deleteMany).toHaveBeenCalledTimes(1)
+    expect(deleteMany).toHaveBeenCalledWith(DOMAIN_MODEL_TX, {
+      _id: { $in: [danglingUpdate._id, danglingRemove._id] }
+    })
+  })
+
+  it('removes a large number of txes in batches', async () => {
+    const txes = Array.from({ length: 1201 }, () => viewletTx(core.class.TxUpdateDoc, workspaceViewletId()))
+    const { client, deleteMany } = migrationClient(txes, [])
+
+    await removeDanglingViewletTxes(client)
+
+    const batches: Array<Array<TxCUD<Viewlet>['_id']>> = deleteMany.mock.calls.map((call) => call[1]._id.$in)
+    expect(batches.map((batch) => batch.length)).toEqual([500, 500, 201])
+    expect(batches.flat()).toEqual(txes.map((tx) => tx._id))
+  })
+
+  it('does not write when nothing dangles', async () => {
+    const created = workspaceViewletId()
+    const txes = [
+      viewletTx(core.class.TxUpdateDoc, modelViewletId),
+      viewletTx(core.class.TxCreateDoc, created),
+      viewletTx(core.class.TxUpdateDoc, created)
+    ]
+    const { client, deleteMany } = migrationClient(txes, [modelViewletId, created])
+
+    await removeDanglingViewletTxes(client)
+
+    expect(deleteMany).not.toHaveBeenCalled()
   })
 })

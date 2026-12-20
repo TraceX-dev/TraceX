@@ -464,7 +464,8 @@ export function createSystemType (
         isLatest: true
       },
       configOptions: {
-        hiddenKeys: ['content', 'title']
+        hiddenKeys: ['content', 'title'],
+        sortable: true
       },
       config: withOwnAttributes(listConfig, ownAttributes, true)
     },

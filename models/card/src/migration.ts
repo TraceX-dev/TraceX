@@ -17,6 +17,7 @@
 import cardPlugin, { cardId, DOMAIN_CARD, type Card, type MasterTag, type Role } from '@hcengineering/card'
 import core, {
   DOMAIN_MODEL,
+  DOMAIN_MODEL_TX,
   SortingOrder,
   TxOperations,
   type Class,
@@ -25,7 +26,8 @@ import core, {
   type Data,
   type Doc,
   type DocumentUpdate,
-  type Ref
+  type Ref,
+  type TxCUD
 } from '@hcengineering/core'
 import {
   createOrUpdate,
@@ -82,6 +84,11 @@ export const cardOperation: MigrateOperation = {
         func: async (client) => {
           await client.reindex(DOMAIN_CARD, [card.class.Card])
         }
+      },
+      {
+        state: 'remove-dangling-viewlet-txes',
+        mode: 'upgrade',
+        func: removeDanglingViewletTxes
       }
     ])
   },
@@ -365,6 +372,7 @@ async function migrateRestrictedPermissions (_client: MigrationUpgradeClient): P
   }
 }
 
+// Only creates a grid for the types that have none, so the model defined grids are never written to.
 async function addGridViewlet (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
@@ -500,7 +508,7 @@ async function getCardParentWithParentInfo (
   return doc
 }
 
-/** Exported for tests. */
+/** @internal Exported for tests. */
 export async function removeVariantViewlets (client: Client): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const desc = client
@@ -536,6 +544,41 @@ function extractObjectData<T extends Doc> (doc: T): Data<T> {
     data[key] = doc[key]
   }
   return data as Data<T>
+}
+
+const danglingTxBatchSize = 500
+
+/**
+ * Removes the stored viewlet txes that match no document: neither the model nor the workspace
+ * has ever created their viewlet.
+ *
+ * Upgrade steps and triggers used to store updates of model viewlets under generated ids. The
+ * workspace service and the transactor each get their own, and every release changes them, so such
+ * an update is skipped with a warning on every model load.
+ *
+ * This covers the viewlets of every plugin, not only of card types: an update does not say what its
+ * viewlet was attached to. Nothing is lost, an update of a viewlet without a stable id does not
+ * outlive the release that stored it.
+ *
+ * @internal Exported for tests.
+ */
+export async function removeDanglingViewletTxes (client: MigrationClient): Promise<void> {
+  const txes = await client.find<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, { objectClass: view.class.Viewlet })
+  // A viewlet created and later removed in the workspace is not in the model either, keep its history.
+  const created = new Set(txes.filter((tx) => tx._class === core.class.TxCreateDoc).map((tx) => tx.objectId))
+  const dangling = txes
+    .filter(
+      (tx) =>
+        tx._class !== core.class.TxCreateDoc &&
+        !created.has(tx.objectId) &&
+        client.model.findObject(tx.objectId) === undefined
+    )
+    .map((tx) => tx._id)
+  for (let i = 0; i < dangling.length; i += danglingTxBatchSize) {
+    await client.deleteMany<TxCUD<Viewlet>>(DOMAIN_MODEL_TX, {
+      _id: { $in: dangling.slice(i, i + danglingTxBatchSize) }
+    })
+  }
 }
 
 /** Populate card type viewlets from the base configuration and their own attributes. */
@@ -696,7 +739,7 @@ async function updateCustomFieldsDisplayProps (client: MigrationClient): Promise
   }
 }
 
-/** Exported for tests. */
+/** @internal Exported for tests. */
 export async function makeConfigSortable (client: Client): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
@@ -785,7 +828,7 @@ async function fillEffectiveVersioning (client: MigrationClient): Promise<void> 
   }
 }
 
-/** Exported for tests. */
+/** @internal Exported for tests. */
 export async function addShowAllVersionsViewOption (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
@@ -823,7 +866,7 @@ export async function addShowAllVersionsViewOption (client: MigrationUpgradeClie
   }
 }
 
-/** Exported for tests. */
+/** @internal Exported for tests. */
 export async function addEffectiveVersioning (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
@@ -865,7 +908,7 @@ export async function addEffectiveVersioning (client: MigrationUpgradeClient): P
   }
 }
 
-/** Exported for tests. */
+/** @internal Exported for tests. */
 export async function addRelationshipTableNoRelationsViewOption (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
