@@ -1,7 +1,10 @@
 {
   "string": {
+    "PrintHeaderFooter": "Kopf- und Fußzeilen drucken",
     "WorkspaceNamePattern": "Name muss 40 Zeichen oder weniger sein, nicht leer sein und keine Sonderzeichen (<, >, /) enthalten",
+    "ExportList": "Liste exportieren",
     "Export": "Exportieren",
+    "ExportDots": "Exportieren…",
     "DataToExport": "Zu exportierende Daten",
     "ExportDocuments": "Dokumente",
     "ExportMilestones": "Meilenstein",
@@ -55,6 +58,15 @@
     "ExportFilterAll": "Alle Dokumente",
     "ExportChildDocuments": "Untergeordnete Dokumente exportieren",
     "ExportChildDocumentsDescription": "Auch Dokumente exportieren, die an die ausgewählten angehängt sind",
+    "ExistingDocumentsMode": "Bereits importierte Dokumente",
+    "ExistingDocumentsSkip": "Überspringen",
+    "ExistingDocumentsNewVersion": "Neue Entwurfsversion erstellen, falls geändert",
+    "ExistingDocumentsSkipDescription": "Dokumente aus einem früheren Export werden nicht erneut kopiert.",
+    "ExistingDocumentsNewVersionDescription": "Hat die Quelle eine neuere Version, wird ein neuer Entwurf erstellt – sofern nicht bereits ein Entwurf in Bearbeitung ist.",
+    "ExportRequiresWorkspace": "Wählen Sie einen Arbeitsbereich für den Export aus.",
+    "NothingToExport": "Nichts zu exportieren",
+    "AlreadyImportedSkipped": "Bereits importiert, übersprungen: {count}",
+    "NewDraftVersionsCreated": "Neue Entwurfsversionen erstellt: {count}",
     "ExportResultRecordTitle": "Export von Dokumenten aus dem Arbeitsbereich {workspace} ({date})",
     "ExportMarkdown": "Markdown",
     "ExportScopeSelected": "Ausgewählte ({count})",
@@ -72,6 +84,18 @@
     "DocumentContentConverted": "Dokument konvertiert",
     "DocumentContentImportFailed": "Import fehlgeschlagen",
     "ReviewDocumentContentChanges": "Importierte Änderungen prüfen",
-    "ApplyDocumentContentChanges": "Übernehmen"
+    "ApplyDocumentContentChanges": "Übernehmen",
+    "ImportWarningsTitle": "Nicht alles wurde importiert",
+    "ImportWarningHiddenText": "Ausgeblendeter Text ausgelassen: {count}",
+    "ImportWarningFormula": "Formeln in einfachen Text umgewandelt, bitte prüfen: {count}",
+    "ImportWarningHeaderFooter": "Kopf- und Fußzeilen werden nicht importiert",
+    "ImportWarningComments": "Kommentare nicht importiert: {count}",
+    "ImportWarningHeadingNumbers": "Automatische Überschriftennummern werden nicht importiert, das Dokument nummeriert seine Überschriften selbst: {count}",
+    "ImportWarningUnsupported": "Nicht unterstützte Elemente übersprungen: {details}",
+    "ImportWarningMissingText": "Text der Datei fehlt im Ergebnis ({count}): {details}",
+    "ImportWarningUnverified": "Die Datei konnte nicht unabhängig gelesen werden: Die Vollständigkeit des Textes wurde nicht geprüft",
+    "Orientation": "Ausrichtung",
+    "PortraitMode": "Hochformat",
+    "LandscapeMode": "Querformat"
   }
 }

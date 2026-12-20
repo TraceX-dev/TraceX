@@ -113,6 +113,7 @@
     "InviteLinkExpires": "Действует до {date}",
     "InvitePeople": "Пригласить людей",
     "JoinAs": "Роль",
+    "AddToGroups": "Добавить в группы",
     "LinkExpires": "Срок действия",
     "LimitUses": "Лимит использований",
     "UsesLimit": "{count, plural, one {До # использования} other {До # использований}}",

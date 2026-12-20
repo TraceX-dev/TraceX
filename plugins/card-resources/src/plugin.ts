@@ -29,6 +29,7 @@ import { type AnyComponent } from '@hcengineering/ui/src/types'
 import type { ViewletDescriptor, Viewlet } from '@hcengineering/view'
 import type { ValueFormatter } from '@hcengineering/converter'
 
+import type { PrintDataProvider } from '@hcengineering/print'
 export default mergeIds(cardId, card, {
   component: {
     ManageMasterTags: '' as AnyComponent,
@@ -38,6 +39,7 @@ export default mergeIds(cardId, card, {
     CreateTag: '' as AnyComponent,
     DuplicateCard: '' as AnyComponent,
     CardPresenter: '' as AnyComponent,
+    CardSearchTitle: '' as AnyComponent,
     CardsPresenter: '' as AnyComponent,
     FavoriteCardPresenter: '' as AnyComponent,
     EditCard: '' as AnyComponent,
@@ -71,6 +73,7 @@ export default mergeIds(cardId, card, {
     CardGridView: '' as AnyComponent
   },
   function: {
+    PrintData: '' as Resource<PrintDataProvider>,
     CardFactory: '' as Resource<(props?: Record<string, any>) => Promise<Ref<Doc> | undefined>>,
     CardReferenceObjectProvider: '' as Resource<
       <T extends Doc>(client: Client, ref: Ref<T>, doc?: T) => Promise<Doc | undefined>
@@ -157,6 +160,7 @@ export default mergeIds(cardId, card, {
     MasterDetailViews: '' as IntlString,
     SelectType: '' as IntlString,
     SelectTypeAndSpace: '' as IntlString,
+    SelectParentFirst: '' as IntlString,
     CreateSpace: '' as IntlString,
     NumberTypes: '' as IntlString,
     Properties: '' as IntlString,

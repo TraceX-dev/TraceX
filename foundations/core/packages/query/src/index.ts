@@ -248,7 +248,7 @@ export class LiveQuery implements WithTx, Client {
           if (q.options?.lookup !== undefined && this.getLookupWays(q.options.lookup, tx.objectClass).length > 0) {
             return true
           }
-          return tx.objectClass === core.class.Relation && q.options?.associations !== undefined
+          return hierarchy.isDerived(tx.objectClass, core.class.Relation) && q.options?.associations !== undefined
         })
         if (matches) affected.push(q)
       }
@@ -886,8 +886,50 @@ export class LiveQuery implements WithTx, Client {
     return false
   }
 
+  private updateRelationInAssociations (
+    docs: WithLookup<Doc>[],
+    associations: AssociationQuery[],
+    tx: TxUpdateDoc<Doc> | TxMixin<Doc, Doc>
+  ): boolean {
+    let updated = false
+    for (const assoc of associations) {
+      const key = `${assoc[0]}_${assoc[1] === 1 ? 'b' : 'a'}`
+      for (const doc of docs) {
+        const arr = doc.$associations?.[key]
+        if (arr === undefined || arr.length === 0) continue
+        for (const item of arr) {
+          if (item.$relation?._id === tx.objectId) {
+            if (tx._class === core.class.TxMixin) {
+              TxProcessor.updateMixin4Doc(item.$relation, tx as TxMixin<Doc, Doc>)
+            } else {
+              TxProcessor.updateDoc2Doc(item.$relation, tx as TxUpdateDoc<Doc>)
+            }
+            updated = true
+          }
+        }
+        if (assoc[2] !== undefined && this.updateRelationInAssociations(arr, assoc[2], tx)) {
+          updated = true
+        }
+      }
+    }
+    return updated
+  }
+
   private async handleDocUpdateRelation (q: Query, tx: TxUpdateDoc<Doc> | TxMixin<Doc, Doc>): Promise<void> {
     if (q.options?.associations === undefined) return
+    if (this.getHierarchy().isDerived(tx.objectClass, core.class.Relation)) {
+      if (q.result instanceof Promise) {
+        q.result = await q.result
+      }
+      const docs = q.result.getDocs()
+      for (const doc of docs) {
+        if (this.updateRelationInAssociations([doc], q.options.associations, tx)) {
+          q.result.updateDoc(doc, false)
+          this.queriesToUpdate.set(q.id, q)
+        }
+      }
+      return
+    }
     for (const assoc of q.options.associations) {
       const association = this.getModel().findObject(assoc[0])
       if (association === undefined) continue
@@ -1239,7 +1281,7 @@ export class LiveQuery implements WithTx, Client {
 
   private async handleDocAddRelation (q: Query, doc: Doc): Promise<void> {
     if (q.options?.associations === undefined) return
-    if (doc._class !== core.class.Relation) return
+    if (!this.getHierarchy().isDerived(doc._class, core.class.Relation)) return
     const relation = doc as Relation
     const assoc = findAssociation(q.options.associations, relation.association)
     if (assoc !== undefined) {
@@ -1285,16 +1327,17 @@ export class LiveQuery implements WithTx, Client {
               options
             )
             if (docToPush === undefined) continue
+            const linkedDoc: WithLookup<Doc> = { ...docToPush, $relation: relation }
             if (doc.$associations === undefined) {
               doc.$associations = {}
             }
             const key = direct ? 'b' : 'a'
             const arr = doc.$associations?.[`${assoc[0]}_${key}`] ?? []
-            const exists = arr.findIndex((p) => p._id === docToPush._id)
+            const exists = arr.findIndex((p) => p._id === linkedDoc._id)
             if (exists !== -1) {
-              arr[exists] = docToPush
+              arr[exists] = linkedDoc
             } else {
-              arr.push(docToPush)
+              arr.push(linkedDoc)
             }
             doc.$associations[`${assoc[0]}_${key}`] = arr
             if (qRes.findDoc(doc._id) !== undefined) {
@@ -1428,7 +1471,7 @@ export class LiveQuery implements WithTx, Client {
 
   private async handleDocRemoveRelation (q: Query, tx: TxRemoveDoc<Doc>): Promise<void> {
     if (q.options?.associations === undefined) return
-    if (tx.objectClass !== core.class.Relation) return
+    if (!this.getHierarchy().isDerived(tx.objectClass, core.class.Relation)) return
     await this.refresh(q)
   }
 

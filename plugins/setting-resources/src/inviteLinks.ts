@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { AccountRole, concatLink } from '@hcengineering/core'
+import core, { AccountRole, concatLink } from '@hcengineering/core'
 import login, { loginId } from '@hcengineering/login'
 import { getMetadata, type IntlString } from '@hcengineering/platform'
 import presentation from '@hcengineering/presentation'
@@ -55,6 +55,11 @@ export function getInviteRoleLabel (role: AccountRole): IntlString {
   }
 }
 
+/** Shortens an invite id to its first and last digits, enough to match it with a link by eye. */
+export function formatInviteId (id: string): string {
+  return id.length > 8 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id
+}
+
 export function formatInviteDate (value: number): string {
   return new Date(value).toLocaleString(undefined, {
     day: 'numeric',
@@ -73,7 +78,7 @@ const hourMs = 60 * 60 * 1000
 
 /** Human-readable summary of the restrictions of a link created at `createdOn`. */
 export function summarizeInviteLink (
-  { expHours, limit }: { expHours: number, limit: number },
+  { expHours, limit, groups }: { expHours: number, limit: number, groups?: string[] },
   createdOn: number
 ): InviteLinkSummaryItem[] {
   const expiry: InviteLinkSummaryItem =
@@ -82,5 +87,8 @@ export function summarizeInviteLink (
       : { label: login.string.InviteLinkExpires, params: { date: formatInviteDate(createdOn + expHours * hourMs) } }
   const usage: InviteLinkSummaryItem =
     limit < 0 ? { label: login.string.UnlimitedUses } : { label: login.string.UsesLimit, params: { count: limit } }
-  return [expiry, usage]
+  const groupCount = groups?.length ?? 0
+  return groupCount > 0
+    ? [expiry, usage, { label: core.string.NumberUserGroups, params: { count: groupCount } }]
+    : [expiry, usage]
 }

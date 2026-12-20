@@ -22,6 +22,7 @@ import view, { viewId } from '@hcengineering/view'
 
 export default mergeIds(viewId, view, {
   component: {
+    ClassFilter: '' as AnyComponent,
     ObjectFilter: '' as AnyComponent,
     DateFilter: '' as AnyComponent,
     ValueFilter: '' as AnyComponent,
@@ -38,6 +39,9 @@ export default mergeIds(viewId, view, {
     IdPresenter: '' as AnyComponent
   },
   string: {
+    LeaveSpaceGroupsRemain: '' as IntlString,
+    LeaveSpaceGroupsOnly: '' as IntlString,
+    InvalidReferenceFilter: '' as IntlString,
     Contains: '' as IntlString,
     NotContains: '' as IntlString,
     ValueIsSet: '' as IntlString,
@@ -67,6 +71,10 @@ export default mergeIds(viewId, view, {
     FilterUpdated: '' as IntlString,
     FilterLessThan: '' as IntlString,
     FilterGreaterThan: '' as IntlString,
+    FilterGreaterThanOrEqual: '' as IntlString,
+    FilterLessThanOrEqual: '' as IntlString,
+    FilterIsOneOf: '' as IntlString,
+    ShowWhen: '' as IntlString,
     Before: '' as IntlString,
     After: '' as IntlString,
     Apply: '' as IntlString,

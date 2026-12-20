@@ -105,6 +105,7 @@ import { getAccountDBUrl } from './__start'
 import { changeConfiguration } from './configuration'
 
 import {
+  assertPostgresDbUrl,
   ensureGlobalPersonsForLocalAccounts,
   filterMergedAccountsInMembers,
   migrateCreatedModifiedBy,
@@ -114,15 +115,26 @@ import { ensureMissingSocialIdentities } from './contact'
 import { getToolToken, getWorkspace, getWorkspaceTransactorEndpoint } from './utils'
 import { backfillWorkspaceAvatars } from './workspaceAvatar'
 
-import { createRestClient } from '@hcengineering/api-client'
+import { createRestClient, createRestTxOperations } from '@hcengineering/api-client'
 import { connect, sendTransactorEvent } from '@hcengineering/server-tool'
 import { existsSync } from 'fs'
-import { mkdir, writeFile } from 'fs/promises'
+import { mkdir, readFile, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 import { restoreMarkupRefs } from './markup'
 import { disableMeetingRoomDefaults, updateMeetingRoomDefaults, type MeetingRoomDefaults } from './meeting-rooms'
 import { parseIncludedWorkspaces } from './meeting-room-command'
 import { withAccountDatabaseCommand } from './account-database-command'
+import { recomputeSpaceMembers } from './space-members'
+import { cleanupSpaceCollaborators } from './space-collaborators'
+import { parseDocumentCleanupSelection } from './document-cleanup'
+import { applyDocumentCleanupPlan, createDocumentCleanupPlan, parseDocumentCleanupPlan } from './document-cleanup-plan'
+import {
+  applyChannelCleanupPlan,
+  createChannelCleanupPlan,
+  parseChannelCleanupPlan,
+  parseChannelCleanupSelection
+} from './channel-cleanup'
+import { writeDocumentCleanupBackup } from './document-cleanup-backup'
 
 const colorConstants = {
   colorRed: '\u001b[31m',
@@ -1317,6 +1329,201 @@ export function devTool (
     })
 
   program
+    .command('cleanup-documents <workspace>')
+    .description('Plan document cleanup and numbering changes; dry-run unless --apply is explicitly provided')
+    .option('--codes <codes>', 'Exact document codes, comma-separated')
+    .option('--ids <ids>', 'Exact document version IDs, comma-separated')
+    .option('--dry-run', 'Only inspect documents and prepare a cleanup plan', false)
+    .option('--output <file>', 'Write the complete JSON report to a file')
+    .option('--apply <file>', 'Apply an unchanged plan saved by dry-run')
+    .option('--backup <file>', 'Required with --apply: save database records and blob contents to a new JSONL archive')
+    .option('--reset-sequences', 'Also apply the counter and template-hint resets listed in the plan', false)
+    .option(
+      '--renumber',
+      'Also shift retained documents into the freed numbers (DC-3 becomes DC-1 when DC-1 and DC-2 are removed), ' +
+        'as listed in the plan; implies resetting the counters to the renumbered values',
+      false
+    )
+    .option('--maintenance-confirmed', 'Confirm all document creation/imports in this workspace are paused', false)
+    .action(
+      async (
+        workspace: string,
+        cmd: {
+          codes?: string
+          ids?: string
+          output?: string
+          apply?: string
+          backup?: string
+          dryRun: boolean
+          resetSequences: boolean
+          renumber: boolean
+          maintenanceConfirmed: boolean
+        }
+      ) => {
+        if (
+          cmd.apply !== undefined &&
+          (cmd.dryRun || cmd.codes !== undefined || cmd.ids !== undefined || cmd.output !== undefined)
+        ) {
+          throw new Error('--apply cannot be combined with --dry-run, --codes, --ids or --output')
+        }
+        if (
+          cmd.apply === undefined &&
+          (cmd.resetSequences || cmd.renumber || cmd.maintenanceConfirmed || cmd.backup !== undefined)
+        ) {
+          throw new Error('--reset-sequences, --renumber, --maintenance-confirmed and --backup require --apply')
+        }
+        if (cmd.apply !== undefined && cmd.backup === undefined) throw new Error('--apply requires --backup <file>')
+        const selection = cmd.apply === undefined ? parseDocumentCleanupSelection(cmd.codes, cmd.ids) : undefined
+        const reference =
+          cmd.apply === undefined ? undefined : parseDocumentCleanupPlan(JSON.parse(await readFile(cmd.apply, 'utf8')))
+        // withAccountDatabase logs callback failures, so retain a failure exit code until completion.
+        process.exitCode = 1
+        await withAccountDatabase(async (db) => {
+          const info = await getWorkspace(db, workspace)
+          if (info === null) throw new Error(`Workspace ${workspace} not found`)
+          const token = generateToken(systemAccountUuid, info.uuid, {
+            admin: 'true',
+            service: 'tool',
+            ...(reference === undefined ? { readonly: 'true' } : {})
+          })
+          const endpoint = await getTransactorEndpoint(token, 'external')
+          // The system account has no social ids, so the REST client would send transactions without
+          // modifiedBy, which the server rejects as invalid (BadRequest). Write as the system user instead.
+          const rest = await createRestTxOperations(endpoint, info.uuid, token, true)
+          const client = new TxOperations(rest.client, core.account.System)
+          if (reference !== undefined) {
+            const result = await applyDocumentCleanupPlan(client, info.uuid, reference, {
+              ...cmd,
+              beforeApply: async (plan) => {
+                if (cmd.backup === undefined) throw new Error('--apply requires --backup <file>')
+                const storage = buildStorageFromConfig(storageConfigFromEnv())
+                try {
+                  await writeDocumentCleanupBackup(
+                    cmd.backup,
+                    plan,
+                    client.getHierarchy(),
+                    storage,
+                    toolCtx,
+                    { uuid: info.uuid, url: info.url, dataId: info.dataId },
+                    cmd.resetSequences,
+                    cmd.renumber
+                  )
+                } finally {
+                  await storage.close()
+                }
+              }
+            })
+            console.log(JSON.stringify(result, null, 2))
+            process.exitCode = 0
+            return
+          }
+          if (selection === undefined) throw new Error('An explicit document selection is required')
+          const plan = await createDocumentCleanupPlan(client, info.uuid, selection)
+          const json = JSON.stringify(plan, null, 2)
+          if (cmd.output !== undefined) await writeFile(cmd.output, `${json}\n`)
+          console.log(json)
+          process.exitCode = plan.report.issues.length > 0 ? 2 : 0
+        })
+      }
+    )
+
+  program
+    .command('cleanup-channels <workspace>')
+    .description('Plan removal of channels with all their data; dry-run unless --apply is explicitly provided')
+    .option('--ids <ids>', 'Exact channel IDs, comma-separated')
+    .option('--names <names>', 'Exact channel names, comma-separated')
+    .option('--dry-run', 'Only inspect channels and prepare a cleanup plan', false)
+    .option('--output <file>', 'Write the complete JSON plan to a file')
+    .option('--apply <file>', 'Apply an unchanged plan saved by dry-run')
+    .option('--resume', 'Continue applying a plan that stopped after some batches', false)
+    .option('--batch-size <size>', 'Removals per transaction', '200')
+    .option('--maintenance-confirmed', 'Confirm writes to the selected channels are paused', false)
+    .option(
+      '--allow-default-channels',
+      'Allow removing the default General and Random channels selected with --ids; repeat it with --apply',
+      false
+    )
+    .action(
+      async (
+        workspace: string,
+        cmd: {
+          ids?: string
+          names?: string
+          output?: string
+          apply?: string
+          dryRun: boolean
+          resume: boolean
+          batchSize: string
+          maintenanceConfirmed: boolean
+          allowDefaultChannels: boolean
+        }
+      ) => {
+        if (
+          cmd.apply !== undefined &&
+          (cmd.dryRun || cmd.ids !== undefined || cmd.names !== undefined || cmd.output !== undefined)
+        ) {
+          throw new Error('--apply cannot be combined with --dry-run, --ids, --names or --output')
+        }
+        if (cmd.apply === undefined && (cmd.resume || cmd.maintenanceConfirmed)) {
+          throw new Error('--resume and --maintenance-confirmed require --apply')
+        }
+        const selection =
+          cmd.apply === undefined
+            ? parseChannelCleanupSelection(cmd.ids, cmd.names, cmd.allowDefaultChannels)
+            : undefined
+        const reference =
+          cmd.apply === undefined ? undefined : parseChannelCleanupPlan(JSON.parse(await readFile(cmd.apply, 'utf8')))
+        if (reference?.selection.allowDefaultChannels === true && !cmd.allowDefaultChannels) {
+          throw new Error('This plan removes default channels: confirm with --allow-default-channels')
+        }
+        if (reference !== undefined && reference.selection.allowDefaultChannels !== true && cmd.allowDefaultChannels) {
+          throw new Error('--allow-default-channels does not match the plan; generate the plan with it')
+        }
+        await withAccountDatabase(async (db) => {
+          const info = await getWorkspace(db, workspace)
+          if (info === null) throw new Error(`Workspace ${workspace} not found`)
+          const token = generateToken(systemAccountUuid, info.uuid, {
+            admin: 'true',
+            service: 'tool',
+            ...(reference === undefined ? { readonly: 'true' } : {})
+          })
+          const endpoint = await getTransactorEndpoint(token, 'external')
+          const rest = await createRestTxOperations(endpoint, info.uuid, token, true)
+          // The system account has no social IDs, so the REST client would send transactions without modifiedBy.
+          const client = new TxOperations(rest.client, core.account.System)
+          if (reference !== undefined) {
+            const result = await applyChannelCleanupPlan(client, info.uuid, reference, {
+              maintenanceConfirmed: cmd.maintenanceConfirmed,
+              resume: cmd.resume,
+              batchSize: Number(cmd.batchSize)
+            })
+            console.log(JSON.stringify(result, null, 2))
+            return
+          }
+          if (selection === undefined) throw new Error('An explicit channel selection is required')
+          const plan = await createChannelCleanupPlan(client, info.uuid, selection)
+          const json = JSON.stringify(plan, null, 2)
+          if (cmd.output !== undefined) await writeFile(cmd.output, `${json}\n`)
+          console.log(
+            JSON.stringify(
+              {
+                channels: plan.channels,
+                summary: plan.summary,
+                removals: plan.removals.length,
+                attachmentFiles: plan.attachmentFiles.length,
+                issues: plan.issues,
+                digest: plan.digest
+              },
+              null,
+              2
+            )
+          )
+          if (plan.issues.length > 0) process.exitCode = 2
+        })
+      }
+    )
+
+  program
     .command('disable-meeting-room-defaults <workspace>')
     .description('Disable automatic recording and transcription in existing meeting rooms')
     .option('--dry-run', 'Only report rooms that would be updated', false)
@@ -1354,6 +1561,73 @@ export function devTool (
             dryRun
               ? `disable-meeting-room-defaults dry-run: rooms that would be updated=${result.wouldUpdate}`
               : `disable-meeting-room-defaults: rooms updated=${result.updated}`
+          )
+        } finally {
+          await connection.close()
+        }
+      })
+    })
+
+  program
+    .command('recompute-space-members <workspace>')
+    .description(
+      'Check that Space.members equals directMembers plus members of bound user groups; ' +
+        'with --apply stray members become direct members and members are recomputed'
+    )
+    .option('--apply', 'Fix the drift; without this option the command only reports it', false)
+    .action(async (workspace: string, cmd: { apply: boolean }) => {
+      const dryRun = !cmd.apply
+      await withAccountDatabase(async (db) => {
+        const info = await getWorkspace(db, workspace)
+        if (info === null) {
+          throw new Error(`Workspace ${workspace} not found`)
+        }
+
+        const endpoint = await getWorkspaceTransactorEndpoint(info.uuid)
+        const connection = await connect(endpoint, info.uuid, undefined, { model: 'upgrade' })
+        const ops = new TxOperations(connection, core.account.System)
+        try {
+          const result = await recomputeSpaceMembers(ops, dryRun)
+          console.log(
+            dryRun
+              ? `recompute-space-members dry-run: spaces with drift=${result.drift.length}`
+              : `recompute-space-members: spaces fixed=${result.fixed}`
+          )
+        } finally {
+          await connection.close()
+        }
+      })
+    })
+
+  program
+    .command('cleanup-space-collaborators <workspace>')
+    .description(
+      'Find collaborators of spaces that are not members of the space (guests by default) ' +
+        'and with --apply remove them with their notification contexts'
+    )
+    .option('--apply', 'Remove the stale collaborators; without this option the command only reports them', false)
+    .option('--include-users', 'Also remove stale collaborators that are not guests', false)
+    .action(async (workspace: string, cmd: { apply: boolean, includeUsers: boolean }) => {
+      const dryRun = !cmd.apply
+      await withAccountDatabase(async (db) => {
+        const info = await getWorkspace(db, workspace)
+        if (info === null) {
+          throw new Error(`Workspace ${workspace} not found`)
+        }
+
+        const endpoint = await getWorkspaceTransactorEndpoint(info.uuid)
+        const connection = await connect(endpoint, info.uuid, undefined, { model: 'upgrade' })
+        const ops = new TxOperations(connection, core.account.System)
+        try {
+          const result = await cleanupSpaceCollaborators(ops, { dryRun, includeUsers: cmd.includeUsers })
+          for (const it of result.stale) {
+            console.log(`${it.spaceClass} ${it.space} "${it.spaceName}": ${it.account} (${it.role ?? 'no role'})`)
+          }
+          console.log(
+            dryRun
+              ? `cleanup-space-collaborators dry-run: stale collaborators=${result.stale.length}`
+              : `cleanup-space-collaborators: removed collaborators=${result.removedCollaborators}, ` +
+                  `contexts=${result.removedContexts}`
           )
         } finally {
           await connection.close()
@@ -1410,9 +1684,7 @@ export function devTool (
           .map((value) => value.trim())
           .filter(Boolean)
         const { dbUrl } = prepareTools()
-        if (!dbUrl.startsWith('postgresql')) {
-          throw new Error('Only PostgreSQL is supported')
-        }
+        assertPostgresDbUrl(dbUrl)
         await withAccountDatabaseCommand(
           async (db) => {
             const statuses = await db.workspaceStatus.find({ mode: 'active', isDisabled: false })

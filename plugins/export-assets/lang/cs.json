@@ -1,7 +1,10 @@
 {
   "string": {
+    "PrintHeaderFooter": "Tisknout záhlaví a zápatí",
     "WorkspaceNamePattern": "Název musí být 40 znaků nebo méně, není prázdný a nesmí obsahovat speciální znaky (<, >, /)",
+    "ExportList": "Exportovat seznam",
     "Export": "Export",
+    "ExportDots": "Export…",
     "DataToExport": "Data k exportu",
     "ExportDocuments": "Dokumenty",
     "ExportMilestones": "Milník",
@@ -55,6 +58,15 @@
     "ExportFilterAll": "Všechny dokumenty",
     "ExportChildDocuments": "Exportovat podřízené dokumenty",
     "ExportChildDocumentsDescription": "Také exportovat dokumenty připojené k vybraným",
+    "ExistingDocumentsMode": "Již importované dokumenty",
+    "ExistingDocumentsSkip": "Přeskočit",
+    "ExistingDocumentsNewVersion": "Vytvořit novou koncepční verzi, pokud se změnily",
+    "ExistingDocumentsSkipDescription": "Dokumenty z dřívějšího exportu se znovu nekopírují.",
+    "ExistingDocumentsNewVersionDescription": "Má-li zdroj novější verzi, vytvoří se nový koncept, pokud už není rozpracovaný jiný.",
+    "ExportRequiresWorkspace": "Vyberte pracovní prostor pro export.",
+    "NothingToExport": "Není co exportovat",
+    "AlreadyImportedSkipped": "Již importováno, přeskočeno: {count}",
+    "NewDraftVersionsCreated": "Vytvořeno nových koncepčních verzí: {count}",
     "ExportResultRecordTitle": "Export dokumentů z pracovního prostoru {workspace} ({date})",
     "ExportMarkdown": "Markdown",
     "ExportScopeSelected": "Vybrané ({count})",
@@ -72,6 +84,18 @@
     "DocumentContentConverted": "Dokument převeden",
     "DocumentContentImportFailed": "Import selhal",
     "ReviewDocumentContentChanges": "Zkontrolovat importované změny",
-    "ApplyDocumentContentChanges": "Použít"
+    "ApplyDocumentContentChanges": "Použít",
+    "ImportWarningsTitle": "Ne vše bylo importováno",
+    "ImportWarningHiddenText": "Vynechaný skrytý text: {count}",
+    "ImportWarningFormula": "Vzorce převedené na prostý text, zkontrolujte je: {count}",
+    "ImportWarningHeaderFooter": "Záhlaví a zápatí stránek se neimportují",
+    "ImportWarningComments": "Neimportované komentáře: {count}",
+    "ImportWarningHeadingNumbers": "Automatická čísla nadpisů se neimportují, dokument čísluje nadpisy sám: {count}",
+    "ImportWarningUnsupported": "Přeskočené nepodporované prvky: {details}",
+    "ImportWarningMissingText": "Text souboru chybí ve výsledku ({count}): {details}",
+    "ImportWarningUnverified": "Soubor se nepodařilo nezávisle přečíst: úplnost textu nebyla ověřena",
+    "Orientation": "Orientace",
+    "PortraitMode": "Na výšku",
+    "LandscapeMode": "Na šířku"
   }
 }

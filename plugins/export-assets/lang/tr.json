@@ -1,7 +1,10 @@
 {
   "string": {
+    "PrintHeaderFooter": "Üst ve alt bilgileri yazdır",
     "WorkspaceNamePattern": "İsim 40 karakter veya daha kısa, boş olmamalı ve özel karakterler (<, >, /) içermemelidir",
+    "ExportList": "Listeyi dışa aktar",
     "Export": "Dışa Aktar",
+    "ExportDots": "Dışa Aktar…",
     "DataToExport": "Dışa aktarılacak veri",
     "ExportDocuments": "Dokümanlar",
     "ExportMilestones": "Kilometre Taşı",
@@ -55,6 +58,15 @@
     "ExportFilterAll": "Tüm belgeler",
     "ExportChildDocuments": "Alt belgeleri dışa aktar",
     "ExportChildDocumentsDescription": "Seçili belgelere ekli belgeleri de dışa aktar",
+    "ExistingDocumentsMode": "Zaten içe aktarılmış belgeler",
+    "ExistingDocumentsSkip": "Atla",
+    "ExistingDocumentsNewVersion": "Değiştiyse yeni taslak sürüm oluştur",
+    "ExistingDocumentsSkipDescription": "Önceki bir dışa aktarımdaki belgeler yeniden kopyalanmaz.",
+    "ExistingDocumentsNewVersionDescription": "Kaynakta daha yeni bir sürüm varsa ve devam eden bir taslak yoksa yeni bir taslak oluşturulur.",
+    "ExportRequiresWorkspace": "Dışa aktarmak için bir çalışma alanı seçin.",
+    "NothingToExport": "Dışa aktarılacak bir şey yok",
+    "AlreadyImportedSkipped": "Zaten içe aktarıldı, atlanan: {count}",
+    "NewDraftVersionsCreated": "Oluşturulan yeni taslak sürümler: {count}",
     "ExportResultRecordTitle": "{workspace} çalışma alanından belge dışa aktarma ({date})",
     "ExportMarkdown": "Markdown",
     "ExportScopeSelected": "Seçili ({count})",
@@ -72,6 +84,18 @@
     "DocumentContentConverted": "Belge dönüştürüldü",
     "DocumentContentImportFailed": "İçe aktarma başarısız",
     "ReviewDocumentContentChanges": "İçe aktarılan değişiklikleri gözden geçir",
-    "ApplyDocumentContentChanges": "Uygula"
+    "ApplyDocumentContentChanges": "Uygula",
+    "ImportWarningsTitle": "Her şey içe aktarılmadı",
+    "ImportWarningHiddenText": "Atlanan gizli metin: {count}",
+    "ImportWarningFormula": "Düz metne dönüştürülen formüller, lütfen kontrol edin: {count}",
+    "ImportWarningHeaderFooter": "Üst bilgiler ve alt bilgiler içe aktarılmaz",
+    "ImportWarningComments": "İçe aktarılmayan yorumlar: {count}",
+    "ImportWarningHeadingNumbers": "Otomatik başlık numaraları içe aktarılmaz, belge başlıklarını kendisi numaralandırır: {count}",
+    "ImportWarningUnsupported": "Atlanan desteklenmeyen öğeler: {details}",
+    "ImportWarningMissingText": "Dosyadaki metin sonuçta eksik ({count}): {details}",
+    "ImportWarningUnverified": "Dosya bağımsız olarak okunamadı: metnin eksiksizliği doğrulanmadı",
+    "Orientation": "Yönlendirme",
+    "PortraitMode": "Dikey mod",
+    "LandscapeMode": "Yatay mod"
   }
 }

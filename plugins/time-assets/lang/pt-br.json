@@ -53,6 +53,7 @@
     "CreatedToDo": "Tarefa criada",
     "NewToDoDetails": "Nova tarefa pendente: {details}",
     "MarkedAsDone": "Concluído",
+    "GuestCompleteToDosPermission": "Concluir tarefas pendentes atribuídas",
     "WorkSchedule": "Horário de trabalho",
     "SummaryDuration": "Sumário",
 

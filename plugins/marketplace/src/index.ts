@@ -12,12 +12,15 @@
 
 import { plugin, type Asset, type IntlString, type Metadata, type Plugin } from '@hcengineering/platform'
 import type { Class, Ref } from '@hcengineering/core'
-import type { DefinitionPackageInstallation } from './types'
+import type { DefinitionPackageDraft, DefinitionPackageInstallation } from './types'
 
 export type {
   DefinitionPackageInfo,
   DefinitionPackageOwner,
   DefinitionPackageInstallation,
+  DefinitionPackageDraft,
+  DefinitionPackageDraftRevision,
+  DefinitionPackageDraftUpdate,
   DefinitionPackageDestination
 } from './types'
 export { getDefinitionPackageInfo, stripDefinitionPackageInfo } from './types'
@@ -27,17 +30,36 @@ export {
   parseDefinitionPackageRelease,
   isDefinitionPackageSource,
   serializeDefinitionPackageRelease,
+  updateDefinitionPackageFieldLabels,
   compareDefinitionPackageVersions,
+  parseDefinitionPackageSource,
+  withDefinitionPackageDependencies,
   DefinitionPackageError
 } from './definition-package'
 export { planDefinitionPackageUpgrade } from './definition-package-plan'
 export { createDefinitionPackageMetadata, createDefinitionPackageExport } from './definition-package-export'
 export {
   prepareDefinitionPackageInstallation,
-  getDefinitionPackageProcessSlots
+  getDefinitionPackageProcessSlots,
+  hasDefinitionPackageTagDestination,
+  TAG_PACKAGE_PARENT
 } from './definition-package-installation'
 export { prepareDefinitionPackageUpdate } from './definition-package-update'
-export type { PreparedDefinitionPackageUpdate } from './definition-package-update'
+export {
+  resolveDefinitionPackageDependencies,
+  prepareDefinitionPackageTreeInstallation,
+  withDefinitionPackageModel,
+  resolveDefinitionPackageDestinations
+} from './definition-package-dependencies'
+export type {
+  DefinitionPackageResolver,
+  ResolvedDefinitionPackage,
+  PreparedDefinitionPackageTree,
+  PreparedDefinitionPackageRecord
+} from './definition-package-dependencies'
+export type { PreparedDefinitionPackageUpdate, DefinitionPackageReviewComponents } from './definition-package-update'
+export { prepareDefinitionPackageTreeUpdate } from './definition-package-tree-update'
+export type { PreparedDefinitionPackageTreeUpdate } from './definition-package-tree-update'
 export type * from './catalog-types'
 export { MarketplaceClient, MarketplaceError } from './catalog-client'
 
@@ -52,9 +74,34 @@ export default plugin(marketplaceId, {
     Url: '' as Metadata<string>
   },
   class: {
+    DefinitionPackageDraft: '' as Ref<Class<DefinitionPackageDraft>>,
     DefinitionPackageInstallation: '' as Ref<Class<DefinitionPackageInstallation>>
   },
   string: {
+    PackageDependencies: '' as IntlString,
+    RemovingDependencyLinksKeepsPackagesInstalled: '' as IntlString,
+    PackageDrafts: '' as IntlString,
+    NoPackageDrafts: '' as IntlString,
+    PackageDraftsDescription: '' as IntlString,
+    ReviewPackageDraft: '' as IntlString,
+    PackageDraftReview: '' as IntlString,
+    PackageOverview: '' as IntlString,
+    PackageSource: '' as IntlString,
+    Origin: '' as IntlString,
+    Fields: '' as IntlString,
+    EditFieldLabels: '' as IntlString,
+    NoEditableFields: '' as IntlString,
+    CreateVersionDraft: '' as IntlString,
+    ReopenLatestPublication: '' as IntlString,
+    ReloadPackageDraft: '' as IntlString,
+    PrivateDraftSpaceRequired: '' as IntlString,
+    FieldType: '' as IntlString,
+    Required: '' as IntlString,
+    DefaultValue: '' as IntlString,
+    StateGraph: '' as IntlString,
+    Transitions: '' as IntlString,
+    DeclaredOutputs: '' as IntlString,
+    InstallationRequiresMaintainer: '' as IntlString,
     CardModule: '' as IntlString,
     ProcessBundle: '' as IntlString,
     CatalogDescription: '' as IntlString,
@@ -63,6 +110,8 @@ export default plugin(marketplaceId, {
     Catalog: '' as IntlString,
     MyPublications: '' as IntlString,
     PublishPackage: '' as IntlString,
+    DeletePackage: '' as IntlString,
+    DeletePackageConfirmation: '' as IntlString,
     VersionHistory: '' as IntlString,
     ContactEmailOptional: '' as IntlString,
     ContactEmailVisible: '' as IntlString,
@@ -72,11 +121,13 @@ export default plugin(marketplaceId, {
     NoNewVersion: '' as IntlString,
     PublishPackageDescription: '' as IntlString,
     PrivatePackage: '' as IntlString,
+    PublicPackage: '' as IntlString,
     PrivatePackageDescription: '' as IntlString,
     MakePrivate: '' as IntlString,
     MakePublic: '' as IntlString,
     ManagePackageAccess: '' as IntlString,
     PackageReaders: '' as IntlString,
+    NoPackageReaders: '' as IntlString,
     PackageReadersDescription: '' as IntlString,
     AccountEmail: '' as IntlString,
     GrantReadAccess: '' as IntlString,
@@ -87,6 +138,7 @@ export default plugin(marketplaceId, {
     CreateNewPackageVersion: '' as IntlString,
     Export: '' as IntlString,
     Marketplace: '' as IntlString,
+    FromMarketplace: '' as IntlString,
     InstallPackage: '' as IntlString,
     InstallAnotherInstance: '' as IntlString,
     InstalledPackages: '' as IntlString,
@@ -98,6 +150,25 @@ export default plugin(marketplaceId, {
     UsePackageVersion: '' as IntlString,
     MigrationRequired: '' as IntlString,
     ProcessChangesAffectActiveExecutions: '' as IntlString,
+    CurrentWorkspace: '' as IntlString,
+    NewPackageVersion: '' as IntlString,
+    WillUpdate: '' as IntlString,
+    LocalChangesPreserved: '' as IntlString,
+    ChooseVersion: '' as IntlString,
+    AlreadyMatches: '' as IntlString,
+    NoDefinitionChanges: '' as IntlString,
+    PackageUpdateExplanation: '' as IntlString,
+    Added: '' as IntlString,
+    Removed: '' as IntlString,
+    Modified: '' as IntlString,
+    NotPresent: '' as IntlString,
+    EmptyValue: '' as IntlString,
+    Property: '' as IntlString,
+    DisplayOrder: '' as IntlString,
+    Readonly: '' as IntlString,
+    AutomationOnly: '' as IntlString,
+    Hidden: '' as IntlString,
+    ConflictExplanation: '' as IntlString,
     ShowChanges: '' as IntlString,
     PublishedChanges: '' as IntlString,
     LocalChanges: '' as IntlString,

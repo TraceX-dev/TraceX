@@ -1,6 +1,6 @@
 //
-// Copyright © 2026 TraceX SAS.
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -253,6 +253,7 @@ export default plugin(settingId, {
     AuthenticationSettings: '' as AnyComponent
   },
   string: {
+    User: '' as IntlString,
     Settings: '' as IntlString,
     Setting: '' as IntlString,
     Spaces: '' as IntlString,
@@ -264,6 +265,7 @@ export default plugin(settingId, {
     Categories: '' as IntlString,
     Delete: '' as IntlString,
     Disconnect: '' as IntlString,
+    UserGroupChangeLeavesSpacesEmpty: '' as IntlString,
     DisconnectAll: '' as IntlString,
     Add: '' as IntlString,
     Proceed: '' as IntlString,
@@ -372,6 +374,7 @@ export default plugin(settingId, {
     History: '' as Asset,
     AccountSettings: '' as Asset,
     Members: '' as Asset,
+    UserGroups: '' as Asset,
     Password: '' as Asset,
     Setting: '' as Asset,
     Integrations: '' as Asset,

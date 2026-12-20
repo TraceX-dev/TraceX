@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -18,8 +19,10 @@ import {
   type Class,
   type Doc,
   type Hierarchy,
+  type LowLevelStorage,
   type MeasureContext,
   type Mixin,
+  type PersonId,
   type Ref,
   type TxOperations,
   type WorkspaceIds,
@@ -106,6 +109,37 @@ describe('AttachmentExporter - exportCollaborativeContent', () => {
     targetWorkspace = { uuid: 'target-ws' as any, url: 'ws://target' }
     exporter = new AttachmentExporter(mockContext, mockClient, mockStorage, sourceWorkspace, targetWorkspace)
     jest.clearAllMocks()
+  })
+
+  it('does not duplicate attachments when a document transfer is retried', async () => {
+    const sourceId = generateId()
+    const targetId = generateId()
+    const documentClass = 'test:class:Document' as Ref<Class<Doc>>
+    const attachment: Doc = {
+      _id: generateId(),
+      _class: 'attachment:class:Attachment' as Ref<Class<Doc>>,
+      space: generateId(),
+      modifiedOn: 1,
+      modifiedBy: 'test-user' as PersonId
+    }
+    const storage: Pick<LowLevelStorage, 'rawFindAll'> = {
+      rawFindAll: jest.fn().mockResolvedValue([attachment])
+    }
+    ;(mockHierarchy.hasMixin as jest.Mock).mockReturnValue(true)
+    ;(mockHierarchy.findDomain as jest.Mock).mockReturnValue('attachment')
+    ;(mockClient.findOne as jest.Mock)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(attachment)
+      .mockResolvedValueOnce(undefined)
+
+    await exporter.exportAttachments(sourceId, targetId, documentClass, mockHierarchy, storage as LowLevelStorage)
+    await exporter.exportAttachments(sourceId, targetId, documentClass, mockHierarchy, storage as LowLevelStorage)
+    const addCollection = jest.spyOn(mockClient, 'addCollection')
+    expect(addCollection).toHaveBeenCalledTimes(1)
+
+    await exporter.exportAttachments(sourceId, generateId(), documentClass, mockHierarchy, storage as LowLevelStorage)
+    expect(addCollection).toHaveBeenCalledTimes(2)
+    expect(addCollection.mock.calls[0][6]).not.toBe(addCollection.mock.calls[1][6])
   })
 
   describe('Success cases', () => {
@@ -321,7 +355,7 @@ describe('AttachmentExporter - exportCollaborativeContent', () => {
   })
 
   describe('Error handling', () => {
-    it('should handle storage read errors gracefully', async () => {
+    it('should propagate storage read errors so the import remains pending', async () => {
       const blobRef = 'blob-error' as Ref<Blob>
       const readError = new Error('Storage read failed')
 
@@ -348,7 +382,7 @@ describe('AttachmentExporter - exportCollaborativeContent', () => {
       ;(mockHierarchy.getAllAttributes as jest.Mock).mockReturnValue(attributes)
       ;(mockStorage.read as jest.Mock).mockRejectedValue(readError)
 
-      await exporter.exportCollaborativeContent(sourceDoc, mockHierarchy)
+      await expect(exporter.exportCollaborativeContent(sourceDoc, mockHierarchy)).rejects.toThrow(readError)
 
       expect(mockContext.error).toHaveBeenCalledWith(
         expect.stringContaining(`Failed to copy collaborative content blob ${blobRef}`),
@@ -430,7 +464,7 @@ describe('AttachmentExporter - exportCollaborativeContent', () => {
       expect(mockStorage.put).not.toHaveBeenCalled()
     })
 
-    it('should handle storage put errors gracefully', async () => {
+    it('should propagate storage put errors so the import remains pending', async () => {
       const blobRef = 'blob-put-error' as Ref<Blob>
       const blobData = Buffer.from('test')
       const putError = new Error('Storage put failed')
@@ -463,7 +497,7 @@ describe('AttachmentExporter - exportCollaborativeContent', () => {
       })
       ;(mockStorage.put as jest.Mock).mockRejectedValue(putError)
 
-      await exporter.exportCollaborativeContent(sourceDoc, mockHierarchy)
+      await expect(exporter.exportCollaborativeContent(sourceDoc, mockHierarchy)).rejects.toThrow(putError)
 
       expect(mockContext.error).toHaveBeenCalledWith(
         expect.stringContaining(`Failed to copy collaborative content blob ${blobRef}`),

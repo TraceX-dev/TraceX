@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-export { docxToMarkup, type DocxToMarkupResult } from './import'
+export { docxToMarkup, type DocxToMarkupOptions, type DocxToMarkupResult } from './import'
 export {
   markupToDocx,
   collectImageRefs,
@@ -23,4 +23,11 @@ export {
   type MarkupToDocxOptions
 } from './export'
 export { normalizeMarkup, conformToSchema } from './normalize'
+export {
+  preprocessDocx,
+  type DocxImportWarning,
+  type DocxImportWarningCode,
+  type PreprocessDocxOptions,
+  type PreprocessedDocx
+} from './preprocess'
 export { markupToMd, mdToMarkup } from './markdown'

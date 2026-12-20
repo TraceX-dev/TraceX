@@ -14,8 +14,8 @@
 // limitations under the License.
 //
 
-import type { AnyAttribute, Class, Doc, Obj, Ref } from '../classes'
-import { ClassifierKind, DOMAIN_MODEL } from '../classes'
+import type { AnyAttribute, Association, Class, Doc, Obj, Ref } from '../classes'
+import { ClassifierKind, DOMAIN_MODEL, DOMAIN_RELATION } from '../classes'
 import type { MixinUpdate, TxCreateDoc } from '../tx'
 import { TxFactory } from '../tx'
 import core from '../component'
@@ -1153,5 +1153,74 @@ describe('hierarchy', () => {
     // This should not throw, just handle gracefully
     hierarchy.tx(spaceTx)
     expect(true).toBeTruthy()
+  })
+
+  it('should register Association instances as Relation subclasses with custom attributes', async () => {
+    const hierarchy = prepare()
+    const txFactory = new TxFactory(core.account.System)
+
+    expect(hierarchy.isDerived(core.class.Association, core.class.Class)).toBeTruthy()
+
+    const assocId = 'test:association:Weighted' as Ref<Association>
+    const otherAssocId = 'test:association:Other' as Ref<Association>
+
+    const createAssocTx = txFactory.createTxCreateDoc(
+      core.class.Association,
+      core.space.Model,
+      {
+        label: getEmbeddedLabel('Weighted'),
+        extends: core.class.Relation,
+        kind: ClassifierKind.CLASS,
+        nameA: 'weightedA',
+        nameB: 'weightedB',
+        classA: test.class.TestComment,
+        classB: test.class.TestComment,
+        type: 'N:N'
+      },
+      assocId
+    )
+    const createOtherAssocTx = txFactory.createTxCreateDoc(
+      core.class.Association,
+      core.space.Model,
+      {
+        label: getEmbeddedLabel('Other'),
+        extends: core.class.Relation,
+        kind: ClassifierKind.CLASS,
+        nameA: 'otherA',
+        nameB: 'otherB',
+        classA: test.class.TestComment,
+        classB: test.class.TestComment,
+        type: '1:N'
+      },
+      otherAssocId
+    )
+
+    hierarchy.tx(createAssocTx)
+    hierarchy.tx(createOtherAssocTx)
+
+    expect(hierarchy.hasClass(assocId)).toBeTruthy()
+    expect(hierarchy.isDerived(assocId, core.class.Relation)).toBeTruthy()
+    expect(hierarchy.getDomain(assocId)).toBe(DOMAIN_RELATION)
+    expect(hierarchy.getDescendants(core.class.Relation)).toContain(assocId)
+
+    const createAttrTx = txFactory.createTxCreateDoc<AnyAttribute>(core.class.Attribute, core.space.Model, {
+      attributeOf: assocId,
+      name: 'weight',
+      type: {
+        _class: core.class.TypeNumber,
+        label: getEmbeddedLabel('Number')
+      },
+      label: getEmbeddedLabel('Weight'),
+      isCustom: true
+    })
+    hierarchy.tx(createAttrTx)
+
+    const assocAttrs = hierarchy.getAllAttributes(assocId)
+    expect(assocAttrs.has('weight')).toBeTruthy()
+    expect(hierarchy.findAttribute(assocId, 'weight')?.isCustom).toBeTruthy()
+
+    // Custom attribute must be isolated to the owning association
+    expect(hierarchy.findAttribute(otherAssocId, 'weight')).toBeUndefined()
+    expect(hierarchy.findAttribute(core.class.Relation, 'weight')).toBeUndefined()
   })
 })

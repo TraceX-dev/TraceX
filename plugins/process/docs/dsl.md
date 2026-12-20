@@ -16,8 +16,9 @@ Top-level expression types
 - Nested attribute: `@<refKey>.<attrKey>` — follows a reference attribute to another object and takes its attribute.
   - Example: `@owner.id`
 
-- Relation: `$relation(<associationRef>,<direction>,<key>,<name>)`
+- Relation: `$relation(<associationRef>,<direction>,<key>,<name>[,relation])`
   - Example: `$relation(my.assoc, A, id, title)`
+  - Relation custom attribute example: `$relation(my.assoc, B, weight, Line items, relation)`
 
 - Execution context: `$context(<id>,<key>)`
   - Example: `$context(12345, result)`

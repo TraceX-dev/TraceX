@@ -50,6 +50,8 @@
   export let isCard: boolean = false
   export let showAll: boolean = false
   export let customOnly: boolean = false
+  export let includeSystemAttributes: string[] = []
+  export let usePopup: boolean = false
   export let attributeMapper:
     | {
         component: AnySvelteComponent
@@ -74,18 +76,24 @@
 
   const attrQuery = createQuery()
 
-  $: attributes = getCustomAttributes(_class)
+  $: attributes = getVisibleAttributes(_class, customOnly, includeSystemAttributes)
 
   $: attrQuery.query(core.class.Attribute, { attributeOf: _class }, () => {
-    attributes = getCustomAttributes(_class)
+    attributes = getVisibleAttributes(_class, customOnly, includeSystemAttributes)
   })
 
-  function getCustomAttributes (_class: Ref<Class<Doc>>): AnyAttribute[] {
+  function getVisibleAttributes (
+    _class: Ref<Class<Doc>>,
+    customOnly: boolean,
+    includeSystemAttributes: string[]
+  ): AnyAttribute[] {
     const cl = hierarchy.getClass(_class)
     const attributes = Array.from(
       hierarchy.getAllAttributes(_class, _class === ofClass ? core.class.Doc : cl.extends).values()
     )
-      .filter((attribute) => !customOnly || attribute.isCustom === true)
+      .filter(
+        (attribute) => !customOnly || attribute.isCustom === true || includeSystemAttributes.includes(attribute.name)
+      )
       .sort((a, b) => {
         const rankA = a.rank ?? toRank(a._id) ?? ''
         const rankB = b.rank ?? toRank(b._id) ?? ''
@@ -101,7 +109,11 @@
 
     showPopup(TypesPopup, { _class }, getEventPositionElement(ev), (_id) => {
       if (_id !== undefined) {
-        $settingsStore = { component: CreateAttribute, props: { selectedType: _id, _class, isCard } }
+        if (usePopup) {
+          showPopup(CreateAttribute, { selectedType: _id, _class, isCard, isPopup: true }, 'top')
+        } else {
+          $settingsStore = { component: CreateAttribute, props: { selectedType: _id, _class, isCard } }
+        }
       }
     })
   }
@@ -146,21 +158,33 @@
   })
   const handleDeselect = (): void => {
     selected = undefined
-    clearSettingsStore()
+    if (!usePopup) clearSettingsStore()
   }
   const handleSelect = async (event: CustomEvent): Promise<void> => {
     selected = event.detail as AnyAttribute
     if (selected?._id != null) {
       const exist = (await client.findOne(selected.attributeOf, { [selected.name]: { $exists: true } })) !== undefined
-      $settingsStore = {
-        id: selected._id,
-        component: EditAttribute,
-        props: { attribute: selected, exist, disabled, isCard }
+      const props = {
+        attribute: selected,
+        exist,
+        disabled: disabled || (customOnly && selected.isCustom !== true),
+        isCard
+      }
+      if (usePopup) {
+        showPopup(EditAttribute, { ...props, isPopup: true }, 'top', () => {
+          selected = undefined
+        })
+      } else {
+        $settingsStore = {
+          id: selected._id,
+          component: EditAttribute,
+          props
+        }
       }
     }
   }
   onDestroy(() => {
-    if (selected !== undefined) clearSettingsStore()
+    if (!usePopup && selected !== undefined) clearSettingsStore()
   })
 </script>
 
@@ -222,6 +246,7 @@
           {_class}
           {ofClass}
           {customOnly}
+          {includeSystemAttributes}
           {attributeMapper}
           showAll={showAll && !hierarchy.isMixin(_class)}
           {selected}
@@ -240,6 +265,7 @@
             _class={clazz2._id}
             {ofClass}
             {customOnly}
+            {includeSystemAttributes}
             {attributeMapper}
             {selected}
             showAll={showAll && !hierarchy.isMixin(_class)}
@@ -256,6 +282,7 @@
         {_class}
         {ofClass}
         {customOnly}
+        {includeSystemAttributes}
         {attributeMapper}
         {selected}
         showAll={showAll && !hierarchy.isMixin(_class)}

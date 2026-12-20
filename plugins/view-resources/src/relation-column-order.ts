@@ -13,11 +13,23 @@
 // limitations under the License.
 //
 
+import type { Association, Ref } from '@hcengineering/core'
 import type { BuildModelKey } from '@hcengineering/view'
 
 /** Whether a configured column can be displayed in a relation table. */
 export function isRelationColumn (column: string | BuildModelKey): boolean {
+  return isRelationColumnForAssociation(column)
+}
+
+/** Whether a configured column can be displayed in a relation table for a specific association. */
+export function isRelationColumnForAssociation (
+  column: string | BuildModelKey,
+  associationId?: Ref<Association>
+): boolean {
   const key = typeof column === 'string' ? column : column.key
+  if (key.startsWith('$relation.')) {
+    return associationId !== undefined && key.startsWith(`$relation.${associationId}.`)
+  }
   return !key.includes('$lookup') && !key.startsWith('@')
 }
 
@@ -25,9 +37,12 @@ export function isRelationColumn (column: string | BuildModelKey): boolean {
 export function reorderRelationColumns (
   config: Array<string | BuildModelKey>,
   from: number,
-  to: number
+  to: number,
+  associationId?: Ref<Association>
 ): Array<string | BuildModelKey> {
-  const visibleIndexes = config.flatMap((column, index) => (isRelationColumn(column) ? [index] : []))
+  const visibleIndexes = config.flatMap((column, index) =>
+    isRelationColumnForAssociation(column, associationId) ? [index] : []
+  )
   if (
     !Number.isInteger(from) ||
     !Number.isInteger(to) ||

@@ -15,7 +15,7 @@
 
 import { dump, load } from 'js-yaml'
 import { compileProcessYaml, validateProcessYaml } from '../authoring'
-import { exportAuthoringModel } from '../authoring-model'
+import { exportAuthoringModel, remapAuthoringReferences } from '../authoring-model'
 import { object } from '../authoring-validation'
 import { expectEquivalentModel } from './authoring-test-utils'
 
@@ -56,6 +56,22 @@ function moduleSource (): Record<string, unknown> {
 }
 
 describe('fields nested in their card types and tags', () => {
+  it('preserves visibility queries and remaps field names without changing condition values', () => {
+    const { docs } = compileProcessYaml(dump(moduleSource()))
+    const products = docs.find((doc) => doc._id === 'purchase_products')!
+    products.visibleIf = { amount: { $gte: 100 }, decision: { $in: ['purchase_amount'] } }
+
+    const source = exportAuthoringModel(docs, 'card')
+    expectEquivalentModel(compileProcessYaml(source).docs, docs)
+
+    const mapping = new Map([
+      ['amount', 'customAmount'],
+      ['purchase_amount', 'bound_amount']
+    ])
+    const rebound = remapAuthoringReferences(docs, mapping).find((doc) => doc._id === products._id)
+    expect(rebound?.visibleIf).toEqual({ customAmount: { $gte: 100 }, decision: { $in: ['purchase_amount'] } })
+  })
+
   it('infers ownership without storing the YAML fields map on a type or copying inherited fields', () => {
     const { docs } = compileProcessYaml(dump(moduleSource()))
     const fields = docs.filter((doc) => doc._class === 'core:class:Attribute')

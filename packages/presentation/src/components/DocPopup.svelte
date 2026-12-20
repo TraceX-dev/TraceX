@@ -35,10 +35,12 @@
     IconCheck,
     IconSearch,
     ListView,
+    SelectAllActions,
     Spinner,
     Submenu,
     createFocusManager,
     deviceOptionsStore,
+    getSelectAllAction,
     resizeObserver,
     showPopup,
     tooltip
@@ -79,6 +81,10 @@
   export let showVersions: boolean = false
   export let versionsQuery: DocumentQuery<Doc> = {}
   export let selectedVersionBaseIds: Ref<Doc>[] = []
+  /** Enables "Select all" / "Deselect all" for the given objects, which may include not displayed ones. */
+  export let selectAllItems: Ref<Doc>[] | undefined = undefined
+  /** Objects which "Select all" does not select. */
+  export let selectAllIgnore: Ref<Doc>[] = []
 
   export let onSelect: ((doc: Doc) => void) | undefined = undefined
 
@@ -86,6 +92,10 @@
 
   $: selectedElements = new Set(selectedObjects)
   $: selectedVersionBases = new Set(selectedVersionBaseIds)
+  $: selectAllAction =
+    selectAllItems !== undefined && multiSelect && !readonly && !loading
+      ? getSelectAllAction(selectedObjects, selectAllItems, selectAllIgnore, disallowDeselect)
+      : undefined
 
   const dispatch = createEventDispatcher()
 
@@ -115,7 +125,12 @@
     dispatch('update', selectedObjects)
   }
 
-  $: isVersionable = (h.classHierarchyMixin(_class, core.mixin.VersionableClass)?.enabled ?? false) && showVersions
+  function applySelectAll (): void {
+    if (selectAllAction === undefined) return
+    // The owner updates both selectedObjects and objects. Changing selectedObjects here as well would re-render
+    // list rows, which are already removed from objects.
+    dispatch('update', selectAllAction.result)
+  }
 
   function getReferenceVersionsProvider (doc: Doc): ReferenceVersionsProvider | undefined {
     return h.classHierarchyMixin(doc._class, view.mixin.ReferenceVersionsProvider)
@@ -246,8 +261,8 @@
     }
   }
 
-  function isHasVersions (isVersionable: boolean, doc: Doc): VersionableDoc | undefined {
-    if (!isVersionable) return
+  function getVersionedDoc (showVersions: boolean, doc: Doc): VersionableDoc | undefined {
+    if (!showVersions || h.classHierarchyMixin(doc._class, core.mixin.VersionableClass)?.enabled !== true) return
     const vDoc = doc as VersionableDoc
     if (vDoc.baseId === undefined) return
     if (vDoc.isLatest === true && vDoc.baseId === vDoc._id) return
@@ -289,7 +304,20 @@
         on:change={() => dispatch('search', search)}
         on:input={() => dispatch('search', search)}
         {placeholder}
-      />
+      >
+        <svelte:fragment slot="extra">
+          {#if selectAllAction !== undefined}
+            <div class="flex-no-shrink ml-2 mr-1">
+              <SelectAllActions
+                allSelected={selectAllAction.allSelected}
+                count={search !== '' ? selectAllAction.count : undefined}
+                on:selectAll={applySelectAll}
+                on:deselectAll={applySelectAll}
+              />
+            </div>
+          {/if}
+        </svelte:fragment>
+      </EditWithIcon>
       {#if create !== undefined}
         <div class="ml-2">
           <Button
@@ -326,7 +354,7 @@
         <svelte:fragment slot="item" let:item>
           {@const obj = objects[item]}
           {@const isDeselectDisabled = selectedElements.has(obj._id) && forbiddenDeselectItemIds.has(obj._id)}
-          {@const versionedDoc = isHasVersions(isVersionable, obj)}
+          {@const versionedDoc = getVersionedDoc(showVersions, obj)}
           {@const referenceVersionsProvider = getReferenceVersionsProvider(obj)}
           {#if referenceVersionsProvider !== undefined}
             <Submenu

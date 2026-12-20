@@ -62,7 +62,7 @@ describe('RemoveRelation', () => {
       docB: direction === 'A' ? currentCard : originalCard
     }
     const relation = TxProcessor.createDoc2Doc(
-      control.client.txFactory.createTxCreateDoc(core.class.Relation, core.space.Workspace, data)
+      control.client.txFactory.createTxCreateDoc<Relation>(association, core.space.Workspace, data)
     )
     findAll.mockResolvedValue(Object.assign([relation], { total: 1 }))
     const result = await RemoveRelation(
@@ -81,7 +81,7 @@ describe('RemoveRelation', () => {
     const removeTx = result.txes[0] as TxCUD<Relation>
     expect(removeTx._class).toBe(core.class.TxRemoveDoc)
     expect(removeTx.objectId).toBe(relation._id)
-    expect(removeTx.objectClass).toBe(core.class.Relation)
+    expect(removeTx.objectClass).toBe(association)
     const restoreTx = result.rollback?.[0] as TxCreateDoc<Relation>
     expect(restoreTx.objectId).toBe(relation._id)
     expect(restoreTx.attributes).toEqual(data)

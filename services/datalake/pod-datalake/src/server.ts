@@ -17,7 +17,12 @@
 import { Analytics } from '@hcengineering/analytics'
 import { S3ServiceException } from '@aws-sdk/client-s3'
 import { getClient } from '@hcengineering/account-client'
-import { MeasureMetricsContext, createMeasureContextProxy, metricsAggregate } from '@hcengineering/core'
+import {
+  MeasureMetricsContext,
+  createMeasureContextProxy,
+  metricsAggregate,
+  safeHttpLogFormat
+} from '@hcengineering/core'
 import type { MeasureContext, Tx } from '@hcengineering/core'
 import { PlatformQueue, QueueTopic, getCPUInfo, getMemoryInfo } from '@hcengineering/server-core'
 import { decodeToken, TokenError } from '@hcengineering/server-token'
@@ -60,7 +65,7 @@ import {
   handleBlobSetParent,
   handleWorkspaceStats
 } from './handlers'
-import { Datalake, Location } from './datalake'
+import { Datalake, Location, assertUniqueLocations, isLocation } from './datalake'
 import { DatalakeImpl } from './datalake/datalake'
 import { Config } from './config'
 import { createBucket, createClient, isStorageUnavailable, S3Bucket } from './s3'
@@ -122,17 +127,12 @@ export async function createServer (
 ): Promise<{ app: Express, close: () => void }> {
   await ensureAccountReady(ctx, config)
 
+  assertUniqueLocations(config.Buckets)
+
   const buckets: Array<{ location: Location, bucket: S3Bucket }> = []
   for (const cbucket of config.Buckets) {
-    const location = cbucket.location as Location
-    if (
-      location === 'eu' ||
-      location === 'weur' ||
-      location === 'eeur' ||
-      location === 'wnam' ||
-      location === 'enam' ||
-      location === 'apac'
-    ) {
+    const location = cbucket.location
+    if (isLocation(location)) {
       const client = createClient(cbucket)
       try {
         const bucket = await createBucket(ctx, client, cbucket.bucket, config.S3AvailabilityCheckInterval)
@@ -191,7 +191,7 @@ export async function createServer (
       handleRequest(ctx, name, datalake, tempDir, fn, req, res, next)
     }
 
-  app.use(morgan('short', { stream: new LogStream() }))
+  app.use(morgan(safeHttpLogFormat, { stream: new LogStream() }))
 
   if (config.Readonly) {
     app.use(withReadonly)

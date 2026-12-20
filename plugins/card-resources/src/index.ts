@@ -16,6 +16,7 @@ import { type Resources } from '@hcengineering/platform'
 import MasterTags from './components/MasterTags.svelte'
 import CreateTag from './components/CreateTag.svelte'
 import CardPresenter from './components/CardPresenter.svelte'
+import CardSearchTitle from './components/CardSearchTitle.svelte'
 import CardsPresenter from './components/CardsPresenter.svelte'
 import EditCard from './components/EditCard.svelte'
 import Main from './components/Main.svelte'
@@ -113,11 +114,14 @@ export { default as CardTimestamp } from './components/CardTimestamp.svelte'
 export type * from './types'
 export { getCardIconInfo, openCardInSidebar } from './utils'
 
+import { getPrintData } from './print-data'
+
 export default async (): Promise<Resources> => ({
   component: {
     MasterTags,
     CreateTag,
     CardPresenter,
+    CardSearchTitle,
     EditCard,
     Main,
     ManageMasterTags,
@@ -180,6 +184,7 @@ export default async (): Promise<Resources> => ({
     CreateChild: createChildAction
   },
   function: {
+    PrintData: getPrintData,
     CardTitleProvider: getCardTitle,
     CardReferenceObjectProvider: cardReferenceObjectProvider,
     GetCardLink: getCardLink,

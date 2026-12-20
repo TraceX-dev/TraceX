@@ -14,8 +14,15 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import core, { getCurrentAccount, Ref, notEmpty, AccountUuid } from '@hcengineering/core'
-  import presentation from '@hcengineering/presentation'
+  import core, {
+    getCurrentAccount,
+    Ref,
+    notEmpty,
+    AccountUuid,
+    supportsUserGroups,
+    type UserGroup
+  } from '@hcengineering/core'
+  import presentation, { createQuery, getClient } from '@hcengineering/presentation'
   import { Label, showPopup, tooltip } from '@hcengineering/ui'
 
   import { Channel, ChunterSpace, ObjectChatPanel } from '@hcengineering/chunter'
@@ -24,6 +31,7 @@
     EmployeeBox,
     employeeRefByAccountUuidStore,
     SelectUsersPopup,
+    SpaceUserGroupsEditor,
     employeeByIdStore,
     getPersonRefByPersonIdCb
   } from '@hcengineering/contact-resources'
@@ -37,6 +45,7 @@
   export let object: ChunterSpace
   export let objectChatPanel: ObjectChatPanel | undefined
 
+  const hierarchy = getClient().getHierarchy()
   const socialStrings = getCurrentAccount().socialIds
 
   let members = new Set<Ref<Person>>()
@@ -49,10 +58,46 @@
     })
   }
 
-  $: disabledRemoveFor =
+  // Members given only by bound user groups can not be removed here: removing them would change nothing.
+  // Guests can not read groups, the list stays empty for them.
+  let boundGroups: UserGroup[] = []
+  const groupsQuery = createQuery()
+  $: if ((object.groups ?? []).length > 0) {
+    groupsQuery.query(core.class.UserGroup, { _id: { $in: object.groups ?? [] } }, (groups) => {
+      boundGroups = groups
+    })
+  } else {
+    groupsQuery.unsubscribe()
+    boundGroups = []
+  }
+
+  // Recomputed on any change of the channel, its groups or the employees: the space and the groups arrive in
+  // separate updates, a list built only when the groups change goes stale.
+  $: directAccounts = object.directMembers ?? object.members
+  $: groupOnlyPersons = getGroupOnlyPersons(object.members, directAccounts, boundGroups, $employeeRefByAccountUuidStore)
+  $: directPersons = new Set<Ref<Person>>(
+    directAccounts.map((account) => $employeeRefByAccountUuidStore.get(account)).filter(notEmpty)
+  )
+
+  function getGroupOnlyPersons (
+    members: AccountUuid[],
+    direct: AccountUuid[],
+    groups: UserGroup[],
+    refs: Map<AccountUuid, Ref<Employee>>
+  ): Array<Ref<Person>> {
+    if (groups.length === 0) return []
+    const byGroups = new Set(groups.flatMap((group) => group.members))
+    return members
+      .filter((account) => byGroups.has(account) && !direct.includes(account))
+      .map((account) => refs.get(account))
+      .filter(notEmpty)
+  }
+
+  $: creatorRemoveDisabled =
     object.createdBy !== undefined && !socialStrings.includes(object.createdBy) && creatorPersonRef !== undefined
       ? [creatorPersonRef]
       : []
+  $: disabledRemoveFor = [...creatorRemoveDisabled, ...groupOnlyPersons]
   $: updateMembers(object)
 
   function updateMembers (object: Channel | undefined): void {
@@ -73,9 +118,11 @@
       return
     }
 
-    const personsToLeave = canRemoveMembers ? Array.from(members).filter((_id) => !personRefs.includes(_id)) : []
+    // The popup edits direct members: a member through a group that gets checked becomes a direct one, and one that
+    // stays unchecked is not pulled (it would change nothing).
+    const personsToLeave = canRemoveMembers ? Array.from(directPersons).filter((_id) => !personRefs.includes(_id)) : []
     const accountsToLeave = getAccountsByPersons(personsToLeave)
-    const personsToJoin = canAddMembers ? personRefs.filter((_id) => !members.has(_id)) : []
+    const personsToJoin = canAddMembers ? personRefs.filter((_id) => !directPersons.has(_id)) : []
     const accountsToJoin = getAccountsByPersons(personsToJoin)
 
     await Promise.all([leaveChannel(object, accountsToLeave), joinChannel(object, accountsToJoin)])
@@ -104,10 +151,11 @@
       SelectUsersPopup,
       {
         okLabel: presentation.string.Add,
-        disableDeselectFor: canRemoveMembers ? disabledRemoveFor : Array.from(members),
+        disableDeselectFor: canRemoveMembers ? creatorRemoveDisabled : Array.from(directPersons),
         skipInactive: true,
-        selected: members,
-        showStatus: true
+        selected: directPersons,
+        showStatus: true,
+        withSelectAll: true
       },
       'top',
       (result?: Ref<Person>[]) => {
@@ -119,6 +167,9 @@
   }
   $: canAddMembers = !(object?.archived ?? false) && $permissions.canAddMembers(object)
   $: canRemoveMembers = !(object?.archived ?? false) && $permissions.canRemoveMembers(object)
+  // Only maintainers bind groups, others see the bound ones.
+  $: canManageGroups = !(object?.archived ?? false) && $permissions.canManageWorkspace
+  $: showGroups = supportsUserGroups(hierarchy, object._class) && (canManageGroups || boundGroups.length > 0)
 </script>
 
 <DocAside {object} {objectChatPanel}>
@@ -143,6 +194,23 @@
           width={'100%'}
           showNavigate={false}
           readonly
+        />
+      </div>
+    </div>
+  {/if}
+
+  {#if showGroups}
+    <div class="popupPanel-body__aside-grid" style:margin-top="0">
+      <span class="labelOnPanel" use:tooltip={{ label: core.string.UserGroups }}>
+        <Label label={core.string.UserGroups} />
+      </span>
+      <div class="flex flex-grow min-w-0">
+        <SpaceUserGroupsEditor
+          space={object}
+          readonly={!canManageGroups}
+          kind={'link'}
+          size={'medium'}
+          dataId={'channel-aside-user-groups'}
         />
       </div>
     </div>

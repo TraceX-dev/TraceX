@@ -15,6 +15,7 @@
 // limitations under the License.
 //
 
+import print, { defaultPrintConfiguration } from '@hcengineering/print'
 import activity from '@hcengineering/activity'
 import contact from '@hcengineering/contact'
 import documentsPlugin, {
@@ -34,7 +35,6 @@ import chunter from '@hcengineering/model-chunter'
 import core from '@hcengineering/model-core'
 import { generateClassNotificationTypes } from '@hcengineering/model-notification'
 import presentation from '@hcengineering/model-presentation'
-import print from '@hcengineering/model-print'
 import request from '@hcengineering/model-request'
 import tracker from '@hcengineering/model-tracker'
 import view, { classPresenter, createAction } from '@hcengineering/model-view'
@@ -145,6 +145,11 @@ export function createModel (builder: Builder): void {
 
     TDocumentComment
   )
+
+  builder.mixin(documents.class.ControlledDocument, core.class.Class, print.mixin.PrintConfig, {
+    provider: documents.function.PrintData,
+    defaultConfiguration: defaultPrintConfiguration
+  })
 
   defineRelationMetadata(builder)
 
@@ -471,6 +476,11 @@ export function createModel (builder: Builder): void {
     inlineEditor: documents.component.ControlledDocumentArrayEditor
   })
 
+  builder.mixin(documents.class.ControlledDocument, core.class.Class, view.mixin.AttributePresenter, {
+    presenter: documents.component.ControlledDocumentInlineEditor,
+    arrayPresenter: documents.component.ControlledDocumentArrayEditor
+  })
+
   builder.mixin(documents.class.ControlledDocument, core.class.Class, view.mixin.IgnoreActions, {
     actions: [tracker.action.NewRelatedIssue]
   })
@@ -529,31 +539,14 @@ export function createModel (builder: Builder): void {
     builder,
     {
       action: view.actionImpl.ShowPopup,
-      actionPopup: exportPlugin.component.DocumentExportFormatPopup,
-      actionProps: {
-        component: exportPlugin.component.DocumentExportFormatPopup,
-        element: 'top',
-        fillProps: { _object: 'value' }
-      },
-      label: documentsPlugin.string.Export,
-      icon: documents.icon.Document,
-      category: view.category.General,
-      input: 'focus',
-      target: documents.class.ControlledDocument,
-      context: { mode: ['context'], group: 'tools' }
-    },
-    documentsPlugin.action.Export
-  )
-
-  createAction(
-    builder,
-    {
-      action: view.actionImpl.ShowPopup,
       actionPopup: exportPlugin.component.DocumentImportFormatPopup,
       actionProps: {
         component: exportPlugin.component.DocumentImportFormatPopup,
         element: 'top',
-        fillProps: { _object: 'value' }
+        fillProps: { _object: 'value' },
+        // The document editor numbers headings 1 to 3 itself (see EditDocContent.svelte), so the
+        // import leaves their plain decimal numbers to it.
+        props: { numberedHeadingLevels: 3 }
       },
       label: documentsPlugin.string.Import,
       icon: documents.icon.Document,
@@ -1215,29 +1208,29 @@ export function createModel (builder: Builder): void {
     documents.action.OpenDocumentInNewTab
   )
 
-  function createPrintAction<T extends Doc = Doc> (target: Ref<Class<T>>, id?: Ref<Action<T, any>>): void {
+  function createExportAction<T extends Doc = Doc> (target: Ref<Class<T>>, id?: Ref<Action<T, any>>): void {
     createAction(
       builder,
       {
-        action: print.actionImpl.Print,
+        action: exportPlugin.actionImpl.ExportDocuments,
         actionProps: {
           signed: true
         },
-        label: print.string.PrintToPDF,
-        icon: print.icon.Print,
+        label: exportPlugin.string.ExportDots,
+        icon: exportPlugin.icon.Export,
         category: view.category.General,
         input: 'any',
         target,
         context: { mode: ['context', 'browser'], group: 'tools' },
         visibilityTester: documents.function.CanPrintDocument,
-        override: [print.action.Print]
+        override: [exportPlugin.action.ExportDocuments]
       },
       id
     )
   }
 
-  createPrintAction(documents.class.ProjectDocument, documents.action.PrintProjectDocument)
-  createPrintAction(documents.class.Document, documents.action.Print)
+  createExportAction(documents.class.ProjectDocument, documents.action.PrintProjectDocument)
+  createExportAction(documents.class.Document, documents.action.Print)
 
   defineSpaceType(builder)
   builder.createDoc(

@@ -1,7 +1,10 @@
 {
   "string": {
+    "PrintHeaderFooter": "Stampa intestazioni e piè di pagina",
     "WorkspaceNamePattern": "Il nome deve essere di 40 caratteri o meno, non vuoto e non può contenere caratteri speciali (<, >, /)",
+    "ExportList": "Esporta elenco",
     "Export": "Esporta",
+    "ExportDots": "Esporta…",
     "DataToExport": "Dati da esportare",
     "ExportDocuments": "Documenti",
     "ExportMilestones": "Pietra miliare",
@@ -55,6 +58,15 @@
     "ExportFilterAll": "Tutti i documenti",
     "ExportChildDocuments": "Esporta documenti figlio",
     "ExportChildDocumentsDescription": "Esporta anche i documenti collegati a quelli selezionati",
+    "ExistingDocumentsMode": "Documenti già importati",
+    "ExistingDocumentsSkip": "Salta",
+    "ExistingDocumentsNewVersion": "Crea una nuova versione bozza se modificati",
+    "ExistingDocumentsSkipDescription": "I documenti di un'esportazione precedente non vengono copiati di nuovo.",
+    "ExistingDocumentsNewVersionDescription": "Se l'origine ha una versione più recente, viene creata una nuova bozza, a meno che non ci sia già una bozza in corso.",
+    "ExportRequiresWorkspace": "Seleziona uno spazio di lavoro per esportare.",
+    "NothingToExport": "Niente da esportare",
+    "AlreadyImportedSkipped": "Già importati, saltati: {count}",
+    "NewDraftVersionsCreated": "Nuove versioni bozza create: {count}",
     "ExportResultRecordTitle": "Esportazione di documenti dallo spazio di lavoro {workspace} ({date})",
     "ExportMarkdown": "Markdown",
     "ExportScopeSelected": "Selezionati ({count})",
@@ -72,6 +84,18 @@
     "DocumentContentConverted": "Documento convertito",
     "DocumentContentImportFailed": "Importazione non riuscita",
     "ReviewDocumentContentChanges": "Rivedi le modifiche importate",
-    "ApplyDocumentContentChanges": "Applica"
+    "ApplyDocumentContentChanges": "Applica",
+    "ImportWarningsTitle": "Non tutto è stato importato",
+    "ImportWarningHiddenText": "Testo nascosto omesso: {count}",
+    "ImportWarningFormula": "Formule convertite in testo semplice, da verificare: {count}",
+    "ImportWarningHeaderFooter": "Intestazioni e piè di pagina non vengono importati",
+    "ImportWarningComments": "Commenti non importati: {count}",
+    "ImportWarningHeadingNumbers": "I numeri automatici dei titoli non vengono importati, il documento numera da sé i titoli: {count}",
+    "ImportWarningUnsupported": "Elementi non supportati ignorati: {details}",
+    "ImportWarningMissingText": "Testo del file assente dal risultato ({count}): {details}",
+    "ImportWarningUnverified": "Impossibile leggere il file in modo indipendente: la completezza del testo non è stata verificata",
+    "Orientation": "Orientamento",
+    "PortraitMode": "Orientamento verticale",
+    "LandscapeMode": "Orientamento orizzontale"
   }
 }

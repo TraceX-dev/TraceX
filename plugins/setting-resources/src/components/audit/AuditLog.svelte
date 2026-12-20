@@ -48,7 +48,8 @@
     AUDIT_OUTCOME_LABELS,
     AUDIT_OUTCOME_TYPES,
     getAuditEventLabel,
-    getAuditTarget
+    getAuditTarget,
+    getAuditTargetName
   } from '../../audit'
   import setting from '../../plugin'
   import { clearSettingsStore, settingsStore } from '../../store'
@@ -299,6 +300,7 @@
                 <svelte:fragment slot="item" let:item>
                   {@const event = events[item]}
                   {@const target = getAuditTarget(event)}
+                  {@const targetName = getAuditTargetName(event)}
                   <div class="audit-columns audit-row" class:selected={$settingsStore.id === event.eventId}>
                     <div class="audit-event flex-col flex-gap-1 min-w-0">
                       <button type="button" class="audit-title overflow-label" data-id="audit-event-details">
@@ -309,6 +311,7 @@
                       {#if target}<span class="audit-target text-sm content-dark-color"
                           ><AuditIdentity account={target} /></span
                         >{/if}
+                      {#if targetName}<span class="audit-target text-sm content-dark-color">{targetName}</span>{/if}
                     </div>
                     <span class="audit-identity"
                       ><AuditIdentity account={event.actorAccountUuid} service={event.actorService} /></span

@@ -19,10 +19,12 @@
     type AccountUuid,
     type Ref,
     type Space,
+    type UserGroup,
     type WorkspaceMemberInfo,
     AccountRole,
     isGuestRole,
-    setWorkspaceGuestAutoJoinRoles
+    setWorkspaceGuestAutoJoinRoles,
+    supportsUserGroups
   } from '@hcengineering/core'
   import { getMetadata } from '@hcengineering/platform'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
@@ -45,14 +47,16 @@
   } from '@hcengineering/workbench'
 
   import setting from '../plugin'
-  import { getSpaceOperationKey, type SpaceOperation } from '../spaceAccessUtils'
+  import { getSpaceOperationKey, type SpaceOperation, type UserGroupsChange } from '../spaceAccessUtils'
+  import { canChangeUserGroups } from '../userGroupGuard'
   import { getAccountClient } from '../utils'
+  import GroupsAccessSettings from './access/GroupsAccessSettings.svelte'
   import MembersAccessSettings from './access/MembersAccessSettings.svelte'
   import SpacesAccessSettings from './access/SpacesAccessSettings.svelte'
   import GuestPermissionsSettings from './GuestPermissionsSettings.svelte'
   import SpaceRolesSettings from './Spaces.svelte'
 
-  type Tab = 'spaces' | 'spaceRoles' | 'users' | 'guests' | 'anonymous'
+  type Tab = 'spaces' | 'groups' | 'spaceRoles' | 'users' | 'guests' | 'anonymous'
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -73,6 +77,8 @@
   let spaces: Space[] = []
   let spacesLoading = true
   let employees: Employee[] = []
+  let groups: UserGroup[] = []
+  let groupsLoading = true
   let employeesLoading = true
   let workspaceMembers: WorkspaceMemberInfo[] = []
   let membersLoading = true
@@ -97,6 +103,12 @@
           !excludedSpaceIds.has(space._id)
       )
       .sort((left, right) => left.name.localeCompare(right.name))
+  })
+
+  const groupsQuery = createQuery()
+  groupsQuery.query(core.class.UserGroup, {}, (result) => {
+    groupsLoading = false
+    groups = [...result]
   })
 
   const employeesQuery = createQuery()
@@ -166,13 +178,47 @@
     }
   }
 
+  // The access table edits direct members; members given by groups follow the groups column.
   async function updateMembers (space: Space, members: AccountUuid[], owners?: AccountUuid[]): Promise<boolean> {
     return await runSpaceOperation(space, 'members', async () => {
       await client.updateDoc(space._class, space.space, space._id, {
-        members,
+        directMembers: members,
         ...(owners !== undefined ? { owners } : {})
       })
     })
+  }
+
+  async function updateGroups (space: Space, value: Array<Ref<UserGroup>>): Promise<boolean> {
+    const change: UserGroupsChange = { groups, bindings: new Map([[space._id, value]]) }
+    if (!canChangeUserGroups([space], change, core.string.UserGroups)) return false
+    return await runSpaceOperation(space, 'groups', async () => {
+      await client.updateDoc(space._class, space.space, space._id, { groups: value })
+    })
+  }
+
+  // Binds a group to exactly the given spaces (from the User groups tab): adds it where missing, removes it elsewhere.
+  async function updateGroupSpaces (group: UserGroup, spaceIds: Array<Ref<Space>>): Promise<void> {
+    const target = new Set(spaceIds)
+    const bindings = new Map<Ref<Space>, Array<Ref<UserGroup>>>()
+    for (const space of spaces) {
+      if (!supportsUserGroups(hierarchy, space._class)) continue
+      const current = space.groups ?? []
+      const has = current.includes(group._id)
+      const wants = target.has(space._id)
+      if (has === wants) continue
+      bindings.set(space._id, wants ? [...current, group._id] : current.filter((id) => id !== group._id))
+    }
+    if (bindings.size === 0) return
+    const changed = spaces.filter((space) => bindings.has(space._id))
+    if (!canChangeUserGroups(changed, { groups, bindings }, core.string.UserGroups)) return
+    await Promise.all(
+      changed.map(
+        async (space) =>
+          await runSpaceOperation(space, 'groups', async () => {
+            await client.updateDoc(space._class, space.space, space._id, { groups: bindings.get(space._id) ?? [] })
+          })
+      )
+    )
   }
 
   async function setAutoJoin (space: Space, value: boolean): Promise<void> {
@@ -205,6 +251,14 @@
           selected={activeTab === 'users'}
           on:click={() => {
             activeTab = 'users'
+          }}
+        />
+        <NavItem
+          icon={setting.icon.UserGroups}
+          label={core.string.UserGroups}
+          selected={activeTab === 'groups'}
+          on:click={() => {
+            activeTab = 'groups'
           }}
         />
         <NavItem
@@ -277,9 +331,20 @@
           {spacesLoading}
           {employeesLoading}
           {pendingSpaceOperations}
+          {groups}
           {updateMembers}
+          {updateGroups}
           {setAutoJoin}
           {setGuestAutoJoin}
+          handleError={handleOperationError}
+        />
+      {:else if activeTab === 'groups'}
+        <GroupsAccessSettings
+          {spaces}
+          {groups}
+          {groupsLoading}
+          {pendingSpaceOperations}
+          {updateGroupSpaces}
           handleError={handleOperationError}
         />
       {:else if activeTab === 'spaceRoles'}

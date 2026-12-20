@@ -73,6 +73,14 @@ export const cardOperation: MigrateOperation = {
         state: 'fill-effective-versioning',
         mode: 'upgrade',
         func: fillEffectiveVersioning
+      },
+      {
+        // Search presenter title became a component (CardSearchTitle); existing index entries
+        // lack searchTitle_fields and would render an empty title until reindexed.
+        state: 'reindex-cards-search-title-component',
+        func: async (client) => {
+          await client.reindex(DOMAIN_CARD, [card.class.Card])
+        }
       }
     ])
   },

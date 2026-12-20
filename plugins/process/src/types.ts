@@ -37,6 +37,8 @@ export interface RelatedContext {
   association: Ref<Association>
   direction: 'A' | 'B'
   attributes: AnyAttribute[]
+  relationAttributes?: AnyAttribute[]
+  allowObject?: boolean
 }
 
 export interface ProcessExecutionContext {
@@ -79,6 +81,7 @@ export interface SelectedRelation extends BaseSelectedContext {
   name: string
   association: Ref<Association>
   direction: 'A' | 'B'
+  relationAttr?: boolean
 }
 
 export interface SelectedNested extends BaseSelectedContext {

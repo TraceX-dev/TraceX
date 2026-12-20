@@ -17,7 +17,7 @@
 <script lang="ts">
   import attachment from '@hcengineering/attachment'
   import { Card, Tag } from '@hcengineering/card'
-  import core, { Blob, Class, Doc, Ref, toRank } from '@hcengineering/core'
+  import core, { Blob, Class, Doc, isAttributeVisible, Ref, toRank } from '@hcengineering/core'
   import { getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
   import { getClient, KeyedAttribute, updateAttribute } from '@hcengineering/presentation'
   import { isEmptyMarkup } from '@hcengineering/text'
@@ -51,6 +51,7 @@
   $: _class = tag?._id ?? doc._class
   $: to = tag?.extends
   $: updateKeys(_class, to)
+  $: visibleKeys = keys.filter((key) => isAttributeVisible(hierarchy, key.attr, doc))
 
   function getValue (doc: Card, key: string): string {
     const target = tag !== undefined ? hierarchy.as(doc, tag._id) : doc
@@ -76,7 +77,7 @@
   }
 </script>
 
-{#each keys as key}
+{#each visibleKeys as key (key.attr._id)}
   {@const val = getValue(doc, key.key)}
   {@const isRequiredAndEmpty = (key.attr.required ?? false) && isEmptyMarkup(val)}
   <div class="w-full mt-2">

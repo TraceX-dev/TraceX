@@ -93,6 +93,8 @@ import {
   type ManagedInviteLink
 } from './types'
 import {
+  inviteIdLogHash,
+  inviteLogInfo,
   addSocialIdBase,
   checkInviteForAccount,
   cleanEmail,
@@ -151,7 +153,8 @@ import {
   checkPasswordAging,
   generateTotpSecret,
   verifyTotpCode,
-  getTotpUrl
+  getTotpUrl,
+  normalizeInviteAccessRef
 } from './utils'
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000' as AccountUuid
@@ -754,6 +757,7 @@ export async function createInvite (
     role: AccountRole
     autoJoin?: boolean
     isShareLink?: boolean
+    accessRef?: string
   }
 ): Promise<string> {
   const { exp, emailMask, email, limit, role, autoJoin, isShareLink } = params
@@ -761,6 +765,7 @@ export async function createInvite (
   if (role == null || !assignableRoles.includes(role)) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
+  const accessRef = normalizeInviteAccessRef(params.accessRef)
 
   const { account, workspace: workspaceUuid, extra } = decodeTokenVerbose(ctx, token)
 
@@ -785,7 +790,20 @@ export async function createInvite (
     verifyAllowedServices(['schedule'], extra)
   }
 
-  ctx.info('Creating invite', { workspace, workspaceName: workspace.name, email, emailMask, limit, autoJoin })
+  if (accessRef !== undefined) {
+    // Giving workspace access with an invite is a management decision; the workspace owns what the access is
+    verifyAllowedRole(callerRole, AccountRole.Maintainer, extra)
+  }
+
+  ctx.info('Creating invite', {
+    workspace,
+    workspaceName: workspace.name,
+    email,
+    emailMask,
+    limit,
+    autoJoin,
+    withAccess: accessRef !== undefined
+  })
   const shareLink = isShareLink === true || (email == null && autoJoin !== true)
 
   const inviteId = await db.invite.insertOne({
@@ -796,6 +814,8 @@ export async function createInvite (
     remainingUses: limit,
     role,
     autoJoin,
+    // The creator is checked again when a member joins: the access applies only while the creator is a maintainer
+    ...(accessRef !== undefined ? { accessRef, createdBy: account } : {}),
     ...(shareLink ? { isShareLink: true, createdBy: account, createdOn: Date.now() } : {})
   })
   await auditAccountEvent(
@@ -805,7 +825,8 @@ export async function createInvite (
       workspaceUuid,
       role,
       autoJoin,
-      isShareLink: shareLink
+      isShareLink: shareLink,
+      withAccess: accessRef !== undefined
     },
     token
   )
@@ -830,11 +851,12 @@ export async function getActiveInviteLinks (
       .filter((invite) => invite.remainingUses !== 0 && (invite.expiresOn <= 0 || invite.expiresOn > now))
       // Never reveal links granting a higher role than the caller has: anyone with the link can join with it
       .filter((invite) => verifyAllowedRole(callerRole, invite.role, extra, false))
-      .map(({ id, expiresOn, remainingUses, role, createdBy, createdOn }) => ({
+      .map(({ id, expiresOn, remainingUses, role, accessRef, createdBy, createdOn }) => ({
         id,
         expiresOn,
         remainingUses: remainingUses ?? -1,
         role,
+        ...(accessRef != null && accessRef !== '' ? { accessRef } : {}),
         createdBy,
         createdOn
       }))
@@ -907,6 +929,7 @@ export async function sendInvite (
     email: string
     role: AccountRole
     expHours?: number
+    accessRef?: string
   }
 ): Promise<void> {
   const { email, role, expHours } = params
@@ -1063,9 +1086,10 @@ export async function createInviteLink (
     lastName?: string
     navigateUrl?: string
     expHours?: number
+    accessRef?: string
   }
 ): Promise<string> {
-  const { email, role, autoJoin, firstName, lastName, navigateUrl, expHours } = params
+  const { email, role, autoJoin, firstName, lastName, navigateUrl, expHours, accessRef } = params
 
   if (email == null || email === '' || role == null || !assignableRoles.includes(role)) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
@@ -1103,7 +1127,8 @@ export async function createInviteLink (
     email: normalizedEmail,
     limit: 1,
     role,
-    autoJoin
+    autoJoin,
+    accessRef
   })
   let path = `/login/join?inviteId=${inviteId}`
   if (autoJoin === true) {
@@ -1247,7 +1272,7 @@ export async function join (
   ctx.info('Joining a workspace using invite', {
     email,
     normalizedEmail: workspaceJoinInfo.email,
-    ...workspaceJoinInfo.invite
+    ...(workspaceJoinInfo.invite != null ? inviteLogInfo(workspaceJoinInfo.invite) : {})
   })
 
   const { token, account } = await login(ctx, db, branding, _token, { email: workspaceJoinInfo.email, password })
@@ -1275,7 +1300,7 @@ export async function getInviteInfo (
   const { inviteId } = params
 
   if (inviteId == null || inviteId === '') {
-    ctx.error('Mandatory param inviteId is missing in getInviteInfo', { inviteId })
+    ctx.error('Mandatory param inviteId is missing in getInviteInfo', { inviteIdHash: inviteIdLogHash(inviteId) })
     return { workspaceName: null }
   }
 
@@ -1286,7 +1311,7 @@ export async function getInviteInfo (
     invite.remainingUses === 0 ||
     (invite.expiresOn > 0 && invite.expiresOn < Date.now())
   ) {
-    ctx.error('Invite not found in getInviteInfo', { inviteId })
+    ctx.error('Invite not found in getInviteInfo', { inviteIdHash: inviteIdLogHash(inviteId) })
     return { workspaceName: null }
   }
 
@@ -1317,7 +1342,7 @@ export async function checkJoin (
 
   const invite = await getWorkspaceInvite(db, inviteId)
   if (invite == null) {
-    ctx.warn('Invite not found or expired in checkJoin', { inviteId })
+    ctx.warn('Invite not found or expired in checkJoin', { inviteIdHash: inviteIdLogHash(inviteId) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
@@ -1336,7 +1361,7 @@ export async function checkJoin (
   const workspace = await getWorkspaceById(db, workspaceUuid)
 
   if (workspace === null) {
-    ctx.error('Workspace not found in checkJoin', { workspaceUuid, email, inviteId })
+    ctx.error('Workspace not found in checkJoin', { workspaceUuid, email, inviteIdHash: inviteIdLogHash(inviteId) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUuid }))
   }
 
@@ -1376,7 +1401,7 @@ export async function joinByToken (
 
   const invite = await getWorkspaceInvite(db, inviteId)
   if (invite == null) {
-    ctx.warn('Invite not found or expired in joinByToken', { inviteId })
+    ctx.warn('Invite not found or expired in joinByToken', { inviteIdHash: inviteIdLogHash(inviteId) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
@@ -1391,7 +1416,7 @@ export async function joinByToken (
   const workspace = await getWorkspaceById(db, workspaceUuid)
 
   if (workspace === null) {
-    ctx.error('Workspace not found in joinByToken', { workspaceUuid, email, inviteId })
+    ctx.error('Workspace not found in joinByToken', { workspaceUuid, email, inviteIdHash: inviteIdLogHash(inviteId) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUuid }))
   }
 
@@ -1402,7 +1427,7 @@ export async function checkAutoJoin (
   ctx: MeasureContext,
   db: AccountDB,
   branding: Branding | null,
-  token: string,
+  token: string | undefined,
   params: { inviteId: string, firstName?: string, lastName?: string }
 ): Promise<WorkspaceLoginInfo | WorkspaceInviteInfo> {
   const { inviteId, firstName, lastName } = params
@@ -1411,18 +1436,31 @@ export async function checkAutoJoin (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
 
+  // This is a public endpoint (noAuth): a token that doesn't verify (e.g. a leftover cookie signed by
+  // another environment or before a secret rotation) is treated as "no token", so the existing user is
+  // asked to log in instead of getting Unauthorized.
+  if (token != null && token !== '') {
+    try {
+      decodeToken(token)
+    } catch (err: any) {
+      if (!(err instanceof TokenError)) throw err
+      ctx.warn('Ignoring invalid token in checkAutoJoin', { inviteId })
+      token = undefined
+    }
+  }
+
   const invite = await getWorkspaceInvite(db, inviteId)
   if (invite == null) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
   if (invite.autoJoin !== true) {
-    ctx.warn('Not an auto-join invite', invite)
+    ctx.warn('Not an auto-join invite', inviteLogInfo(invite))
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
 
   if (invite.role !== AccountRole.Guest) {
-    ctx.warn('Auto-join not for guest role is forbidden', invite)
+    ctx.warn('Auto-join not for guest role is forbidden', inviteLogInfo(invite))
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
@@ -1431,12 +1469,16 @@ export async function checkAutoJoin (
   const workspace = await getWorkspaceById(db, workspaceUuid)
 
   if (workspace === null) {
-    ctx.warn('Workspace not found in auto-joining workflow', { workspaceUuid, email: normalizedEmail, inviteId })
+    ctx.warn('Workspace not found in auto-joining workflow', {
+      workspaceUuid,
+      email: normalizedEmail,
+      inviteIdHash: inviteIdLogHash(inviteId)
+    })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUuid }))
   }
 
   if (normalizedEmail == null || normalizedEmail === '') {
-    ctx.error('Malformed auto-join invite', invite)
+    ctx.error('Malformed auto-join invite', inviteLogInfo(invite))
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
 
@@ -1636,7 +1678,7 @@ export async function confirm (
 
   const email = extra?.confirmEmail
   if (email === undefined) {
-    ctx.error('Email not provided for confirmation', { account, extra })
+    ctx.error('Email not provided for confirmation', { account, extraKeys: Object.keys(extra ?? {}) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
@@ -1674,7 +1716,11 @@ export async function confirm (
         joinInfo.workspace,
         joinInfo.invite
       )
-      ctx.info('Email confirmed and workspace joined via invite', { account, email, inviteId })
+      ctx.info('Email confirmed and workspace joined via invite', {
+        account,
+        email,
+        inviteIdHash: inviteIdLogHash(inviteId)
+      })
       return joinResult
     } catch (err: any) {
       // The email is now verified, but the invite is stale/expired/invalid.
@@ -1906,11 +1952,11 @@ export async function restorePassword (
   }
 
   const { account, extra } = decodeTokenVerbose(ctx, token)
-  ctx.info('Restoring password', { account, extra })
+  ctx.info('Restoring password', { account })
 
   const email = extra?.restoreEmail
   if (email === undefined) {
-    ctx.error('Email not provided for restoration', { account, extra })
+    ctx.error('Email not provided for restoration', { account, extraKeys: Object.keys(extra ?? {}) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
@@ -2472,7 +2518,10 @@ export async function getLoginInfoByToken (
   // Check if token has grants and create automatic account if needed
   if (grant != null) {
     if (workspaceUuid != null) {
-      ctx.warn('Grants are not allowed in workspace-specific tokens', { workspaceUuid, grant })
+      ctx.warn('Grants are not allowed in workspace-specific tokens', {
+        workspaceUuid,
+        grantWorkspace: grant.workspace
+      })
       throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
     }
 
@@ -2486,7 +2535,7 @@ export async function getLoginInfoByToken (
     const grantWorkspace = await getWorkspaceById(db, workspaceUuid)
 
     if (grantWorkspace == null) {
-      ctx.warn('Workspace not found in token grant workflow', { grant })
+      ctx.warn('Workspace not found in token grant workflow', { workspace: grant.workspace, role: grant.role })
       throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUuid }))
     }
 
@@ -4082,12 +4131,12 @@ export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMe
     sendInvite: wrap(sendInvite),
     resendInvite: wrap(resendInvite),
     selectWorkspace: wrap(selectWorkspace, { allowApiKey: true, guest: 'bypass' }),
-    join: wrap(join, { guest: 'bypass' }),
+    join: wrap(join, { noAuth: true, guest: 'bypass' }),
     joinByToken: wrap(joinByToken, { guest: 'joinWorkspace' }),
     checkJoin: wrap(checkJoin, { guest: 'joinWorkspace' }),
-    checkAutoJoin: wrap(checkAutoJoin, { guest: 'bypass' }),
-    getInviteInfo: wrap(getInviteInfo, { guest: 'bypass' }),
-    signUpJoin: wrap(signUpJoin, { guest: 'bypass' }),
+    checkAutoJoin: wrap(checkAutoJoin, { noAuth: true, guest: 'bypass' }),
+    getInviteInfo: wrap(getInviteInfo, { noAuth: true, guest: 'bypass' }),
+    signUpJoin: wrap(signUpJoin, { noAuth: true, guest: 'bypass' }),
     confirm: wrap(confirm, { guest: 'bypass' }),
     checkHasPassword: wrap(checkHasPassword, { guest: 'personalGuest' }),
     changePassword: wrap(changePassword, { guest: 'personalGuest' }),

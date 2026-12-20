@@ -35,6 +35,7 @@ import core, {
   type Mixin,
   type Ref,
   type RelatedDocument,
+  type Relation,
   type Space,
   toRank,
   type TxOperations,
@@ -288,7 +289,7 @@ async function cloneCard (
   overrideProps: Record<string, any>,
   config?: CopySettings,
   copyIds: boolean = false
-): Promise<Ref<Card>> {
+): Promise<Ref<Card> | undefined> {
   const client = getClient()
   const h = client.getHierarchy()
   const props: Partial<Data<Card>> = {}
@@ -343,7 +344,9 @@ async function cloneCard (
 
   for (const rel of relationsA) {
     if (config?.excludedRelations?.includes(`${rel.association}_b`) !== true) {
-      await ops.createDoc(core.class.Relation, core.space.Workspace, {
+      const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = rel
+      await ops.createDoc<Relation>(rel.association, core.space.Workspace, {
+        ...relProps,
         docA: targetId,
         docB: rel.docB,
         association: rel.association
@@ -352,14 +355,17 @@ async function cloneCard (
   }
   for (const rel of relationsB) {
     if (config?.excludedRelations?.includes(`${rel.association}_a`) !== true) {
-      await ops.createDoc(core.class.Relation, core.space.Workspace, {
+      const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = rel
+      await ops.createDoc<Relation>(rel.association, core.space.Workspace, {
+        ...relProps,
         docA: rel.docA,
         docB: targetId,
         association: rel.association
       })
     }
   }
-  await ops.commit()
+  // A rejected commit is reported to the user by the client middleware; the card does not exist then.
+  if (!(await ops.commit()).result) return undefined
 
   if (config?.excludedProperties?.includes('attachments') !== true) {
     const attachments = await client.findAll(attachment.class.Attachment, { attachedTo: origin._id })
@@ -382,6 +388,7 @@ export async function duplicateCard (origin: Card, config?: CopySettings): Promi
     },
     config
   )
+  if (targetId === undefined) return
 
   const loc = getCurrentLocation()
   loc.path[2] = cardId
@@ -555,7 +562,7 @@ export async function cardFactory (props: Record<string, any> = {}): Promise<Ref
   return await createCard(_class, space, props.data, props.content)
 }
 
-export async function createNewVersion (card: Card): Promise<Ref<Card>> {
+export async function createNewVersion (card: Card): Promise<Ref<Card> | undefined> {
   const client = getClient()
   const mixin = client.getHierarchy().classHierarchyMixin(card._class, core.mixin.VersionableClass)
 

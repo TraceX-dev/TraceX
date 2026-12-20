@@ -15,7 +15,7 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { MeasureContext, metricsAggregate, WorkspaceUuid } from '@hcengineering/core'
+import { MeasureContext, metricsAggregate, safeHttpLogFormat, WorkspaceUuid } from '@hcengineering/core'
 import { getCPUInfo, getMemoryInfo, StorageConfiguration } from '@hcengineering/server-core'
 import { buildStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
 import { decodeToken, TokenError } from '@hcengineering/server-token'
@@ -38,8 +38,11 @@ const KEEP_ALIVE_TIMEOUT = 5 // seconds
 const KEEP_ALIVE_MAX = 1000
 
 const cacheControl = 'public, max-age=31536000, immutable'
-// For blobs replaced in place (the workspace logo): revalidate by ETag after a short window.
-const cacheControlMutable = 'public, max-age=60, must-revalidate'
+// For blobs replaced in place (the workspace logo): after a short window the cached copy is still
+// served at once and revalidated by ETag in background.
+const cacheControlMutable = 'public, max-age=60, stale-while-revalidate=86400'
+// A workspace may have no logo at all, so let clients remember that for a short time too.
+const cacheControlMutableNotFound = 'public, max-age=60'
 const cacheControlNoCache = 'public, no-store, no-cache, must-revalidate, max-age=0'
 
 type AsyncRequestHandler = (ctx: MeasureContext, req: RequestWithAuth, res: Response) => Promise<void>
@@ -163,7 +166,13 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
   const tempDir = new TemporaryDir(ctx, 'preview-')
 
   const cache = createCache(ctx, config.Cache)
-  const service = createPreviewService(storageAdapter, cache, tempDir)
+  const service = createPreviewService(storageAdapter, cache, tempDir, 10, {
+    concurrency: config.LibreOffice.concurrency,
+    timeoutMs: config.LibreOffice.timeout,
+    firstPageOnly: config.LibreOffice.firstPageOnly,
+    embeddedThumbnails: config.LibreOffice.embeddedThumbnails,
+    maxBlobSize: config.LibreOffice.maxFileSize
+  })
 
   const app = express()
   app.disable('x-powered-by')
@@ -187,7 +196,7 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
       handleRequest(ctx, name, fn, req, res, next)
     }
 
-  app.use(morgan('short', { stream: new LogStream() }))
+  app.use(morgan(safeHttpLogFormat, { stream: new LogStream() }))
 
   app.get(
     '/metadata/:workspace/:name',
@@ -212,6 +221,9 @@ export async function createServer (ctx: MeasureContext, config: Config): Promis
 
       const thumbnail = await service.thumbnail(ctx, workspace, name, params)
       if (thumbnail === undefined) {
+        if (isMutableBlob(name)) {
+          res.setHeader('Cache-Control', cacheControlMutableNotFound)
+        }
         res.status(404).json({ message: 'Not Found' })
         return
       }

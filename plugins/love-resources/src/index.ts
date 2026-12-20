@@ -6,6 +6,7 @@ import ControlExt from './components/meeting/ControlExt.svelte'
 import InvitesExt from './components/meeting/invites/InvitesExt.svelte'
 import EditMeetingData from './components/EditMeetingData.svelte'
 import Main from './components/Main.svelte'
+import OfficePeople from './components/office/OfficePeople.svelte'
 import MeetingData from './components/MeetingData.svelte'
 import SelectScreenSourcePopup from './components/SelectScreenSourcePopup.svelte'
 import Settings from './components/Settings.svelte'
@@ -18,7 +19,6 @@ import MeetingMinutesSection from './components/MeetingMinutesSection.svelte'
 import EditMeetingMinutes from './components/EditMeetingMinutes.svelte'
 import EditRoom from './components/EditRoom.svelte'
 import FloorAttributePresenter from './components/FloorAttributePresenter.svelte'
-import FloorView from './components/FloorView.svelte'
 import MeetingMinutesTable from './components/MeetingMinutesTable.svelte'
 import RoomPresenter from './components/RoomPresenter.svelte'
 import MeetingMinutesDocEditor from './components/MeetingMinutesDocEditor.svelte'
@@ -66,6 +66,7 @@ export { setCustomCreateScreenTracks } from './utils'
 export default async (): Promise<Resources> => ({
   component: {
     Main,
+    OfficePeople,
     ControlExt,
     InvitesExt,
     Settings,
@@ -81,7 +82,6 @@ export default async (): Promise<Resources> => ({
     EditMeetingMinutes,
     EditRoom,
     FloorAttributePresenter,
-    FloorView,
     MeetingMinutesTable,
     RoomPresenter,
     MeetingMinutesDocEditor,

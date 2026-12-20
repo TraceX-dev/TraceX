@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
   import cardPlugin from '@hcengineering/card'
-  import core, { Class, Doc, Ref } from '@hcengineering/core'
+  import core, { Class, ClassifierKind, Doc, Ref } from '@hcengineering/core'
   import { getEmbeddedLabel } from '@hcengineering/platform'
   import presentation, { Card, getClient } from '@hcengineering/presentation'
   import { DropdownIntlItem, DropdownLabelsIntl, EditBox, Label, NestedDropdown, Toggle } from '@hcengineering/ui'
@@ -105,6 +105,9 @@
       return
     }
     const _id = await client.createDoc(core.class.Association, core.space.Model, {
+      label: core.string.Relation,
+      extends: core.class.Relation,
+      kind: ClassifierKind.CLASS,
       classA: classARef,
       classB: classBRef,
       type: mode,

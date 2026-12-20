@@ -38,6 +38,8 @@
   export let plainList: boolean = false
   export let readonly: boolean = false
   export let reorderable: boolean = false
+  // Programmatically select an item (e.g. a newly created one) once it appears in the list.
+  export let selectId: Ref<Doc> | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -66,7 +68,7 @@
   })
 
   const q = createQuery()
-  $: sortByRank = reorderable && plainList && client.getHierarchy().getAllAttributes(_class).has('rank')
+  $: sortByRank = reorderable && client.getHierarchy().getAllAttributes(_class).has('rank')
   $: q.query(_class, query ?? {}, updateFolders, {
     sort: {
       [sortByRank ? 'rank' : 'name']: SortingOrder.Ascending
@@ -75,7 +77,7 @@
 
   async function updateFolders (result: Doc[]): Promise<void> {
     foldersManager.setFolders(result)
-    if (plainList && foldersState.folders.length > 0 && selected === undefined) {
+    if ((plainList || noParentId === undefined) && foldersState.folders.length > 0 && selected === undefined) {
       await handleFolderSelected(foldersState.folders[0])
     }
   }
@@ -88,6 +90,12 @@
       selected = _id
     }
     dispatch('select', _id)
+  }
+
+  let appliedSelectId: Ref<Doc> | undefined = undefined
+  $: if (selectId !== undefined && selectId !== appliedSelectId && foldersState.folderById.has(selectId)) {
+    appliedSelectId = selectId
+    void handleFolderSelected(selectId)
   }
 
   async function handleAllItemsSelected (): Promise<void> {

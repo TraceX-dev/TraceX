@@ -13,12 +13,13 @@
 // limitations under the License.
 //
 
-import core, { type Class, type Doc, type Ref } from '@hcengineering/core'
+import core, { type Class, type Doc, type Lookup, type Ref } from '@hcengineering/core'
 import { type IntlString } from '@hcengineering/platform'
 import { type AnyComponent } from '@hcengineering/ui'
+import type { AttributeModel } from '@hcengineering/view'
 import { getClient } from '@hcengineering/presentation'
 import { getCurrentLanguage } from '@hcengineering/theme'
-import { buildModel, getObjectLinkFragment } from '@hcengineering/view-resources'
+import { buildConfigLookup, buildModel, getObjectLinkFragment } from '@hcengineering/view-resources'
 import { buildMarkdownTableFromDocs, buildTableData } from '../markdown'
 
 jest.mock('@hcengineering/platform', () => {
@@ -114,6 +115,63 @@ describe('buildTableData', () => {
     const data = await buildTableData([doc], { cardClass: CARD_CLASS, config }, mockClient)
     // A refresh rebuilds the columns from this config, so it must not lose what selects the presenter.
     expect(data.config).toEqual(config)
+  })
+
+  it('resolves lookup columns when an explicit config is copied without a viewlet', async () => {
+    const config = ['$lookup.category.title']
+    interface CategoryDocument extends Doc {
+      $lookup: { category: { title: string } }
+    }
+    const categoryDoc: Partial<Doc> & Pick<CategoryDocument, '$lookup'> = {
+      ...doc,
+      $lookup: { category: { title: 'Quality Manual' } }
+    }
+    jest.mocked(buildModel).mockImplementation(async ({ lookup }) => {
+      // Like the real model builder, lookup columns cannot be resolved without lookup metadata.
+      const column: Partial<AttributeModel> =
+        lookup === undefined
+          ? { key: '', label: 'Category' as IntlString, props: { error: new Error('Missing lookup') } }
+          : { key: '$lookup.category.title', label: 'Category' as IntlString }
+      return [column as AttributeModel]
+    })
+
+    const data = await buildTableData(
+      [categoryDoc as Doc],
+      { cardClass: CARD_CLASS, config, strictColumns: true },
+      mockClient
+    )
+    expect(data.rows).toEqual([['Quality Manual']])
+    expect(data.config).toEqual(config)
+  })
+
+  it('loads the view lookups for rows read by id, such as selected rows', async () => {
+    const lookup = { category: 'documents:class:DocumentCategory' } as unknown as Lookup<Doc>
+    jest.mocked(buildConfigLookup).mockReturnValueOnce(lookup)
+    jest.mocked(buildModel).mockResolvedValue([
+      {
+        key: '$lookup.category.title',
+        label: 'Category' as IntlString,
+        displayProps: {}
+      } as unknown as AttributeModel
+    ])
+    // Selected rows are reloaded by id without the view's lookups (see loadFullRows).
+    const plain = { _id: 'doc1', _class: CARD_CLASS } as unknown as Doc
+    mockClient.findAll.mockImplementation(async (_class: unknown, query: any) =>
+      query?._id?.$in !== undefined ? [{ ...plain, $lookup: { category: { title: 'Quality Manual' } } }] : []
+    )
+
+    const data = await buildTableData(
+      [plain],
+      { cardClass: CARD_CLASS, config: ['$lookup.category.title'] },
+      mockClient
+    )
+
+    expect(mockClient.findAll).toHaveBeenCalledWith(
+      CARD_CLASS,
+      { _id: { $in: ['doc1'] } },
+      expect.objectContaining({ lookup, showArchived: true })
+    )
+    expect(data.rows).toEqual([['Quality Manual']])
   })
 
   it('produces one row per document with the configured columns', async () => {

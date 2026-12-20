@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,7 +17,7 @@
   import core, { Attribute, CustomSequence, IndexKind, Ref, Type, TypeIdentifier as TypeId } from '@hcengineering/core'
   import { TypeIdentifier } from '@hcengineering/model'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { EditBox, Label, Toggle, Button, ButtonIcon } from '@hcengineering/ui'
+  import { EditBox, Label, Toggle, ButtonIcon } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import setting from '../../plugin'
 
@@ -31,17 +32,23 @@
 
   let identifier: string = ''
   let sequences: CustomSequence[] = []
-  let showInPresenter = attribute?.showInPresenter ?? false
+  let currentSequence: CustomSequence | undefined
+  let showInPresenter = attribute === undefined ? true : (attribute.showInPresenter ?? false)
 
   $: identifiers = new Set(sequences.filter((p) => p._id !== seq).map((s) => s.prefix.toUpperCase()))
 
   const query = createQuery()
-  query.query(core.class.CustomSequence, {}, (res) => {
+  query.query(core.class.CustomSequence, { namespace: { $exists: false } }, (res) => {
     sequences = res
-    identifier = seq ? (sequences.find((s) => s._id === seq)?.prefix ?? '') : ''
   })
 
-  $: currentSequence = sequences.find((s) => s._id === seq)
+  const currentQuery = createQuery()
+  $: if (seq !== undefined) {
+    currentQuery.query(core.class.CustomSequence, { _id: seq }, ([current]) => {
+      currentSequence = current
+      identifier = current?.prefix ?? ''
+    })
+  }
 
   async function resetSequence () {
     if (!editable || currentSequence === undefined) return
@@ -75,13 +82,13 @@
 <span class="label">
   <Label label={core.string.Id} />
 </span>
-<div class="flex-row-center" style="gap: .5rem">
+<div class="flex-row-center w-full min-w-0" style="gap: .5rem">
   <EditBox
     bind:value={identifier}
     disabled={!editable}
     placeholder={core.string.Id}
     uppercase
-    maxWidth={'50%'}
+    fullSize
     on:change={change}
   />
   {#if editable && currentSequence?.sequence && currentSequence.sequence > 0}

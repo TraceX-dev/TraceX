@@ -46,6 +46,7 @@ import {
   type SocialKey,
   type Space,
   type TypedSpace,
+  type InviteAccess,
   type WorkspaceMode
 } from './classes'
 import core from './component'
@@ -1033,11 +1034,22 @@ export function unique<T> (arr: T[]): T[] {
 export function uniqueNotEmpty<T extends NonNullable<unknown>> (arr: Array<T | undefined | null>): T[] {
   return unique(arr).filter(notEmpty)
 }
-export { platformNow, platformNowDiff } from '@hcengineering/measurements'
+export {
+  platformNow,
+  platformNowDiff,
+  logReplacer,
+  redactUrl,
+  safeHttpLogFormat,
+  safeLogStringify,
+  sanitizeForLog,
+  sanitizeLogFields
+} from '@hcengineering/measurements'
 
 export interface PermissionsGrant {
   spaces?: Ref<Space>[]
   grantedBy?: AccountUuid
+  /** Access of the invite the account joined by, applied when the account's employee is activated. */
+  inviteAccess?: Ref<InviteAccess>
 }
 
 export type KeysByType<O extends object, T> = { [k in keyof O]-?: O[k] extends T ? k : never }[keyof O]

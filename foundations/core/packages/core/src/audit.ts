@@ -45,6 +45,7 @@ export const AUDIT_EVENT_CATALOG = {
   'account.social.add': 'technical',
   'account.social.release': 'technical',
   'account.social.verification.request': 'technical',
+  'document.export': 'owner',
   'document.publish': 'technical',
   'integration.create': 'owner',
   'integration.delete': 'owner',
@@ -58,8 +59,11 @@ export const AUDIT_EVENT_CATALOG = {
   'person.social.add': 'technical',
   'person.social.update': 'technical',
   'workspace.access.link.create': 'owner',
+  'workspace.backup.download': 'owner',
   'workspace.create': 'owner',
   'workspace.data.cleanup': 'technical',
+  'workspace.data.export': 'owner',
+  'workspace.data.transfer': 'owner',
   'workspace.deletion.schedule': 'owner',
   'workspace.guests.readonly.change': 'owner',
   'workspace.guests.signup.change': 'owner',
@@ -77,7 +81,12 @@ export const AUDIT_EVENT_CATALOG = {
   'workspace.password.policy.change': 'owner',
   'workspace.permission.assign': 'owner',
   'workspace.permission.revoke': 'owner',
-  'workspace.rename': 'owner'
+  'workspace.rename': 'owner',
+  'workspace.user-group.bindings.change': 'owner',
+  'workspace.user-group.create': 'owner',
+  'workspace.user-group.delete': 'owner',
+  'workspace.user-group.members.change': 'owner',
+  'workspace.user-group.rename': 'owner'
 } as const
 
 export type AuditEventName = keyof typeof AUDIT_EVENT_CATALOG

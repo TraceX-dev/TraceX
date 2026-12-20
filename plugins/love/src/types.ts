@@ -206,6 +206,12 @@ export interface MeetingMinutes extends AttachedDoc {
   startWithRecording?: boolean
   // If defined, should start with transcription
   startWithTranscription?: boolean
+
+  // A call to a person started with the Call button, hosted in a personal office.
+  // Never listed among live meetings for other people.
+  direct?: boolean
+  // Hidden from people who do not take part in the meeting. UI level only, not enforced by the server.
+  private?: boolean
 }
 
 /**
@@ -256,8 +262,18 @@ export interface UserMeetingInvite extends Doc {
   to: Ref<Person>
   /** Meeting ID if already created */
   meeting?: Ref<MeetingMinutes>
+  /**
+   * true when the sender is knocking at the recipient's office (asking to be let in),
+   * false/undefined when the sender is inviting the recipient to join
+   */
+  knock?: boolean
   /** Expiration timestamp (30 seconds from creation) */
   expiresAt: Timestamp
   /** Status of the invite */
   status: 'pending' | 'accepted' | 'declined'
+  /**
+   * Account of the recipient, set by the server on an invite-response.
+   * The recipient may answer the invite even when the role does not allow other changes (guests).
+   */
+  toAccount?: AccountUuid
 }

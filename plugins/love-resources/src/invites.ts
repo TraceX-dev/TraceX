@@ -14,13 +14,14 @@
 //
 
 import { getCurrentEmployee, getCurrentEmployeeSpace, type Person } from '@hcengineering/contact'
-import { AccountRole, getCurrentAccount, type Ref } from '@hcengineering/core'
+import { AccountRole, getCurrentAccount, hasAccountRole, type Ref } from '@hcengineering/core'
 import love, { type MeetingMinutes, type UserMeetingInvite } from '@hcengineering/love'
 import { createQuery, getClient, playSound } from '@hcengineering/presentation'
 import { type PopupResult } from '@hcengineering/ui'
 import { derived, get, writable, type Writable } from 'svelte/store'
-import { createMeeting, joinOrCreateMeetingByInvite } from './meetings'
-import { currentMeetingMinutes } from './stores'
+import { lkIsConnecting } from './liveKitClient'
+import { createMeeting, currentMeeting, joinOrCreateMeetingByInvite, leaveMeeting } from './meetings'
+import { currentMeetingMinutes, infos } from './stores'
 
 export const inviteRequestSecondsToLive = 30
 
@@ -56,6 +57,63 @@ let stopIncomingSound: Promise<(() => void) | null> | undefined
 // Query for incoming invite-response (created by server trigger in recipient's space)
 const incomingInvitesQuery = createQuery(true)
 
+/**
+ * Guests are called and invited, but they do not call, invite or start meetings themselves.
+ * The server rejects such transactions of a guest as well.
+ */
+export function canStartCalls (): boolean {
+  return hasAccountRole(getCurrentAccount(), AccountRole.User)
+}
+
+// A call to a person without a personal office (a guest) is hosted in the office of the caller:
+// the meeting is started before the invite is sent. It is left when nobody answers the call.
+let callMeeting: Ref<MeetingMinutes> | undefined
+let callInviteSeen = false
+let callAccepted = false
+
+const CALL_LEAVE_RETRY_MS = 500
+const CALL_LEAVE_RETRIES = 20
+
+export function trackCallMeeting (meeting: Ref<MeetingMinutes>): void {
+  callMeeting = meeting
+  callInviteSeen = false
+  callAccepted = false
+}
+
+/**
+ * Decides by the outgoing invites whether the tracked call is over.
+ * Returns the meeting to leave: all its invites are gone and nobody has accepted.
+ */
+function getUnansweredCallMeeting (outgoing: UserMeetingInvite[]): Ref<MeetingMinutes> | undefined {
+  if (callMeeting === undefined) return
+  const invites = outgoing.filter((it) => it.meeting === callMeeting)
+  if (invites.length > 0) {
+    callInviteSeen = true
+    if (invites.some((it) => it.status === 'accepted')) callAccepted = true
+    return
+  }
+  // The invites have not reached the query yet
+  if (!callInviteSeen) return
+  const meeting = callMeeting
+  const accepted = callAccepted
+  callMeeting = undefined
+  return accepted ? undefined : meeting
+}
+
+async function leaveUnansweredCall (meeting: Ref<MeetingMinutes>): Promise<void> {
+  // A meeting can not be left while the connection is being established
+  for (let i = 0; i < CALL_LEAVE_RETRIES && get(lkIsConnecting); i++) {
+    await new Promise((resolve) => setTimeout(resolve, CALL_LEAVE_RETRY_MS))
+  }
+  // A new call may reuse the meeting while we wait
+  if (currentMeeting !== meeting || callMeeting === meeting) return
+  const me = getCurrentEmployee()
+  const hasOthers = get(infos).some((it) => it.meeting === meeting && it.person !== me && it.kind !== 'agent')
+  if (!hasOthers) {
+    await leaveMeeting()
+  }
+}
+
 export interface InviteRequest {
   from: Ref<Person>
   meetingId: string
@@ -71,8 +129,12 @@ export interface InviteResponse {
  * Send meeting invites to multiple persons
  * Shows popup for sender with cancel button
  */
-export async function sendInvites (persons: Array<Ref<Person>>, meeting?: Ref<MeetingMinutes>): Promise<void> {
-  if (getCurrentAccount().role === AccountRole.ReadOnlyGuest) {
+export async function sendInvites (
+  persons: Array<Ref<Person>>,
+  meeting?: Ref<MeetingMinutes>,
+  options?: { knock?: boolean }
+): Promise<void> {
+  if (!canStartCalls()) {
     return
   }
 
@@ -116,7 +178,8 @@ export async function sendInvites (persons: Array<Ref<Person>>, meeting?: Ref<Me
       to: person,
       expiresAt,
       status: 'pending',
-      ...(meetingId !== undefined && { meeting: meetingId })
+      ...(meetingId !== undefined && { meeting: meetingId }),
+      ...(options?.knock === true && { knock: true })
     })
     await apply.commit()
   }
@@ -158,6 +221,27 @@ export async function cancelInvites (
     console.warn('Failed to cancel invites:', error)
   }
 
+  closeInvitesPopup()
+}
+
+/**
+ * Cancel my pending invites to a meeting I leave: nobody should answer a call of a person who is gone.
+ * Removing an invite-request makes the server remove the invite of the recipient.
+ */
+export async function cancelMeetingInvites (meeting: Ref<MeetingMinutes>): Promise<void> {
+  const pending = get(allInvites).filter(
+    (it) => it.kind === 'invite-request' && it.meeting === meeting && it.status === 'pending'
+  )
+  if (pending.length === 0) return
+
+  const client = getClient()
+  for (const invite of pending) {
+    try {
+      await client.remove(invite)
+    } catch (error) {
+      console.warn('Failed to cancel invite:', error)
+    }
+  }
   closeInvitesPopup()
 }
 
@@ -214,6 +298,9 @@ export async function responseToInviteRequest (invite: UserMeetingInvite, accept
             // If meeting creation failed, decline the invite
             await client.update(invite, { status: 'declined' })
           }
+        } else {
+          // A person without an office (a guest) can not host a call: the caller has to start the meeting
+          await client.update(invite, { status: 'declined' })
         }
       }
     } else {
@@ -261,6 +348,12 @@ export async function checkAndJoinIfRecipientJoined (invites: UserMeetingInvite[
   const client = getClient()
   const me = getCurrentEmployee()
   if (me === undefined) return
+
+  // Decided before the first await: the invites change while they are processed below
+  const unanswered = getUnansweredCallMeeting(invites)
+  if (unanswered !== undefined) {
+    void leaveUnansweredCall(unanswered)
+  }
 
   // Use cached outgoing invite-requests instead of querying
   for (const invite of invites) {

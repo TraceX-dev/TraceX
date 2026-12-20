@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -35,10 +36,16 @@ import core, {
   Tx,
   TxOperations,
   WorkspaceIds,
+  type AuditEventName,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import drive, { createFile, Drive } from '@hcengineering/drive'
-import exportPlugin, { type TransformConfig, type RelationDefinition } from '@hcengineering/export'
+import exportPlugin, {
+  type TransformConfig,
+  type RelationDefinition,
+  type DocumentExportOptions
+} from '@hcengineering/export'
+import { documentExportDisposition, parseDocumentExportOptions } from './document-content'
 import {
   ContextNameMiddleware,
   DBAdapterInitMiddleware,
@@ -53,7 +60,14 @@ import { setMetadata } from '@hcengineering/platform'
 import { createClient, getAccountClient, getTransactorEndpoint } from '@hcengineering/server-client'
 import {
   createDummyStorageAdapter,
+  ApiError,
+  accountLookupError,
+  auditActorFromToken,
+  createErrorHandler,
   createPipeline,
+  notifyAfterCompletion,
+  withAuditedResponse,
+  type AuditScope,
   type MiddlewareCreator,
   type Pipeline,
   type PipelineContext,
@@ -62,7 +76,7 @@ import {
 } from '@hcengineering/server-core'
 import { getConfig } from '@hcengineering/server-pipeline'
 import { buildStorageFromConfig } from '@hcengineering/server-storage'
-import { Token, decodeToken, generateToken } from '@hcengineering/server-token'
+import { decodeToken, generateToken } from '@hcengineering/server-token'
 import archiver from 'archiver'
 import { sendExportCompletionNotification } from './notifications'
 import cors from 'cors'
@@ -75,20 +89,22 @@ import { basename, join } from 'path'
 import { v4 as uuid } from 'uuid'
 import WebSocket from 'ws'
 import envConfig from './config'
-import { ApiError } from './error'
 import { ExportFormat, WorkspaceExporter, sanitizeSpaceFileName } from './exporter'
 import { loadCollabJson } from '@hcengineering/collaboration'
 import {
   collectImageRefs,
   conformToSchema,
   docxToMarkup,
+  type DocxImportWarning,
   markupToDocx,
   markupToMd,
   mdToMarkup,
   normalizeMarkup
 } from '@hcengineering/doc-convert'
 import { markupToJSON, type MarkupNode } from '@hcengineering/text'
-import { CrossWorkspaceExporter, type ExportOptions, type ExportResult } from './workspace'
+import { assertFitsEditorSchema, parseNumberedHeadingLevels } from './document-import'
+import { CrossWorkspaceExporter, type ExistingDocumentsMode, type ExportOptions, type ExportResult } from './workspace'
+import { withWorkspaceExportLock } from './workspace/export-lock'
 import { createProductVersionHandler } from './handlers/product-version-handler'
 
 const extractCookieToken = (cookie?: string): string | null => {
@@ -265,6 +281,38 @@ const wrapRequest = (fn: AsyncRequestHandler) => (req: Request, res: Response, n
   handleRequest(fn, req, res, next)
 }
 
+type AuditedRequestHandler = (
+  req: Request,
+  res: Response,
+  wsIds: WorkspaceIds,
+  token: string,
+  socialId: PersonId,
+  audit: AuditScope
+) => Promise<void>
+
+/** Register a route whose outcome is audited in one place (see `withAuditedResponse`). */
+export const auditedRequest = (
+  ctx: MeasureContext,
+  event: AuditEventName,
+  fallbackMessage: string,
+  fn: AuditedRequestHandler
+): ((req: Request, res: Response, next: NextFunction) => void) =>
+  wrapRequest(async (req, res, wsIds, token, socialId) => {
+    const auditEvent = { event, ...auditActorFromToken(token), workspaceUuid: wsIds.uuid }
+    await withAuditedResponse(ctx, auditEvent, res, async (audit) => {
+      try {
+        await fn(req, res, wsIds, token, socialId, audit)
+      } catch (err: unknown) {
+        if (err instanceof ApiError) throw err
+        throw new ApiError(500, fallbackMessage, { cause: err })
+      }
+    })
+  })
+
+export function hasQueryFilter (query: DocumentQuery<Doc> | undefined | null): boolean {
+  return query != null && typeof query === 'object' && Object.keys(query).length > 0
+}
+
 // Only formats actually supported by WorkspaceExporter
 const supportedExportFormats: readonly ExportFormat[] = [ExportFormat.JSON, ExportFormat.CSV]
 
@@ -299,9 +347,16 @@ export function createServer (
   app.use(cors({ exposedHeaders: 'Content-Disposition' }))
   app.use(express.json())
 
+  const audited = (
+    event: AuditEventName,
+    fallbackMessage: string,
+    fn: AuditedRequestHandler
+  ): ((req: Request, res: Response, next: NextFunction) => void) =>
+    auditedRequest(measureCtx, event, fallbackMessage, fn)
+
   app.post(
     '/exportAsync',
-    wrapRequest(async (req, res, wsIds, token, socialId) => {
+    audited('workspace.data.export', 'Failed to start export', async (req, res, wsIds, token, socialId, audit) => {
       const format = parseExportFormat(req.query.format)
 
       const {
@@ -317,32 +372,37 @@ export function createServer (
       if (_class == null) {
         throw new ApiError(400, 'Missing required parameters')
       }
+      audit.set({
+        mode: 'async',
+        operationId: uuid(),
+        format,
+        objectClass: _class,
+        attributesOnly: Boolean(attributesOnly),
+        hasQuery: hasQueryFilter(query)
+      })
 
       const decodedToken = decodeToken(token)
       if (decodedToken.extra?.readonly !== undefined) {
-        throw new ApiError(403, 'Forbidden')
+        throw new ApiError(403, 'Forbidden', { reason: 'readonly_token' })
       }
       const isAdmin: boolean = decodedToken.extra?.admin === 'true'
 
       const accountClient = getClient(envConfig.AccountsUrl, token)
 
+      let info: Awaited<ReturnType<typeof accountClient.getLoginWithWorkspaceInfo>>
       try {
-        const info = await accountClient.getLoginWithWorkspaceInfo()
-        const winfo = info.workspaces[decodedToken.workspace]
-        if (!isAdmin) {
-          if (winfo === undefined) {
-            res.status(401).end('Invalid workspace')
-            return
-          } else {
-            if (winfo.role !== AccountRole.Owner) {
-              res.status(401).end('Not an owner of workspace')
-              return
-            }
-          }
-        }
+        info = await accountClient.getLoginWithWorkspaceInfo()
       } catch (err: any) {
-        res.status(401).end('Invalid workspace')
-        return
+        throw accountLookupError(err)
+      }
+      const winfo = info.workspaces[decodedToken.workspace]
+      if (!isAdmin) {
+        if (winfo === undefined) {
+          throw new ApiError(401, 'Invalid workspace', { reason: 'not_workspace_member' })
+        }
+        if (winfo.role !== AccountRole.Owner) {
+          throw new ApiError(403, 'Not an owner of workspace', { reason: 'not_workspace_owner' })
+        }
       }
 
       const sysToken = generateToken(systemAccountUuid, decodedToken.workspace, {
@@ -356,7 +416,7 @@ export function createServer (
 
       res.status(200).send({ message: 'Export started' })
 
-      void (async () => {
+      const job = (async () => {
         const exportDir = await fs.mkdtemp(join(tmpdir(), 'export-'))
         try {
           const exporter = new WorkspaceExporter(measureCtx, txOperations, storageAdapter, wsIds)
@@ -369,11 +429,15 @@ export function createServer (
           const archiveDir = await fs.mkdtemp(join(tmpdir(), 'export-archive-'))
           const archiveName = `export-${wsIds.uuid}-${className}-${format}-${Date.now()}.zip`
           const archivePath = join(archiveDir, archiveName)
+          audit.set({ fileName: archiveName })
 
           await saveToArchive(exportDir, archivePath)
           const exportDrive = await saveToDrive(measureCtx, txOperations, storageAdapter, wsIds, archivePath, account)
 
-          await sendSuccessNotification(txOperations, account, exportDrive, archiveName)
+          // The archive is already in Drive: a notification failure does not fail the export.
+          await notifyAfterCompletion(measureCtx, 'Failed to send export success notification', async () => {
+            await sendSuccessNotification(txOperations, account, exportDrive, archiveName)
+          })
         } catch (err: any) {
           measureCtx.error('Export failed:', err)
           try {
@@ -391,16 +455,19 @@ export function createServer (
           } catch (notifyErr: any) {
             measureCtx.error('Failed to send export failure notification:', notifyErr)
           }
+          throw err
         } finally {
           await fs.rm(exportDir, { recursive: true, force: true })
         }
       })()
+      // The export outcome is known only when the background job settles.
+      audit.defer(job)
     })
   )
 
   app.post(
     '/exportSync',
-    wrapRequest(async (req, res, wsIds, token, socialId) => {
+    audited('workspace.data.export', 'Export failed', async (req, res, wsIds, token, socialId, audit) => {
       const format = parseExportFormat(req.query.format)
       const {
         _class,
@@ -417,6 +484,13 @@ export function createServer (
       if (_class == null) {
         throw new ApiError(400, 'Missing required parameters')
       }
+      audit.set({
+        mode: 'sync',
+        format,
+        objectClass: _class,
+        attributesOnly: attributesOnly === true,
+        hasQuery: hasQueryFilter(query)
+      })
 
       const platformClient = await createPlatformClient(token)
       const txOperations = new TxOperations(platformClient, socialId)
@@ -429,7 +503,7 @@ export function createServer (
 
         const files = await fs.readdir(exportDir)
         if (files.length === 0) {
-          throw new ApiError(400, 'No data to export')
+          throw new ApiError(400, 'No data to export', { reason: 'no_data' })
         }
 
         let exportedFile: string
@@ -445,6 +519,7 @@ export function createServer (
           await saveToArchive(exportDir, exportedFile)
         }
 
+        audit.set({ fileName: basename(exportedFile) })
         await new Promise<void>((resolve, reject) => {
           res.download(exportedFile, basename(exportedFile), (err) => {
             if (err != null && !res.headersSent) {
@@ -471,12 +546,13 @@ export function createServer (
   const renderDocumentExport = async (
     format: string,
     markup: string,
-    images: Map<string, Uint8Array>
+    images: Map<string, Uint8Array>,
+    options: DocumentExportOptions
   ): Promise<{ buffer: Buffer, contentType: string, ext: string }> => {
     switch (format) {
       case 'docx':
         return {
-          buffer: await markupToDocx(markup, { images }),
+          buffer: await markupToDocx(markup, { images, orientation: options.orientation }),
           contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           ext: 'docx'
         }
@@ -494,7 +570,7 @@ export function createServer (
     }
   }
 
-  const exportDocumentHandler: AsyncRequestHandler = async (req, res, wsIds, token, socialId) => {
+  const exportDocumentHandler: AuditedRequestHandler = async (req, res, wsIds, token, socialId, audit) => {
     const params: Record<string, unknown> = { ...req.query, ...(req.body ?? {}) }
     const _class = params._class as Ref<Class<Doc>> | undefined
     const _id = params._id as Ref<Doc> | undefined
@@ -506,6 +582,8 @@ export function createServer (
     if (!supportedDocumentFormats.includes(format)) {
       throw new ApiError(400, `Unsupported export format: ${format}. Supported: ${supportedDocumentFormats.join(', ')}`)
     }
+    const options = parseDocumentExportOptions(params)
+    audit.set({ targetType: 'document', targetId: String(_id), objectClass: _class, format })
 
     const platformClient = await createPlatformClient(token)
     const txOperations = new TxOperations(platformClient, socialId)
@@ -514,6 +592,10 @@ export function createServer (
     if (doc === undefined) {
       throw new ApiError(404, 'Document not found')
     }
+
+    const title = options.title || (doc as Doc & { title?: string }).title?.trim()
+    const fileTitle = title ? sanitizeSpaceFileName(title, '') : ''
+    if (fileTitle === '') throw new ApiError(400, 'Document title is required for export')
 
     // Content is stored as a JSON collab blob (Markup string); read it via the
     // collaboration helper rather than a raw storage read so the format is handled.
@@ -542,32 +624,34 @@ export function createServer (
       }
     }
 
-    const rendered = await renderDocumentExport(format, markup, images)
-
-    const title = (doc as unknown as { title?: string }).title ?? 'document'
-    const fileName = `${sanitizeSpaceFileName(title)}.${rendered.ext}`
+    const rendered = await renderDocumentExport(format, markup, images, options)
+    const fileName = `${fileTitle}.${rendered.ext}`
 
     // Explicit Content-Length: without it the response is chunked and some local setups
     // never see the terminating chunk, so downloads hang until a manual retry.
     res.setHeader('Content-Type', rendered.contentType)
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`)
+    res.setHeader('Content-Disposition', documentExportDisposition(fileName))
     res.setHeader('Content-Length', rendered.buffer.length)
     res.end(rendered.buffer)
   }
 
   // Auth via Authorization header; body carries { _class, _id, format? }.
-  app.post('/document-export', wrapRequest(exportDocumentHandler))
+  app.post('/document-export', audited('document.export', 'Failed to export document', exportDocumentHandler))
 
   const supportedImportFormats = ['docx', 'md']
 
-  const renderDocumentImport = async (format: string, buffer: Buffer): Promise<MarkupNode> => {
+  const renderDocumentImport = async (
+    format: string,
+    buffer: Buffer,
+    numberedHeadingLevels: number
+  ): Promise<{ markup: MarkupNode, warnings: DocxImportWarning[] }> => {
     switch (format) {
       case 'docx': {
-        const { markup } = await docxToMarkup(buffer)
-        return markup
+        const { markup, warnings } = await docxToMarkup(buffer, { numberedHeadingLevels })
+        return { markup, warnings }
       }
       case 'md':
-        return mdToMarkup(buffer.toString('utf-8'))
+        return { markup: mdToMarkup(buffer.toString('utf-8')), warnings: [] }
       default:
         throw new ApiError(400, `Unsupported import format: ${format}. Supported: ${supportedImportFormats.join(', ')}`)
     }
@@ -580,8 +664,16 @@ export function createServer (
         blobId,
         _class,
         _id,
-        format: rawFormat
-      }: { blobId?: Ref<Blob>, _class?: Ref<Class<Doc>>, _id?: Ref<Doc>, format?: string } = req.body
+        format: rawFormat,
+        numberedHeadingLevels
+      }: {
+        blobId?: Ref<Blob>
+        _class?: Ref<Class<Doc>>
+        _id?: Ref<Doc>
+        format?: string
+        // Heading levels the target document numbers by itself (see `docxToMarkup`).
+        numberedHeadingLevels?: unknown
+      } = req.body
       const format = (rawFormat ?? 'docx').toLowerCase()
 
       if (blobId == null || _class == null || _id == null) {
@@ -605,7 +697,12 @@ export function createServer (
         throw new ApiError(404, `File ${blobId} not found`)
       }
       const raw = await storageAdapter.read(measureCtx, wsIds, blobId)
-      const candidate = conformToSchema(normalizeMarkup(await renderDocumentImport(format, Buffer.concat(raw))))
+      const imported = await renderDocumentImport(
+        format,
+        Buffer.concat(raw),
+        parseNumberedHeadingLevels(numberedHeadingLevels)
+      )
+      const candidate = conformToSchema(normalizeMarkup(imported.markup))
 
       // The uploaded file is a transient upload; drop it now that it's converted.
       try {
@@ -613,6 +710,8 @@ export function createServer (
       } catch (err) {
         measureCtx.warn('failed to remove temporary import blob', { blobId: String(blobId) })
       }
+      // Validate after the temporary blob is dropped, so a rejected import leaves nothing behind.
+      assertFitsEditorSchema(measureCtx, candidate)
 
       // Current content of the target document (for the "before" side of the diff).
       const emptyMarkup = '{"type":"doc","content":[]}'
@@ -624,16 +723,17 @@ export function createServer (
 
       const current: MarkupNode = conformToSchema(normalizeMarkup(markupToJSON(currentMarkup)))
       res.contentType('application/json')
-      res.send({ current, candidate })
+      // Warnings list what the conversion left out, so the user sees it before applying the import.
+      res.send({ current, candidate, warnings: imported.warnings })
     })
   )
 
   app.post(
     '/export-to-workspace',
-    wrapRequest(async (req, res, wsIds, token, socialId) => {
-      let decodedToken: Token | undefined
-
-      try {
+    audited(
+      'workspace.data.transfer',
+      'Export to workspace request failed',
+      async (req, res, wsIds, token, socialId, audit) => {
         const {
           targetWorkspace,
           _class,
@@ -644,7 +744,8 @@ export function createServer (
           fieldMappers,
           skipDeletedObsolete,
           exportOnlyEffective,
-          includeChildren
+          includeChildren,
+          existingDocuments
         }: {
           targetWorkspace: WorkspaceUuid
           _class: Ref<Class<Doc>>
@@ -658,6 +759,7 @@ export function createServer (
           skipDeletedObsolete?: boolean
           exportOnlyEffective?: boolean
           includeChildren?: boolean
+          existingDocuments?: ExistingDocumentsMode
         } = req.body
 
         // Validate required parameters
@@ -673,25 +775,51 @@ export function createServer (
           measureCtx.warn(`Invalid conflictStrategy: ${String(conflictStrategy)}`)
           throw new ApiError(400, 'Invalid conflictStrategy. Must be "skip" or "duplicate"')
         }
+        if (existingDocuments !== undefined && existingDocuments !== 'skip' && existingDocuments !== 'newVersion') {
+          measureCtx.warn(`Invalid existingDocuments: ${String(existingDocuments)}`)
+          throw new ApiError(400, 'Invalid existingDocuments. Must be "skip" or "newVersion"')
+        }
         if (includeAttachments !== undefined && typeof includeAttachments !== 'boolean') {
           measureCtx.warn(`Invalid includeAttachments: ${String(includeAttachments)}`)
           throw new ApiError(400, 'Invalid includeAttachments. Must be boolean')
         }
 
-        decodedToken = decodeToken(token)
+        audit.set({
+          operationId: uuid(),
+          direction: 'outgoing',
+          sourceWorkspaceUuid: wsIds.uuid,
+          targetWorkspaceUuid: targetWorkspace,
+          targetType: 'workspace',
+          targetId: targetWorkspace,
+          objectClass: _class,
+          hasQuery: hasQueryFilter(query),
+          conflictStrategy: conflictStrategy ?? 'duplicate',
+          includeAttachments: includeAttachments ?? true,
+          includeChildren: includeChildren ?? false,
+          existingDocuments: existingDocuments ?? 'skip'
+        })
+
+        const decodedToken = decodeToken(token)
         if (decodedToken.extra?.readonly !== undefined) {
-          throw new ApiError(403, 'Forbidden: read-only token')
+          throw new ApiError(403, 'Forbidden: read-only token', { reason: 'readonly_token' })
         }
 
         // Get target workspace info
         const accountClient = getClient(envConfig.AccountsUrl, token)
-        const targetWsLoginInfo = await accountClient.getLoginWithWorkspaceInfo()
+        const targetWsLoginInfo = await accountClient.getLoginWithWorkspaceInfo().catch((err) => {
+          throw accountLookupError(err)
+        })
 
         const targetWsInfo = targetWsLoginInfo.workspaces[targetWorkspace]
         if (targetWsInfo === undefined) {
           measureCtx.warn(`Target workspace not found or not accessible: ${targetWorkspace}`)
-          throw new ApiError(404, 'Target workspace not found or not accessible')
+          throw new ApiError(404, 'Target workspace not found or not accessible', {
+            reason: 'target_not_accessible',
+            denied: true
+          })
         }
+        // Membership is verified: the target journal can record this transfer too.
+        audit.mirror(targetWorkspace, { direction: 'incoming', targetId: wsIds.uuid })
 
         // Verify user has write access to target workspace
         const isAdmin: boolean = decodedToken.extra?.admin === 'true'
@@ -699,7 +827,9 @@ export function createServer (
           measureCtx.warn(
             `User does not have write access to target workspace: ${targetWorkspace}, role: ${targetWsInfo.role}`
           )
-          throw new ApiError(403, 'You do not have write access to the target workspace. Owner role required.')
+          throw new ApiError(403, 'You do not have write access to the target workspace. Owner role required.', {
+            reason: 'not_target_owner'
+          })
         }
 
         const targetWsIds: WorkspaceIds = {
@@ -775,52 +905,71 @@ export function createServer (
             skipDeletedObsolete: skipDeletedObsolete ?? true,
             exportOnlyEffective: exportOnlyEffective ?? false,
             includeChildren: includeChildren ?? false,
-            customHandlers: [createProductVersionHandler()]
+            customHandlers: [createProductVersionHandler()],
+            existingDocuments: existingDocuments ?? 'skip'
           }
 
-          const exportResult: ExportResult = await exporter.export(options)
+          const exportResult: ExportResult = await withWorkspaceExportLock(
+            dbUrl,
+            targetWorkspace,
+            async () => await exporter.export(options)
+          )
+          audit.set({
+            exportedCount: exportResult.exportedCount,
+            skippedCount: exportResult.skippedCount,
+            errorCount: exportResult.errors.length,
+            alreadyImportedCount: exportResult.skippedDocuments.length,
+            newVersionCount: exportResult.newVersionCount
+          })
+
+          const report = {
+            exportedCount: exportResult.exportedCount,
+            newVersionCount: exportResult.newVersionCount,
+            skippedDocuments: exportResult.skippedDocuments
+          }
+
+          // Everything selected was already imported: nothing to do, which is not an error.
+          if (exportResult.exportedCount === 0 && exportResult.skippedDocuments.length > 0 && exportResult.success) {
+            res.status(200).send({ message: 'Nothing to export', ...report })
+            return
+          }
 
           if (exportResult.exportedCount === 0) {
-            res.status(400).send({ message: 'No documents found to export' })
+            throw new ApiError(400, 'No documents found to export', { reason: 'no_documents' })
+          }
+          if (!exportResult.success) {
+            audit.set({ outcome: 'failed', errorCode: 'partial_failure' })
           }
 
           if (exportResult.success) {
-            await sendExportCompletionNotification(
-              measureCtx,
-              targetTxOps,
-              targetWorkspace,
-              targetWsIds,
-              exportResult.exportedDocuments,
-              wsIds,
-              _class
-            )
+            // The documents are already in the target workspace: a notification failure does not fail the transfer.
+            await notifyAfterCompletion(measureCtx, 'Failed to send export completion notification', async () => {
+              await sendExportCompletionNotification(
+                measureCtx,
+                targetTxOps,
+                targetWorkspace,
+                targetWsIds,
+                exportResult.exportedDocuments,
+                wsIds,
+                _class
+              )
+            })
           }
 
-          res.status(200).send({ message: 'Export completed' })
+          res.status(200).send({ message: 'Export completed', ...report })
         } catch (err: any) {
+          if (err instanceof ApiError) throw err
           measureCtx.error('Export failed:', err)
-          res.status(500).send({ message: 'Export failed', error: err.message ?? 'Unknown error' })
+          throw new ApiError(500, 'Export failed', { cause: err })
         } finally {
           await sourceClient.close()
           await targetClient.close()
         }
-      } catch (err: any) {
-        measureCtx.error('Export to workspace request failed:', err)
-        const errorMessage = err instanceof ApiError ? err.message : 'Export to workspace request failed'
-        res.status(err instanceof ApiError ? err.code : 500).send({ message: errorMessage })
       }
-    })
+    )
   )
 
-  app.use((err: any, _req: any, res: any, _next: any) => {
-    measureCtx.warn(err)
-    if (err instanceof ApiError) {
-      res.status(err.code).send({ code: err.code, message: err.message })
-      return
-    }
-
-    res.status(500).send(err.message?.length > 0 ? { message: err.message } : err)
-  })
+  app.use(createErrorHandler(measureCtx))
 
   return {
     app,

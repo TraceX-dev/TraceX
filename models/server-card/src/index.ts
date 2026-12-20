@@ -107,6 +107,15 @@ export function createModel (builder: Builder): void {
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverCard.trigger.RecalculateCardFields,
+    isAsync: true,
+    txMatch: {
+      _class: { $in: [core.class.TxCreateDoc, core.class.TxUpdateDoc, core.class.TxMixin] },
+      objectClass: card.class.Card
+    }
+  })
+
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
     trigger: serverCard.trigger.OnCardUpdate,
     isAsync: true,
     txMatch: {
@@ -129,7 +138,11 @@ export function createModel (builder: Builder): void {
       component: card.component.CardIcon,
       fields: [['_id']]
     },
-    title: [['title']]
+    title: {
+      component: card.component.CardSearchTitle,
+      fields: [['_id'], ['title']],
+      template: [['title']]
+    }
   })
 
   builder.mixin(card.class.Card, core.class.Class, serverNotification.mixin.TextPresenter, {

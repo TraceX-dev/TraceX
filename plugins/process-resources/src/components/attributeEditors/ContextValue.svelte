@@ -48,6 +48,9 @@
       if (res !== undefined) {
         if (res.fallbackValue !== undefined) {
           contextValue.fallbackValue = res.fallbackValue
+        } else {
+          // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+          delete contextValue.fallbackValue
         }
         if (res.functions !== undefined) {
           contextValue.functions = res.functions

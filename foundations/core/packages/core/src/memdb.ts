@@ -175,7 +175,15 @@ export abstract class MemDb extends TxProcessor implements Storage {
       if (association[2] !== undefined) {
         objects = toFindResult(await this.fillAssociations(objects, association[2]), objects.length)
       }
-      result[`${_id}_${!isReverse ? 'b' : 'a'}`] = objects
+      const objectsById = new Map(objects.map((o) => [o._id, o]))
+      const linked: WithLookup<Doc>[] = []
+      for (const rel of relations) {
+        const target = objectsById.get(rel[key2])
+        if (target !== undefined) {
+          linked.push({ ...target, $relation: rel })
+        }
+      }
+      result[`${_id}_${!isReverse ? 'b' : 'a'}`] = linked
     }
     return result
   }

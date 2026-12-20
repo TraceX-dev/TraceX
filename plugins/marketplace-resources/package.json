@@ -43,13 +43,17 @@
   "dependencies": {
     "@hcengineering/presentation": "workspace:^0.7.0",
     "@hcengineering/card": "workspace:^0.7.0",
+    "@hcengineering/contact": "workspace:^0.7.0",
     "@hcengineering/core": "workspace:^0.7.26",
     "@hcengineering/ui": "workspace:^0.7.0",
+    "@hcengineering/view": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.20",
     "@hcengineering/process": "workspace:^0.7.0",
     "svelte": "^4.2.20",
     "@hcengineering/marketplace": "workspace:^0.7.0",
     "@hcengineering/diffview": "workspace:^0.7.0",
-    "diff": "^5.1.0"
+    "diff": "^5.1.0",
+    "@hcengineering/text-core": "workspace:^0.7.19",
+    "@hcengineering/text-markdown": "workspace:^0.7.21"
   }
 }

@@ -202,13 +202,19 @@ export function mapSearchResultDoc (hierarchy: Hierarchy, raw: IndexedDoc): Sear
         props: toProps(searchPresenter.iconConfig, raw.searchIcon_fields ?? [])
       }
     }
-    if (!Array.isArray(searchPresenter.title)) {
+    // Entries indexed before the presenter switched to a component have no *_fields;
+    // fall back to the plain text title instead of rendering a component with empty props.
+    if (!Array.isArray(searchPresenter.title) && raw.searchTitle_fields !== undefined) {
       doc.titleComponent = {
         component: searchPresenter.title.component,
         props: toProps(searchPresenter.title, raw.searchTitle_fields ?? [])
       }
     }
-    if (searchPresenter.shortTitle !== undefined && !Array.isArray(searchPresenter.shortTitle)) {
+    if (
+      searchPresenter.shortTitle !== undefined &&
+      !Array.isArray(searchPresenter.shortTitle) &&
+      raw.searchShortTitle_fields !== undefined
+    ) {
       doc.shortTitleComponent = {
         component: searchPresenter.shortTitle.component,
         props: toProps(searchPresenter.shortTitle, raw.searchShortTitle_fields ?? [])

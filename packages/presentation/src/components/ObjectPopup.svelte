@@ -28,6 +28,7 @@
   import { Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation, { searchFor, type SearchItem } from '..'
+  import { toPrefixFulltextQuery } from '../fulltextQuery'
   import { ObjectCreate, type ObjectSearchCategory } from '../types'
   import { createQuery, getClient } from '../utils'
   import DocPopup from './DocPopup.svelte'
@@ -63,6 +64,10 @@
   export let showVersions: boolean = false
   export let versionsQuery: DocumentQuery<Doc> | undefined = undefined
   export let forceShowSelected: boolean = true
+  /** Shows "Select all" / "Deselect all" in the search row, applied to all found objects. Requires `multiSelect`. */
+  export let withSelectAll: boolean = false
+  /** Objects which "Select all" does not select. */
+  export let selectAllIgnore: Ref<Doc>[] = []
 
   export let onSelect: ((doc: Doc) => void) | undefined = undefined
 
@@ -76,12 +81,14 @@
     return aval.localeCompare(bval)
   }
 
+  const DISPLAY_LIMIT = 200
+
   const created: Doc[] = []
   const dispatch = createEventDispatcher()
 
   let noSearchField: boolean = false
   let search: string = ''
-  let objects: Doc[] = []
+  let foundObjects: Doc[] = []
   let selObjects: Doc[] = []
   let selectedDoc: Doc | undefined
   let resObjects: Doc[] = []
@@ -109,8 +116,8 @@
         case 'disabled':
           return { _id: { $nin: ignoreObjects, ..._idExtra } }
         case 'fulltext':
-          return search !== ''
-            ? { $search: search, _id: { $nin: ignoreObjects, ..._idExtra } }
+          return search.trim() !== ''
+            ? { $search: toPrefixFulltextQuery(search), _id: { $nin: ignoreObjects, ..._idExtra } }
             : { _id: { $nin: ignoreObjects, ..._idExtra } }
         case 'spotlight':
           return extraItems.length > 0
@@ -131,7 +138,8 @@
       result.sort(sort)
       resObjects = result
     },
-    { ...(options ?? {}), limit: 200 }
+    // "Select all" needs all found objects, only the displayed ones are limited then.
+    { ...(options ?? {}), ...(withSelectAll ? {} : { limit: DISPLAY_LIMIT }) }
   )
 
   $: if (selectedObjects.length > 0) {
@@ -167,19 +175,28 @@
       const cmap = new Set(created.map((it) => it._id))
       const smap = new Set(selObjects.map((it) => it._id))
 
-      objects = [...created, ...selectedOb, ...resObjects.filter((d) => !cmap.has(d._id) && !smap.has(d._id))].filter(
-        filter
-      )
+      foundObjects = [
+        ...created,
+        ...selectedOb,
+        ...resObjects.filter((d) => !cmap.has(d._id) && !smap.has(d._id))
+      ].filter(filter)
     } else {
-      objects = resObjects.filter(filter)
+      foundObjects = resObjects.filter(filter)
     }
   }
 
+  $: objects = withSelectAll ? limitNotSelected(foundObjects, selectedObjects) : foundObjects
   $: displayedObjects = showVersions ? groupVersions(objects) : objects
   $: selectedVersionBaseIds = [...(selectedDoc !== undefined ? [selectedDoc] : []), ...selObjects].map(
     (doc) => (doc as VersionableDoc).baseId ?? doc._id
   )
   $: versionSelectionQuery = mergeQueries(versionsQuery ?? docQuery ?? {}, { _id: { $nin: ignoreObjects } })
+
+  function limitNotSelected (docs: Doc[], selectedIds: Ref<Doc>[]): Doc[] {
+    const selectedSet = new Set(selectedIds)
+    let count = 0
+    return docs.filter((doc) => selectedSet.has(doc._id) || count++ < DISPLAY_LIMIT)
+  }
 
   function groupVersions (docs: Doc[]): Doc[] {
     const hierarchy = getClient().getHierarchy()
@@ -231,6 +248,8 @@
   {type}
   {showVersions}
   {onSelect}
+  selectAllItems={withSelectAll ? foundObjects.map((it) => it._id) : undefined}
+  {selectAllIgnore}
   on:update={(e) => {
     selectedObjects = Array.isArray(e.detail) ? e.detail : [e.detail._id]
     dispatch('update', e.detail)

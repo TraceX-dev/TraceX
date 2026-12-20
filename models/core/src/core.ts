@@ -35,6 +35,7 @@ import {
   type ConfigurationElement,
   type CustomSequence,
   type Doc,
+  type DocumentQuery,
   type Domain,
   DOMAIN_BLOB,
   DOMAIN_COLLABORATOR,
@@ -49,6 +50,7 @@ import {
   type FieldIndexConfig,
   type FullTextSearchContext,
   type IndexingConfiguration,
+  type IdentifierFormat,
   IndexKind,
   type Interface,
   type MigrationState,
@@ -149,31 +151,11 @@ export class TAttachedDoc extends TDoc implements AttachedDoc {
     collection!: string
 }
 
-@Model(core.class.Association, core.class.Doc, DOMAIN_MODEL)
-export class TAssociation extends TDoc implements Association {
-  classA!: Ref<Class<Doc>>
-
-  classB!: Ref<Class<Doc>>
-
-  nameA!: string
-
-  nameB!: string
-
-  type!: '1:1' | '1:N' | 'N:N'
-
-  @Prop(TypeIntlString(), core.string.Description)
-    description?: IntlString
-
-  automationOnly?: boolean
-
-  filterA?: string
-
-  filterB?: string
-}
-
 @Model(core.class.Relation, core.class.Doc, DOMAIN_RELATION)
 @UX(core.string.Relation)
 export class TRelation extends TDoc implements Relation {
+  declare _class: Ref<Association>
+
   docA!: Ref<Doc<Space>>
 
   docB!: Ref<Doc<Space>>
@@ -248,6 +230,28 @@ export class TInterface extends TDoc implements Interface<Doc> {
   extends?: Ref<Interface<Doc>>[]
 }
 
+@Model(core.class.Association, core.class.Class)
+export class TAssociation extends TClass implements Association {
+  classA!: Ref<Class<Doc>>
+
+  classB!: Ref<Class<Doc>>
+
+  nameA!: string
+
+  nameB!: string
+
+  type!: '1:1' | '1:N' | 'N:N'
+
+  @Prop(TypeIntlString(), core.string.Description)
+    description?: IntlString
+
+  automationOnly?: boolean
+
+  filterA?: string
+
+  filterB?: string
+}
+
 @UX(core.string.Enum)
 @Model(core.class.Enum, core.class.Doc, DOMAIN_MODEL)
 export class TEnum extends TDoc implements Enum {
@@ -267,6 +271,9 @@ export class TAttribute extends TDoc implements AnyAttribute {
   required?: boolean
   showInForm?: boolean
   showInCreate?: boolean
+  visibleIf?: DocumentQuery<Doc>
+  formula?: string | null
+  identifierFormat?: IdentifierFormat | null
 }
 
 @Model(core.class.Type, core.class.Obj, DOMAIN_MODEL)
@@ -301,7 +308,7 @@ export class TTypeNumber extends TType {}
 @UX(core.string.Id)
 @Model(core.class.TypeIdentifier, core.class.Type)
 export class TTypeIdentifier extends TType {
-  of!: Ref<Sequence>
+  of?: Ref<CustomSequence>
 }
 
 @UX(core.string.BlobSize)
@@ -324,6 +331,7 @@ export class TTypeAccountUuid extends TType {}
 @Model(core.class.RefTo, core.class.Type)
 export class TRefTo extends TType implements RefTo<Doc> {
   to!: Ref<Class<Doc>>
+  filters?: string
 }
 
 @UX(core.string.Collection)
@@ -459,6 +467,7 @@ export class TClassCollaborators extends TDoc implements ClassCollaborators<Doc>
   fields!: (keyof Doc)[]
   provideSecurity?: boolean
   provideAttachedSecurity?: boolean
+  inheritAttachedTo?: boolean
 }
 
 @Model(core.class.Collaborator, core.class.Doc, DOMAIN_COLLABORATOR)

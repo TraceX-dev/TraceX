@@ -21,6 +21,7 @@ import core, {
   type Attribute,
   type BlobType,
   type Class,
+  ClassifierKind,
   type Doc,
   type Enum,
   generateId,
@@ -622,7 +623,7 @@ export class CardsProcessor {
   ): UnifiedDoc<Relation> {
     const otherCardField = metadata.field === 'docA' ? 'docB' : 'docA'
     const relation: UnifiedDoc<Relation> = {
-      _class: core.class.Relation,
+      _class: metadata.association,
       props: {
         _id: generateId<Relation>(),
         space: core.space.Model,
@@ -781,6 +782,9 @@ export class CardsProcessor {
       props: {
         _id: associationId,
         space: core.space.Model,
+        extends: core.class.Relation,
+        kind: ClassifierKind.CLASS,
+        label: core.string.Relation,
         classA: typeAId,
         classB: typeBId,
         nameA,

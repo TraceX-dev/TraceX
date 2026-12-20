@@ -23,6 +23,9 @@
 
   export let invite: UserMeetingInvite
 
+  // Knock: someone asks to enter MY office/meeting. Otherwise: someone invites me to join.
+  $: isKnock = invite.knock === true
+
   const dispatch = createEventDispatcher()
 
   let person: Person | undefined = undefined
@@ -73,7 +76,7 @@
         <span class="inviter-name">{formatName(person.name)}</span>
       </div>
     {:else}
-      <Label label={love.string.JoinMeeting} />
+      <Label label={isKnock ? love.string.KnockingLabel : love.string.JoinMeeting} />
     {/if}
     {#if timeLeft <= 10}
       <span class="timer urgent">{timeLeft}s</span>
@@ -81,7 +84,9 @@
   </div>
 
   <div class="popup-message">
-    {#if invite.meeting}
+    {#if isKnock}
+      <Label label={love.string.IsKnocking} params={{ name: person !== undefined ? formatName(person.name) : '' }} />
+    {:else if invite.meeting}
       <Label label={love.string.JoinMeeting} params={{ name: person?.name ?? '' }} />
     {:else}
       <Label label={love.string.InvitingYou} params={{ name: person?.name ?? '' }} />
@@ -89,8 +94,18 @@
   </div>
 
   <div class="popup-actions">
-    <ModernButton label={love.string.Join} kind={'primary'} size={'medium'} on:click={handleJoin} />
-    <ModernButton label={love.string.Reject} kind={'secondary'} size={'medium'} on:click={handleReject} />
+    <ModernButton
+      label={isKnock ? love.string.AdmitKnock : love.string.Join}
+      kind={'primary'}
+      size={'medium'}
+      on:click={handleJoin}
+    />
+    <ModernButton
+      label={isKnock ? love.string.DeclineKnock : love.string.Reject}
+      kind={'secondary'}
+      size={'medium'}
+      on:click={handleReject}
+    />
   </div>
 </div>
 

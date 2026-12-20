@@ -19,6 +19,7 @@ import { type Resources } from '@hcengineering/platform'
 import { getEventPopupPositionElement, type PopupAlignment } from '@hcengineering/ui'
 import { canCopyLink } from '@hcengineering/view'
 import { actionImpl } from './actionImpl'
+import ClassFilter from './components/filter/ClassFilter.svelte'
 import ActionsPopup from './components/ActionsPopup.svelte'
 import ArrayEditor from './components/ArrayEditor.svelte'
 import AssociationPresenter from './components/AssociationPresenter.svelte'
@@ -58,6 +59,7 @@ import MarkupEditorPopup from './components/MarkupEditorPopup.svelte'
 import MarkupPresenter from './components/MarkupPresenter.svelte'
 import Menu from './components/Menu.svelte'
 import NumberEditor from './components/NumberEditor.svelte'
+export { default as FieldVisibilityEditor } from './components/FieldVisibilityEditor.svelte'
 import NumberPresenter from './components/NumberPresenter.svelte'
 import ObjectIcon from './components/ObjectIcon.svelte'
 import ObjectMention from './components/ObjectMention.svelte'
@@ -196,6 +198,7 @@ export { default as StatusRefPresenter } from './components/status/StatusRefPres
 export { canArchiveSpace, canDeleteObject, canDeleteSpace, canEditSpace } from './visibilityTester'
 
 export * from './filter'
+export * from './reference-filters'
 export * from './relations'
 export * from './icons'
 export * from './middleware'
@@ -203,6 +206,7 @@ export * from './objectIterator'
 export * from './selection'
 export * from './status'
 export * from './utils'
+export * from './spaceLeave'
 export * from './permissions'
 export {
   buildModel,
@@ -271,6 +275,7 @@ function PositionElementAlignment (e?: Event): PopupAlignment | undefined {
 export default async (): Promise<Resources> => ({
   actionImpl,
   component: {
+    ClassFilter,
     FilterSummary,
     AddRelationPopup,
     ArrayFilter,
@@ -400,3 +405,5 @@ export default async (): Promise<Resources> => ({
 })
 
 export * from './tableSource'
+
+export { default as ReferenceFilters } from './components/filter/ReferenceFilters.svelte'

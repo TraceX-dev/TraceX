@@ -86,13 +86,16 @@ import {
   TAttributePermission,
   TModulePermissionGroup,
   TClassPermission,
+  TMemberManagedSpace,
   TPermission,
   TRole,
   TSpace,
   TSpaceType,
   TSpaceTypeDescriptor,
   TSystemSpace,
-  TTypedSpace
+  TTypedSpace,
+  TUserGroup,
+  TInviteAccess
 } from './security'
 import { defineSpaceType } from './spaceType'
 import { TDomainStatusPlaceholder, TStatus, TStatusCategory } from './status'
@@ -137,6 +140,9 @@ export function createModel (builder: Builder): void {
     TSpace,
     TSystemSpace,
     TTypedSpace,
+    TMemberManagedSpace,
+    TUserGroup,
+    TInviteAccess,
     TSpaceType,
     TSpaceTypeDescriptor,
     TRole,

@@ -13,18 +13,24 @@
 -->
 <script lang="ts">
   import card, { type MasterTag } from '@hcengineering/card'
-  import type { Ref } from '@hcengineering/core'
-  import { getDefinitionPackageProcessSlots, type DefinitionPackageDestination } from '@hcengineering/marketplace'
+  import core, { type Ref } from '@hcengineering/core'
+  import {
+    getDefinitionPackageProcessSlots,
+    TAG_PACKAGE_PARENT,
+    type DefinitionPackageDestination
+  } from '@hcengineering/marketplace'
   import type { IntlString } from '@hcengineering/platform'
   import presentation, { getClient } from '@hcengineering/presentation'
   import process, { type Process } from '@hcengineering/process'
-  import { Button, SelectPopup, eventToHTMLElement, showPopup } from '@hcengineering/ui'
+  import { Button, Label, SelectPopup, eventToHTMLElement, showPopup } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import ImportSlotsPopup from './ImportSlotsPopup.svelte'
 
   export let members: Process[]
   export let destinations: Record<string, DefinitionPackageDestination> = {}
   export let busy = false
+  export let tagParent = false
+  export let tagParentLocked = false
 
   const client = getClient()
   const dispatch = createEventDispatcher<{ change: Record<string, DefinitionPackageDestination> }>()
@@ -34,26 +40,31 @@
     dispatch('change', destinations)
   }
 
-  function destinationLabel (id: string): IntlString {
-    const target = destinations[id]
+  function destinationLabel (target: DefinitionPackageDestination | undefined): IntlString {
     return target === undefined
       ? presentation.string.NotSelected
       : (client.getModel().findObject<MasterTag>(target.masterTag)?.label ?? presentation.string.NotSelected)
   }
 
-  function selectDestination (member: Process, event: MouseEvent): void {
+  function selectDestination (id: string, event: MouseEvent): void {
     const model = client.getModel()
     const types = [...model.findAllSync(card.class.MasterTag, {}), ...model.findAllSync(card.class.Tag, {})]
     showPopup(
       SelectPopup,
       {
-        value: types.filter((type) => !type.hidden).map((type) => ({ id: type._id, label: type.label })),
+        value: types
+          .filter((type) => type.hidden !== true && (id !== TAG_PACKAGE_PARENT || type.removed !== true))
+          .map((type) => ({
+            id: type._id,
+            label: type.label,
+            isSelected: type._id === destinations[id]?.masterTag
+          })),
         searchable: true
       },
       eventToHTMLElement(event),
       (value: Ref<MasterTag> | undefined) => {
-        if (value != null && value !== destinations[member._id]?.masterTag) {
-          change(member._id, { masterTag: value, bindings: {} })
+        if (value != null && value !== destinations[id]?.masterTag) {
+          change(id, { masterTag: value, bindings: {} })
         }
       }
     )
@@ -77,14 +88,26 @@
   }
 </script>
 
+{#if tagParent}
+  <div class="destination flex-col flex-gap-3" data-id="package-tag-destination">
+    <span class="font-medium"><Label label={core.string.TargetClass} /></span>
+    <Button
+      kind="secondary"
+      label={destinationLabel(destinations[TAG_PACKAGE_PARENT])}
+      disabled={busy || tagParentLocked}
+      on:click={(event) => selectDestination(TAG_PACKAGE_PARENT, event)}
+    />
+  </div>
+{/if}
+
 {#each members as member (member._id)}
   <div class="destination flex-col flex-gap-3" data-id="package-process-destination">
     <span class="font-medium">{member.name}</span>
     <Button
       kind="secondary"
-      label={destinationLabel(member._id)}
+      label={destinationLabel(destinations[member._id])}
       disabled={busy}
-      on:click={(event) => selectDestination(member, event)}
+      on:click={(event) => selectDestination(member._id, event)}
     />
     {#if Object.keys(getDefinitionPackageProcessSlots(member, members)).length > 0}
       <Button

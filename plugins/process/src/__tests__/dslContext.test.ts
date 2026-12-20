@@ -13,9 +13,9 @@
 // limitations under the License.
 
 import { createDSLContext, parseDSLContext } from '../dslContext'
-import type { Class, Doc, Ref } from '@hcengineering/core'
+import type { Association, Class, Doc, Ref } from '@hcengineering/core'
 import type { ContextId } from '../index'
-import type { SelectedUserRequest } from '../types'
+import type { SelectedRelation, SelectedUserRequest } from '../types'
 
 describe('dslContext roundtrip', () => {
   test.each(['all', 'latest', 'effective'] as const)(
@@ -176,6 +176,39 @@ describe('dslContext roundtrip', () => {
     const parsed = parseDSLContext(createDSLContext(original))
 
     expect((parsed as any).sourceFunction?.props).toEqual(original.sourceFunction.props)
+  })
+
+  test('relation target attribute keeps 4-argument DSL format', () => {
+    const original: SelectedRelation = {
+      type: 'relation',
+      association: 'my.assoc' as Ref<Association>,
+      direction: 'B',
+      key: 'amount',
+      name: 'Line items'
+    }
+    const dsl = createDSLContext(original)
+    // eslint-disable-next-line no-template-curly-in-string
+    expect(dsl).toBe('${$relation(my.assoc,B,amount,Line items)}')
+    const parsed = parseDSLContext(dsl)
+    expect(parsed).toEqual(expect.objectContaining(original))
+    expect(parsed).not.toHaveProperty('relationAttr')
+  })
+
+  test('relation custom attribute roundtrips with relation flag', () => {
+    const original: SelectedRelation = {
+      type: 'relation',
+      association: 'my.assoc' as Ref<Association>,
+      direction: 'B',
+      key: 'weight',
+      name: 'Line items',
+      relationAttr: true,
+      fallbackValue: 0
+    }
+    const dsl = createDSLContext(original)
+    // eslint-disable-next-line no-template-curly-in-string
+    expect(dsl).toBe('${$relation(my.assoc,B,weight,Line items,relation)=>FALLBACK(0)}')
+    const parsed = parseDSLContext(dsl)
+    expect(parsed).toEqual(expect.objectContaining(original))
   })
 
   test('nested template with arrow inside should not split modifiers', () => {

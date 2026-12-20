@@ -171,8 +171,11 @@ export interface ProcessToDo extends ToDo {
   withRollback: boolean
 
   results?: UserResult[]
+  /** Context values submitted with the completion. Transient: the server merges them into the context. */
+  input?: Record<string, any>
   field?: string
   askRequired?: boolean
+  askAllFields?: boolean
   group?: string
   completionMode?: 'any' | 'all'
 }
@@ -226,6 +229,8 @@ export interface UserResult {
   name: string
   key?: string
   type: Type<any>
+  /** Defaults to true for existing results. */
+  required?: boolean
   selectionSpace?: string // Space reference or serialized process context
   excludeRelation?: SelectionRelation
 }
@@ -266,6 +271,8 @@ export interface ProcessFunction extends Doc {
   type: 'transform' | 'reduce' | 'context' | 'convert'
   of: Ref<Class<Doc>>
   to?: Ref<Class<Doc>>
+  /** Element type for conversions that consume a typed array. */
+  arrayElement?: Ref<Class<Doc>>
   editor?: AnyComponent
   editorProps?: Record<string, unknown>
   presenter?: AnyComponent
@@ -285,6 +292,7 @@ export * from './dslContext'
 export * from './errors'
 export type * from './types'
 export * from './utils'
+export * from './todo-input'
 export { compileProcessYaml, parseProcessImport, validateProcessYaml, ProcessAuthoringError } from './authoring'
 export type { AuthoringNativeDocument, ProcessAuthoringResult } from './authoring'
 export type { AuthoringDiagnostic, AuthoringValidation } from './authoring-validation'
@@ -448,6 +456,7 @@ export default plugin(processId, {
     EmptyRelatedObjectValue: '' as IntlString,
     RelatedObjectNotFound: '' as IntlString,
     RelationNotExists: '' as IntlString,
+    AggregateRequiresManyRelation: '' as IntlString,
     EmptyAttributeContextValue: '' as IntlString,
     ObjectNotFound: '' as IntlString,
     AttributeNotExists: '' as IntlString,
@@ -478,7 +487,18 @@ export default plugin(processId, {
     FirstMatchValue: '' as Ref<ProcessFunction>,
     Filter: '' as Ref<ProcessFunction>,
     ArrayLength: '' as Ref<ProcessFunction>,
+    ArraySum: '' as Ref<ProcessFunction>,
+    ArrayProduct: '' as Ref<ProcessFunction>,
+    ArrayMin: '' as Ref<ProcessFunction>,
+    ArrayMax: '' as Ref<ProcessFunction>,
+    ArrayAverage: '' as Ref<ProcessFunction>,
+    ArrayEarliest: '' as Ref<ProcessFunction>,
+    ArrayLatest: '' as Ref<ProcessFunction>,
+    ArrayAllTrue: '' as Ref<ProcessFunction>,
+    ArrayAnyTrue: '' as Ref<ProcessFunction>,
+    ArrayCountTrue: '' as Ref<ProcessFunction>,
     RelationCount: '' as Ref<ProcessFunction>,
+    RelationAggregate: '' as Ref<ProcessFunction>,
     FindObjects: '' as Ref<ProcessFunction>,
     FirstValue: '' as Ref<ProcessFunction>,
     LastValue: '' as Ref<ProcessFunction>,

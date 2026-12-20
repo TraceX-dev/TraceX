@@ -37,6 +37,8 @@ import {
   BroadcastMiddleware,
   ConfigurationMiddleware,
   ContextNameMiddleware,
+  createRelationValidationMiddlewares,
+  createGeneratedFieldMiddlewares,
   DBAdapterInitMiddleware,
   DBAdapterMiddleware,
   DomainFindMiddleware,
@@ -64,7 +66,9 @@ import {
   RankMiddleware,
   ReadOnlyMiddleware,
   SpacePermissionsMiddleware,
+  SpaceMembershipMiddleware,
   SpaceSecurityMiddleware,
+  SpaceSettingsMiddleware,
   VersioningMiddleware,
   TriggersMiddleware,
   TxMiddleware,
@@ -91,6 +95,8 @@ import {
 } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
+import { TxAuditMiddleware } from './tx-audit'
+import { userGroupAuditRules } from './user-group-audit'
 
 import { RatingMiddleware } from '@hcengineering/server-rating'
 
@@ -147,6 +153,8 @@ export function createServerPipeline (
     externalStorage: StorageAdapter
 
     queue?: PlatformQueue
+    /** Audit administrative changes of documents; needs an audit publisher (startAuditPublisher). */
+    audit?: boolean
 
     extraLogging?: boolean // If passed, will log every request/etc.
     pipelineContextVars?: Record<string, any>
@@ -157,6 +165,8 @@ export function createServerPipeline (
     const metricsCtx = opt.usePassedCtx === true ? ctx : metrics
     const wsMetrics = metricsCtx.newChild('🧲 session', {}, { span: false })
     const conf = getConfig(metrics, dbUrl, wsMetrics, opt, extensions)
+    const relationValidation = createRelationValidationMiddlewares()
+    const generatedFields = createGeneratedFieldMiddlewares()
 
     const middlewares: MiddlewareCreator[] = [
       ReadOnlyMiddleware.create,
@@ -169,10 +179,14 @@ export function createServerPipeline (
       ObjectProjectionMiddleware.create,
       PluginConfigurationMiddleware.create,
       PrivateMiddleware.create,
+      // Turns writes of Space.members into writes of directMembers: must stay above the space security and permission
+      // middlewares, so they see only the rewritten tx; members follow from the recompute trigger.
+      SpaceMembershipMiddleware.create,
       (ctx: MeasureContext, context: PipelineContext, next?: Middleware) =>
         SpaceSecurityMiddleware.create(opt.adapterSecurity ?? false, ctx, context, next),
       ObjectSecurityMiddleware.create, // Object-level access policies for user requests
       SpacePermissionsMiddleware.create,
+      SpaceSettingsMiddleware.create, // Who may change a space: its settings and members
       GuestPermissionsMiddleware.create,
       GuestPersonMiddleware.create, // Limit person listing for guests
       ConfigurationMiddleware.create,
@@ -185,6 +199,8 @@ export function createServerPipeline (
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       RatingMiddleware.create, // Rating editing restrictions
       TransientMiddleware.create,
+      generatedFields.generate,
+      relationValidation.validate,
       TxMiddleware.create, // Store tx into transaction domain
       ...(opt.disableTriggers === true ? [] : [TriggersMiddleware.create]),
       ...(opt.fulltextUrl !== undefined
@@ -202,7 +218,10 @@ export function createServerPipeline (
       QueryJoinMiddleware.create,
       LiveQueryMiddleware.create,
       DomainFindMiddleware.create,
+      ...(opt.audit === true ? [TxAuditMiddleware.create(userGroupAuditRules)] : []),
       DomainTxMiddleware.create,
+      generatedFields.afterWrite,
+      relationValidation.afterWrite,
       ...(opt.queue !== undefined ? [QueueMiddleware.create(opt.queue)] : []),
       DBAdapterInitMiddleware.create,
       ModelMiddleware.create(model),

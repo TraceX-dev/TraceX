@@ -70,9 +70,9 @@ The catalog is a discovery guide, not a duplicate API reference. Refer to the li
 | --- | --- |
 | [`Dropdown`](../src/components/Dropdown.svelte) | General dropdown selector and trigger. |
 | [`DropdownPopup`](../src/components/DropdownPopup.svelte) | Popup content used by a dropdown selector. |
-| [`DropdownLabels`](../src/components/DropdownLabels.svelte) | Dropdown for selecting label values. |
+| [`DropdownLabels`](../src/components/DropdownLabels.svelte) | Dropdown for selecting label values; custom trigger content receives the current `selected` value. |
 | [`DropdownLabelsPopup`](../src/components/DropdownLabelsPopup.svelte) | Popup used to choose label values. |
-| [`DropdownLabelsIntl`](../src/components/DropdownLabelsIntl.svelte) | Localized dropdown with typed scalar/multiselect events; empty-string and zero IDs are valid selections. |
+| [`DropdownLabelsIntl`](../src/components/DropdownLabelsIntl.svelte) | Localized dropdown with typed scalar/multiselect events and disabled options; empty-string and zero IDs are valid selections. |
 | [`DropdownLabelsPopupIntl`](../src/components/DropdownLabelsPopupIntl.svelte) | Localized label-selection popup. |
 | [`SelectPopup`](../src/components/SelectPopup.svelte) | Generic popup for choosing one of a set of items. |
 | [`ColorPopup`](../src/components/ColorPopup.svelte) | Popup for choosing a color. |
@@ -80,7 +80,8 @@ The catalog is a discovery guide, not a duplicate API reference. Refer to the li
 | [`Submenu`](../src/components/Submenu.svelte) | Nested menu section opened from a parent menu item. |
 | [`NestedMenu`](../src/components/NestedMenu.svelte) | Menu supporting hierarchical options. |
 | [`NestedDropdown`](../src/components/NestedDropdown.svelte) | Dropdown selector supporting hierarchical options. |
-| [`NestedSelectPopup`](../src/components/NestedSelectPopup.svelte) | Hierarchical item-selection popup. |
+| [`NestedSelectPopup`](../src/components/NestedSelectPopup.svelte) | Hierarchical item-selection popup; `withSelectAll` adds a bulk action to the search row for the displayed top-level items. |
+| [`SelectAllActions`](../src/components/SelectAllActions.svelte) | Single "Select all" / "Deselect all" action for multiselect popups and lists; fits the `extra` slot of `EditWithIcon`. |
 | [`FilterCategoryPopup`](../src/components/FilterCategoryPopup.svelte) | Popup for selecting or configuring a filter category. |
 | [`Chip`](../src/components/Chip.svelte) | Compact representation of a selected value, tag, or filter. |
 
@@ -129,7 +130,7 @@ The catalog is a discovery guide, not a duplicate API reference. Refer to the li
 
 | Component | Purpose |
 | --- | --- |
-| [`Dialog`](../src/components/Dialog.svelte) | Standard dialog content and layout, optional width/height, and wrapping footer actions. |
+| [`Dialog`](../src/components/Dialog.svelte) | Standard dialog layout with optional width/height, wrapping footer actions, and opt-in scrollable content that keeps header and footer visible. |
 | [`ModernDialog`](../src/components/ModernDialog.svelte) | Dialog variant for the modern visual language. |
 | [`Modal`](../src/components/Modal.svelte) | Modal overlay container that blocks interaction with underlying content. |
 | [`Popup`](../src/components/Popup.svelte) | General anchored or contextual popup. |

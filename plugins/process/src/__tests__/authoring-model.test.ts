@@ -238,7 +238,10 @@ describe('full model YAML', () => {
         space: core.space.Model,
         title: 'old-context',
         relation: '${$relation(old-association,B,old-field,Steps)=>SOURCE(All)}',
+        relationAttr: '${$relation(old-association,B,old-field,Steps,relation)=>SOURCE(All)}',
         count: '${=>RelationCount(association="old-association",direction="B",name="old-context")}',
+        aggregate:
+          '${=>RelationAggregate(association="old-association",direction="B",name="old-context",aggregate="sum",leftSource="target",leftKey="old-field",operator="multiply",rightSource="relation",rightKey="old-result")}',
         role: '${=>RoleContext(role="old-role")}',
         nested: '${@old-field.old-result}',
         request: '${$userRequest(old-context,old-field,old-class)}',
@@ -262,7 +265,11 @@ describe('full model YAML', () => {
     expect(result.choices).toEqual({ enumValues: ['old-context'] })
     expect(result.plain).toEqual({ 'new-field': 'old-context' })
     expect(result.relation).toBe('${$relation(new-association,B,new-field,Steps)=>SOURCE(All)}')
+    expect(result.relationAttr).toBe('${$relation(new-association,B,new-field,Steps,relation)=>SOURCE(All)}')
     expect(result.count).toBe('${=>RelationCount(association="new-association",direction="B",name="old-context")}')
+    expect(result.aggregate).toBe(
+      '${=>RelationAggregate(association="new-association",direction="B",name="old-context",aggregate="sum",leftSource="target",leftKey="new-field",operator="multiply",rightSource="relation",rightKey="new-result")}'
+    )
     expect(result.role).toBe('${=>RoleContext(role="new-role")}')
     expect(result.nested).toBe('${@new-field.new-result}')
     expect(result.request).toBe('${$userRequest(new-context,new-field,new-class)}')

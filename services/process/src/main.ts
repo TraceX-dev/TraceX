@@ -30,7 +30,6 @@ import core, {
   TxUpdateDoc,
   WorkspaceUuid
 } from '@hcengineering/core'
-import { getPlatformQueue } from '@hcengineering/kafka'
 import { getResource } from '@hcengineering/platform'
 import process, {
   ContextId,
@@ -38,6 +37,7 @@ import process, {
   ExecutionError,
   ExecutionLogAction,
   ExecutionStatus,
+  getToDoInputTransitions,
   isUpdateTx,
   MethodParams,
   parseContext,
@@ -45,6 +45,7 @@ import process, {
   processError,
   ProcessError,
   ProcessToDo,
+  splitToDoInput,
   State,
   Step,
   Transition,
@@ -63,8 +64,8 @@ import serverProcess, {
 import { getContextValue } from '@hcengineering/server-process-resources'
 import { createCollaboratorClient } from './collaborator'
 import { isError } from './errors'
-import { getClient, releaseClient, SERVICE_NAME } from './utils'
-import config from './config'
+import { getQueue } from './queue'
+import { getClient, releaseClient } from './utils'
 import { instrumentClient, type ProcessMeasurements } from './telemetry'
 import { copyExecutionReason, createExecutionDiagnostics, saveExecutionDiagnostics } from './diagnostics'
 
@@ -283,7 +284,7 @@ async function checkToDoResult (control: ProcessControl, record: ProcessMessage,
   const todo = record.context.todo as ProcessToDo
   if (todo === undefined) return
   if (todo.results == null) return
-  const results = todo.results.filter((it) => it.key != null)
+  const results = todo.results.filter((it) => it.key != null && execution.context[it._id] !== undefined)
   if (results.length === 0) return
   const res = await executeResultSet(control, results, execution)
   if (!isError(res)) {
@@ -353,8 +354,30 @@ async function executeResultSet (
   }
 }
 
+/** Merges the requested values submitted with a task completion (`todoInput`) into the execution context. */
+async function applyToDoInput (control: ProcessControl, record: ProcessMessage, execution: Execution): Promise<void> {
+  if (!record.event.includes(process.trigger.OnToDoClose)) return
+  const todo = record.context.todo as ProcessToDo | undefined
+  const input: unknown = record.context.todoInput
+  if (todo === undefined || input == null || todo.execution !== execution._id) return
+  const transitions = getToDoInputTransitions(control.client.getModel(), execution, todo)
+  // Every value is checked by itself.
+  const { values, rejected } = splitToDoInput(input, todo, transitions)
+  if (rejected.length > 0) {
+    control.ctx.warn('Task input is partly ignored: some values are not requested', {
+      todo: todo._id,
+      execution: execution._id,
+      keys: rejected
+    })
+  }
+  if (Object.keys(values).length === 0) return
+  execution.context = { ...execution.context, ...values }
+  await control.client.update(execution, { context: execution.context })
+}
+
 async function processExecution (control: ProcessControl, record: ProcessMessage, execution: Execution): Promise<void> {
   if (isActiveExecution(execution, record.event)) {
+    await applyToDoInput(control, record, execution)
     await checkToDoResult(control, record, execution)
     const transition = await control.ctx.with(
       'process.find-transition',
@@ -731,8 +754,7 @@ async function setNextTimers (control: ProcessControl, execution: Execution): Pr
 
 async function cleanTimers (control: ProcessControl, execution: Execution): Promise<void> {
   try {
-    const queue = getPlatformQueue(SERVICE_NAME, config.QueueRegion)
-    const producer = queue.getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
+    const producer = getQueue().getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
     await producer.send(control.ctx, control.workspace, [
       {
         type: 'cancel',
@@ -749,8 +771,7 @@ async function setTimer (control: ProcessControl, execution: Execution, transiti
   const targetDate: number = filled.value
   if (targetDate === undefined || typeof targetDate !== 'number' || targetDate === 0 || Number.isNaN(targetDate)) return
   try {
-    const queue = getPlatformQueue(SERVICE_NAME, config.QueueRegion)
-    const producer = queue.getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
+    const producer = getQueue().getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
 
     const data: ProcessMessage = {
       _id: `${execution._id}_${transition._id}`,

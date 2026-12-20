@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import core, { DocumentQuery, WithLookup } from '@hcengineering/core'
+  import core, { Association, DocumentQuery, WithLookup } from '@hcengineering/core'
   import { createQuery } from '@hcengineering/presentation'
   import { ButtonIcon, showPopup, closeTooltip } from '@hcengineering/ui'
   import { ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
@@ -33,6 +33,7 @@
   export let preference: ViewletPreference | undefined = undefined
   export let loading = true
   export let disabled: boolean = false
+  export let association: Association | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -42,7 +43,7 @@
   function clickHandler (): void {
     pressed = true
     closeTooltip()
-    showPopup(ViewletSetting, { viewlet }, btn, () => {
+    showPopup(ViewletSetting, { viewlet, association }, btn, () => {
       pressed = false
     })
   }

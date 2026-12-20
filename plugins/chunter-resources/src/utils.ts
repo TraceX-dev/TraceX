@@ -28,6 +28,7 @@ import {
   defaultDiscussionVisibilityLevels,
   type DirectMessage,
   type Discussion,
+  DiscussionStatus,
   ensureObjectCollaborator,
   getDiscussionTitle,
   type ThreadMessage
@@ -66,7 +67,13 @@ import {
 import { type Asset, getMetadata, translate } from '@hcengineering/platform'
 import { MessageBox, getClient } from '@hcengineering/presentation'
 import { type AnySvelteComponent, languageStore, showPopup } from '@hcengineering/ui'
-import { classIcon, getDocLinkTitle, getDocTitle } from '@hcengineering/view-resources'
+import {
+  classIcon,
+  confirmLeaveSpace,
+  decideLeaveSpace,
+  getDocLinkTitle,
+  getDocTitle
+} from '@hcengineering/view-resources'
 import type { ApplicationNotificationState } from '@hcengineering/workbench'
 import { derived, get, type Readable, type Unsubscriber, writable } from 'svelte/store'
 
@@ -250,9 +257,24 @@ export async function setDiscussionVisibility (discussion: Discussion, visibilit
   }
 }
 
-export async function setDiscussionResolved (discussion: Discussion, resolved: boolean): Promise<void> {
-  if (discussion.resolved === resolved) return
-  await getClient().update(discussion, { resolved })
+// Readers may write (the server allows it to users), so any user who sees the discussion marks it as waiting.
+export function canSetDiscussionWaiting (): boolean {
+  return hasAccountRole(getCurrentAccount(), AccountRole.User)
+}
+
+/**
+ * Resolving and reopening are for managers; marking as waiting and clearing it are open to every user.
+ */
+export function canSetDiscussionStatus (discussion: Discussion, status: DiscussionStatus): boolean {
+  const waitingChange =
+    (discussion.status === DiscussionStatus.Open && status === DiscussionStatus.Waiting) ||
+    (discussion.status === DiscussionStatus.Waiting && status === DiscussionStatus.Open)
+  return waitingChange ? canSetDiscussionWaiting() : canManageDiscussion(discussion)
+}
+
+export async function setDiscussionStatus (discussion: Discussion, status: DiscussionStatus): Promise<void> {
+  if (discussion.status === status || !canSetDiscussionStatus(discussion, status)) return
+  await getClient().update(discussion, { status })
 }
 
 // The discussion is created from a default discussion still configured for its owner class.
@@ -669,8 +691,12 @@ export async function leaveChannelAction (
   if (channel === undefined) {
     return
   }
+  const decision = await decideLeaveSpace(channel)
+  if (!decision.leave) return
 
   await leaveChannel(channel, getCurrentAccount().uuid)
+  // A member through bound groups keeps the channel: keep it in the navigator as well.
+  if (decision.keepsAccess) return
   await client.remove(context)
   await resetChunterLocIfEqual(channel._id, channel._class, channel)
 }
@@ -686,6 +712,7 @@ export async function removeChannelAction (context?: DocNotifyContext, _?: Event
 
   if (hierarchy.isDerived(objectClass, chunter.class.Channel)) {
     const channel = await client.findOne(chunter.class.Channel, { _id: objectId as Ref<Channel>, space: objectSpace })
+    if (channel !== undefined && !(await confirmLeaveSpace(channel))) return
     await leaveChannel(channel, getCurrentAccount().uuid)
     await client.remove(context)
   } else {

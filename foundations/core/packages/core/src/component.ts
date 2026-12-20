@@ -67,6 +67,9 @@ import type {
   Type,
   TypeAny,
   TypedSpace,
+  MemberManagedSpace,
+  UserGroup,
+  InviteAccess,
   UserStatus,
   Version
 } from './classes'
@@ -186,6 +189,8 @@ export default plugin(coreId, {
     CustomSequence: '' as Ref<Class<CustomSequence>>,
     ClassCollaborators: '' as Ref<Class<ClassCollaborators<Doc>>>,
     Collaborator: '' as Ref<Class<Collaborator>>,
+    UserGroup: '' as Ref<Class<UserGroup>>,
+    InviteAccess: '' as Ref<Class<InviteAccess>>,
     ModulePermissionGroup: '' as Ref<Class<ModulePermissionGroup>>
   },
   icon: {
@@ -213,7 +218,8 @@ export default plugin(coreId, {
     TransientTTL: '' as Ref<Class<TransientTTL>>,
     AccessControlled: '' as Ref<Mixin<AccessControlled>>,
     ClassAccessPolicy: '' as Ref<Mixin<ClassAccessPolicy>>,
-    AccessParent: '' as Ref<Mixin<AccessParent>>
+    AccessParent: '' as Ref<Mixin<AccessParent>>,
+    MemberManagedSpace: '' as Ref<Mixin<MemberManagedSpace>>
   },
   space: {
     Tx: '' as Ref<Space>,
@@ -222,7 +228,9 @@ export default plugin(coreId, {
     Space: '' as Ref<TypedSpace>,
     Configuration: '' as Ref<Space>,
     Workspace: '' as Ref<Space>,
-    Domain: '' as Ref<Space>
+    Domain: '' as Ref<Space>,
+    /** Holds user groups. A system space that guests can not read (see `guestHiddenSpaces`). */
+    UserGroups: '' as Ref<Space>
   },
   employee: {
     System: '' as Ref<any> // An system employee reference.
@@ -309,6 +317,10 @@ export default plugin(coreId, {
     AutoJoinDescr: '' as IntlString,
     AutoJoinGuests: '' as IntlString,
     AutoJoinGuestsDescr: '' as IntlString,
+    UserGroup: '' as IntlString,
+    UserGroups: '' as IntlString,
+    NumberUserGroups: '' as IntlString,
+    DirectMembers: '' as IntlString,
     RBAC: '' as IntlString,
     RBACDescr: '' as IntlString,
     Version: '' as IntlString

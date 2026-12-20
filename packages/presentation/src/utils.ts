@@ -15,6 +15,7 @@
 // limitations under the License.
 //
 
+import { Analytics } from '@hcengineering/analytics'
 import core, {
   type Account,
   type AnyAttribute,
@@ -55,13 +56,21 @@ import core, {
 } from '@hcengineering/core'
 import { getMetadata, getResource } from '@hcengineering/platform'
 import { LiveQuery as LQ } from '@hcengineering/query'
-import { type AnyComponent, type AnySvelteComponent, getRawCurrentLocation, workspaceId } from '@hcengineering/ui'
+import {
+  type AnyComponent,
+  type AnySvelteComponent,
+  type DocScope,
+  getDocScope,
+  getRawCurrentLocation,
+  workspaceId
+} from '@hcengineering/ui'
 import view, { type AttributeCategory, type AttributeEditor } from '@hcengineering/view'
 import { deepEqual } from 'fast-equals'
 import { onDestroy } from 'svelte'
 import { get, writable } from 'svelte/store'
 
 import { type KeyedAttribute } from '..'
+import { isDocScopeQuery, narrowQueryByDocScope } from './doc-scope'
 import { OptimizeQueryMiddleware, type PresentationPipeline, PresentationPipelineImpl } from './pipeline'
 import plugin, { type ClientHook } from './plugin'
 import { pendingCreatedDocs, UIClient } from './ui-client'
@@ -238,14 +247,18 @@ class ClientHookImpl implements Client {
  */
 export async function setClient (_client: Client): Promise<void> {
   pendingCreatedDocs.set({})
-  if (liveQuery !== undefined) {
-    await liveQuery.close()
+  // Close exactly the instances that are current now: the globals may be replaced while we await.
+  const oldLiveQuery = liveQuery
+  const oldRawLiveQuery = rawLiveQuery
+  const oldPipeline = pipeline
+  if (oldLiveQuery !== undefined) {
+    await oldLiveQuery.close()
   }
-  if (rawLiveQuery !== undefined) {
-    await rawLiveQuery.close()
+  if (oldRawLiveQuery !== undefined) {
+    await oldRawLiveQuery.close()
   }
-  if (pipeline !== undefined) {
-    await pipeline.close()
+  if (oldPipeline !== undefined) {
+    await oldPipeline.close()
   }
 
   const hook = getMetadata(plugin.metadata.ClientHook)
@@ -254,7 +267,7 @@ export async function setClient (_client: Client): Promise<void> {
     _client = new ClientHookImpl(_client, hook)
   }
 
-  const needRefresh = liveQuery !== undefined
+  const needRefresh = oldLiveQuery !== undefined
   rawLiveQuery = new LQ(_client)
 
   const factories = await _client.findAll(plugin.class.PresentationMiddlewareFactory, {})
@@ -330,8 +343,12 @@ export async function refreshClient (clean: boolean, lastReconnectGapMs: number 
  * @public
  */
 export async function purgeClient (): Promise<void> {
-  await liveQuery?.close()
-  await pipeline?.close()
+  // Capture before awaiting: a concurrent setClient() (e.g. a connect() started while a disconnect()
+  // is still purging) may install new instances, and those must not be closed here.
+  const currentLiveQuery = liveQuery
+  const currentPipeline = pipeline
+  await currentLiveQuery?.close()
+  await currentPipeline?.close()
 }
 
 /**
@@ -354,14 +371,30 @@ export class LiveQuery {
   private reqId = 0
   unsubscribe: () => void = () => {}
   clientRecreated = false
+  private docScope: DocScope | undefined
 
   constructor (noDestroy: boolean = false) {
     if (!noDestroy) {
+      const unsubscribeScope = getDocScope()?.subscribe((scope) => {
+        this.setDocScope(scope)
+      })
       onDestroy(() => {
+        unsubscribeScope?.()
         this.unsubscribe()
       })
     } else {
       globalQueries.push(this)
+    }
+  }
+
+  private setDocScope (scope: DocScope | undefined): void {
+    const changed = !deepEqual(scope, this.docScope)
+    this.docScope = scope
+    if (!changed || this.oldClass === undefined || this.oldQuery === undefined || this.oldCallback === undefined) {
+      return
+    }
+    if (pipeline !== undefined && isDocScopeQuery(client.getHierarchy(), this.oldClass, this.oldQuery)) {
+      this.doQuery(++this.reqId, this.oldClass, this.oldQuery, this.oldCallback, this.oldOptions)
     }
   }
 
@@ -409,7 +442,48 @@ export class LiveQuery {
 
       return
     }
-    const piplineQuery = pipeline.subscribe(_class, query, options, () => {
+    const scope = this.docScope
+    if (scope === undefined || !isDocScopeQuery(client.getHierarchy(), _class, query)) {
+      this.subscribeQuery(id, _class, query, query, callback, options)
+      return
+    }
+
+    // Resolved asynchronously: keep the request, so it can be refreshed or cancelled meanwhile
+    this.unsubscribe()
+    this.oldCallback = callback
+    this.oldClass = _class
+    this.oldOptions = options
+    this.oldQuery = query
+    this.unsubscribe = () => {
+      this.reqId++
+      this.oldCallback = undefined
+      this.oldClass = undefined
+      this.oldOptions = undefined
+      this.oldQuery = undefined
+      this.unsubscribe = () => {}
+    }
+    void narrowQueryByDocScope(client, scope, query)
+      .catch((err) => {
+        Analytics.handleError(err)
+        return query
+      })
+      .then((narrowed) => {
+        if (id !== this.reqId) return
+        this.unsubscribe = () => {}
+        this.subscribeQuery(id, _class, query, narrowed, callback, options)
+      })
+  }
+
+  // `query` is the requested one, `effectiveQuery` is the subscribed one (narrowed by the scope)
+  private subscribeQuery<T extends Doc>(
+    id: number,
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    effectiveQuery: DocumentQuery<T>,
+    callback: (result: FindResult<T>) => void | Promise<void>,
+    options: FindOptions<T> | undefined
+  ): void {
+    const piplineQuery = pipeline.subscribe(_class, effectiveQuery, options, () => {
       // Refresh query if pipeline decide it is required.
       this.refreshClient()
     })
@@ -429,7 +503,7 @@ export class LiveQuery {
 
     const unsub = liveQuery.query(
       _class,
-      query,
+      effectiveQuery,
       (result) => {
         // If we have one more request after this one, no need to do something.
         if (id === this.reqId) {

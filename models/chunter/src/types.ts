@@ -22,7 +22,6 @@ import {
   Model,
   Prop,
   TypeAccountUuid,
-  TypeBoolean,
   TypeMarkup,
   TypeRef,
   TypeString,
@@ -40,6 +39,7 @@ import type {
   ObjectChatPanel,
   DefaultDiscussion,
   Discussion,
+  DiscussionStatus,
   ThreadMessage
 } from '@hcengineering/chunter'
 import {
@@ -95,10 +95,10 @@ export class TDiscussion extends TAttachedDoc implements Discussion {
   @Index(IndexKind.FullText)
     name?: string
 
-  // Changed only through the resolve/reopen actions.
-  @Prop(TypeBoolean(), chunter.string.Resolved)
+  // Changed only through the status actions.
+  @Prop(TypeString(), core.string.Status)
   @Hidden()
-    resolved!: boolean
+    status!: DiscussionStatus
 
   @Prop(ArrOf(TypeAccountUuid()), core.string.Members)
     members!: AccountUuid[]

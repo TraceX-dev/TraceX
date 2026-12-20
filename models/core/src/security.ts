@@ -17,6 +17,7 @@
 import {
   DOMAIN_MODEL,
   DOMAIN_SPACE,
+  DOMAIN_USER_GROUP,
   IndexKind,
   type ModulePermissionGroup,
   type AccountRole,
@@ -26,6 +27,7 @@ import {
   type Class,
   type ClassPermission,
   type GuestAssigneePolicy,
+  type MemberManagedSpace,
   type CollectionSize,
   type Doc,
   type Permission,
@@ -37,7 +39,9 @@ import {
   type SpaceTypeDescriptor,
   type Tx,
   type TxAccessLevel,
-  type TypedSpace
+  type TypedSpace,
+  type UserGroup,
+  type InviteAccess
 } from '@hcengineering/core'
 import {
   ArrOf,
@@ -89,6 +93,37 @@ export class TSpace extends TDoc implements Space {
 
   @Prop(ArrOf(TypeString()), core.string.AutoJoinGuests)
     autoJoinForRoles?: AccountRole[]
+
+  // Sources of `members`, kept in sync by the server; edited through the members UI, not as plain attributes.
+  @Prop(ArrOf(TypeAccountUuid()), core.string.DirectMembers)
+  @Hidden()
+    directMembers?: AccountUuid[]
+
+  @Prop(ArrOf(TypeRef(core.class.UserGroup)), core.string.UserGroups)
+  @Index(IndexKind.Indexed)
+  @Hidden()
+    groups?: Ref<UserGroup>[]
+}
+
+@Model(core.class.UserGroup, core.class.Doc, DOMAIN_USER_GROUP)
+@UX(core.string.UserGroup, undefined, undefined, 'name')
+export class TUserGroup extends TDoc implements UserGroup {
+  // Not full-text indexed: groups are searched by name in Access control only, and guests must not find them.
+  @Prop(TypeString(), core.string.Name)
+    name!: string
+
+  @Prop(TypeString(), core.string.Description)
+    description?: string
+
+  @Prop(ArrOf(TypeAccountUuid()), core.string.Members)
+  @Index(IndexKind.Indexed)
+    members!: AccountUuid[]
+}
+
+@Model(core.class.InviteAccess, core.class.Doc, DOMAIN_USER_GROUP)
+export class TInviteAccess extends TDoc implements InviteAccess {
+  @Prop(ArrOf(TypeRef(core.class.UserGroup)), core.string.UserGroups)
+    groups!: Ref<UserGroup>[]
 }
 
 @Model(core.class.SystemSpace, core.class.Space)
@@ -224,6 +259,12 @@ export class TClassPermission extends TPermission implements ClassPermission {
 @UX(getEmbeddedLabel("All spaces' type")) // TODO: add icon?
 export class TSpacesTypeData extends TSpace implements RolesAssignment {
   [key: Ref<Role>]: AccountUuid[]
+}
+
+// Declared on a class of spaces (e.g. direct messages by the chunter model), read by SpaceSettingsMiddleware.
+@Mixin(core.mixin.MemberManagedSpace, core.class.Class)
+export class TMemberManagedSpace extends TClass implements MemberManagedSpace {
+  managedByMembers!: boolean
 }
 
 @Mixin(core.mixin.TxAccessLevel, core.class.Class)

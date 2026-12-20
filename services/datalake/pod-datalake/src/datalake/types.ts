@@ -70,13 +70,20 @@ export interface Datalake {
     body: Buffer | Readable,
     options: Omit<BlobHead, 'name' | 'etag'>
   ) => Promise<BlobHead>
-  create: (ctx: MeasureContext, workspace: WorkspaceUuid, name: string, filename: string) => Promise<BlobHead | null>
+  create: (
+    ctx: MeasureContext,
+    workspace: WorkspaceUuid,
+    name: string,
+    filename: string,
+    location?: Location
+  ) => Promise<BlobHead | null>
 
   getMeta: (ctx: MeasureContext, workspace: WorkspaceUuid, name: string) => Promise<Record<string, any> | null>
   setMeta: (ctx: MeasureContext, workspace: WorkspaceUuid, name: string, meta: Record<string, any>) => Promise<void>
 
   setParent: (ctx: MeasureContext, workspace: WorkspaceUuid, name: string, parent: string | null) => Promise<void>
-  selectStorage: (ctx: MeasureContext, workspace: WorkspaceUuid) => Promise<BlobStorage>
+  selectStorage: (ctx: MeasureContext, workspace: WorkspaceUuid, location?: Location) => Promise<BlobStorage>
+  supportsLocation: (location: Location) => boolean
 
   getWorkspaceStats: (ctx: MeasureContext, workspace: WorkspaceUuid) => Promise<WorkspaceStatsResult>
 }

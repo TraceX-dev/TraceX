@@ -14,7 +14,15 @@
 //
 
 import contact from '@hcengineering/contact'
-import { AccountRole, OWNER_AUDIT_EVENTS, isOwnerAuditEventName, type OwnerAuditEventName } from '@hcengineering/core'
+import core, {
+  AccountRole,
+  OWNER_AUDIT_EVENTS,
+  isOwnerAuditEventName,
+  type Class,
+  type Doc,
+  type OwnerAuditEventName,
+  type Ref
+} from '@hcengineering/core'
 import type { WorkspaceAuditEvent } from '@hcengineering/account-client'
 import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
 import { StateType, type DropdownIntlItem } from '@hcengineering/ui'
@@ -39,6 +47,11 @@ export const AUDIT_EVENT_LABELS: Record<OwnerAuditEventName, IntlString> = {
   'workspace.guests.readonly.change': setting.string.ReadOnlyGuestAccessChanged,
   'workspace.guests.signup.change': setting.string.GuestSignUpPolicyChanged,
   'workspace.password.policy.change': setting.string.PasswordPolicyChanged,
+  'workspace.user-group.bindings.change': setting.string.SpaceUserGroupsChanged,
+  'workspace.user-group.create': setting.string.UserGroupCreated,
+  'workspace.user-group.delete': setting.string.UserGroupDeleted,
+  'workspace.user-group.members.change': setting.string.UserGroupMembersChanged,
+  'workspace.user-group.rename': setting.string.UserGroupRenamed,
   'integration.create': setting.string.IntegrationCreated,
   'integration.update': setting.string.IntegrationUpdated,
   'integration.delete': setting.string.IntegrationDeleted,
@@ -48,7 +61,11 @@ export const AUDIT_EVENT_LABELS: Record<OwnerAuditEventName, IntlString> = {
   'integration.secret.read': setting.string.IntegrationSecretAccessed,
   'account.api-key.create': setting.string.ApiKeyCreated,
   'account.api-key.revoke': setting.string.ApiKeyRevoked,
-  'account.guest.login': setting.string.GuestLoggedIn
+  'account.guest.login': setting.string.GuestLoggedIn,
+  'workspace.data.export': setting.string.DataExported,
+  'workspace.data.transfer': setting.string.DataTransferred,
+  'workspace.backup.download': setting.string.BackupDownloaded,
+  'document.export': setting.string.DocumentExported
 }
 
 export const AUDIT_EVENT_ITEMS: DropdownIntlItem[] = OWNER_AUDIT_EVENTS.map((id) => ({
@@ -76,13 +93,28 @@ export const AUDIT_ATTRIBUTE_LABELS: Record<string, IntlString> = {
   targetRole: setting.string.NewRole,
   permission: setting.string.Permission,
   accountIds: setting.string.AffectedAccounts,
+  groupName: core.string.UserGroup,
+  previousGroupName: setting.string.PreviousGroupName,
+  spaceName: core.string.Space,
+  addedAccounts: setting.string.AddedAccounts,
+  removedAccounts: setting.string.RemovedAccounts,
+  addedGroups: setting.string.AddedGroups,
+  removedGroups: setting.string.RemovedGroups,
   region: setting.string.Region,
   autoJoin: setting.string.AutomaticJoin,
   isShareLink: setting.string.ShareLink,
   readOnlyGuestsAllowed: setting.string.ReadOnlyGuestsAllowed,
   guestSignUpAllowed: setting.string.GuestSignUpAllowed,
   days: setting.string.PasswordAgeDays,
-  kind: setting.string.IntegrationKind
+  kind: setting.string.IntegrationKind,
+  format: setting.string.ExportFormat,
+  objectClass: setting.string.ObjectType,
+  direction: setting.string.TransferDirection,
+  sourceWorkspaceUuid: setting.string.SourceWorkspace,
+  targetWorkspaceUuid: setting.string.TargetWorkspace,
+  exportedCount: setting.string.ExportedDocuments,
+  includeAttachments: setting.string.AttachmentsIncluded,
+  fileName: setting.string.FileName
 }
 
 export function getAuditEventLabel (event: string): IntlString {
@@ -94,6 +126,37 @@ export function getAuditTarget (event: WorkspaceAuditEvent): string | undefined 
   const identity = event.targetType === 'account' || event.targetType === 'person' ? event.targetId : undefined
   const target = targetAccountUuid ?? targetPersonUuid ?? subjectAccountUuid ?? identity
   return typeof target === 'string' ? target : undefined
+}
+
+export function getAuditTargetName (event: WorkspaceAuditEvent): string | undefined {
+  const { groupName, spaceName } = event.attributes
+  if (event.targetType === 'user-group' && typeof groupName === 'string') return groupName
+  if (event.targetType === 'space' && typeof spaceName === 'string') return spaceName
+  return undefined
+}
+
+/** Class label for an exported object type; the stored ref is kept when the class is not in this model. */
+export function getAuditClassLabel (
+  objectClass: string,
+  findClass: (_class: Ref<Class<Doc>>) => { label: IntlString } | undefined
+): IntlString {
+  try {
+    return findClass(objectClass as Ref<Class<Doc>>)?.label ?? getEmbeddedLabel(objectClass)
+  } catch {
+    return getEmbeddedLabel(objectClass)
+  }
+}
+
+/** Readable transfer direction; unknown future values are shown as stored. */
+export function getAuditDirectionLabel (direction: string): IntlString {
+  switch (direction) {
+    case 'outgoing':
+      return setting.string.TransferOutgoing
+    case 'incoming':
+      return setting.string.TransferIncoming
+    default:
+      return getEmbeddedLabel(direction)
+  }
 }
 
 /** Keep stored role values readable without guessing a role for unknown future values. */

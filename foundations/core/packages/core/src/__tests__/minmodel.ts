@@ -1,5 +1,6 @@
 //
 // Copyright © 2020 Anticrm Platform Contributors.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -264,7 +265,7 @@ export function genMinModel (): TxCUD<Doc>[] {
   txes.push(
     createClass(core.class.Association, {
       label: 'Association' as IntlString,
-      extends: core.class.Doc,
+      extends: core.class.Class,
       kind: ClassifierKind.CLASS,
       domain: DOMAIN_MODEL
     })
@@ -272,6 +273,9 @@ export function genMinModel (): TxCUD<Doc>[] {
 
   txes.push(
     createDoc(core.class.Association, {
+      label: 'my-assoc' as IntlString,
+      extends: core.class.Relation,
+      kind: ClassifierKind.CLASS,
       nameA: 'my-assoc',
       nameB: 'my-assoc',
       classA: test.class.TestComment,

@@ -31,6 +31,7 @@ import core, {
   generateId,
   getGuestReadCollaboratorTargets,
   getObjectValue,
+  isAttributeVisible,
   isSpaceReadableByGuest,
   makeDocCollabId,
   matchQuery,
@@ -470,7 +471,10 @@ export function RequiredFieldsFilledCheck (
     card = hierarchy.as(card, _process.masterTag)
   }
 
-  const missing = attributes.filter(([key, attr]) => !isRequiredValueFilled(getObjectValue(key, card), attr))
+  const missing = attributes.filter(
+    ([key, attr]) =>
+      isAttributeVisible(hierarchy, attr, card) && !isRequiredValueFilled(getObjectValue(key, card), attr)
+  )
   if (missing.length > 0) {
     reportProcessDiagnostic(control, {
       code: 'required-fields',
@@ -518,9 +522,9 @@ export async function AddRelation (
     const exists = await control.client.findOne(core.class.Relation, { docA, docB, association })
     if (exists !== undefined) continue
     const _id = generateId<Relation>()
-    const resTx = control.client.txFactory.createTxCreateDoc(core.class.Relation, core.space.Workspace, data, _id)
+    const resTx = control.client.txFactory.createTxCreateDoc<Relation>(association, core.space.Workspace, data, _id)
     res.push(resTx)
-    rollback.push(control.client.txFactory.createTxRemoveDoc(core.class.Relation, core.space.Workspace, _id))
+    rollback.push(control.client.txFactory.createTxRemoveDoc<Relation>(association, core.space.Workspace, _id))
     context.push({
       _id,
       value: TxProcessor.createDoc2Doc(resTx, true)
@@ -763,8 +767,10 @@ export async function CreateNewVersion (
 
   for (const relation of relationsA) {
     if (config.excludedRelations?.includes(`${relation.association}_b`) === true) continue
+    const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = relation
     txes.push(
-      control.client.txFactory.createTxCreateDoc(core.class.Relation, core.space.Workspace, {
+      control.client.txFactory.createTxCreateDoc<Relation>(relation.association, core.space.Workspace, {
+        ...relProps,
         docA: targetId,
         docB: relation.docB,
         association: relation.association
@@ -773,8 +779,10 @@ export async function CreateNewVersion (
   }
   for (const relation of relationsB) {
     if (config.excludedRelations?.includes(`${relation.association}_a`) === true) continue
+    const { _id, _class, space, modifiedBy, modifiedOn, createdBy, createdOn, ...relProps } = relation
     txes.push(
-      control.client.txFactory.createTxCreateDoc(core.class.Relation, core.space.Workspace, {
+      control.client.txFactory.createTxCreateDoc<Relation>(relation.association, core.space.Workspace, {
+        ...relProps,
         docA: relation.docA,
         docB: targetId,
         association: relation.association
@@ -1391,26 +1399,44 @@ export async function CreateToDo (
   if (_process === undefined) return { txes: [], rollback: [], context: null }
   const field = resolveAttributeId(_process, (params as any).field)
   const completionMode = params.completionMode === 'all' ? 'all' : 'any'
-  const askRequired = completionMode !== 'all' && params.askRequired === true
+  const askAllFields = completionMode !== 'all' && params.askAllFields === true
+  const askRequired = completionMode !== 'all' && !askAllFields && params.askRequired === true
   const todoResults = completionMode === 'all' ? [] : [...(results ?? [])]
-  if (askRequired) {
+  if (askRequired || askAllFields) {
     const h = control.client.getHierarchy()
-    const card = control.cache.get(execution.card)
+    const card: Card | undefined = control.cache.get(execution.card)
     if (card === undefined) throw processError(process.error.ObjectNotFound, { _id: execution.card })
     const classId = h.isMixin(_process.masterTag) ? _process.masterTag : h.getBaseClass(card._class)
-    const allAttributes = Array.from(
-      h.isMixin(classId) ? h.getOwnAttributes(classId).values() : h.getAllAttributes(classId, core.class.Doc).values()
-    )
+    const attributes = h.isMixin(classId) ? h.getOwnAttributes(classId) : h.getAllAttributes(classId, core.class.Doc)
+    const nonInputTypes = [
+      core.class.Collection,
+      core.class.TypeCollaborativeDoc,
+      core.class.TypeIdentifier,
+      core.class.TypeRank
+    ]
 
-    for (const attr of allAttributes) {
-      if (attr.hidden === true || attr.required !== true) continue
+    for (const attr of attributes.values()) {
+      if (attr.hidden === true || (!askAllFields && attr.required !== true)) continue
+      if (
+        askAllFields &&
+        (attr.readonly === true ||
+          attr.automationOnly === true ||
+          card.readonlyFields?.includes(attr.name) === true ||
+          attr.name.startsWith('_') ||
+          (attr.attributeOf === cardPlugin.class.Card && attr.name === 'parent') ||
+          nonInputTypes.some((type) => h.isDerived(attr.type._class, type)))
+      ) {
+        continue
+      }
       if (todoResults.some((r) => r.key === attr.name)) continue
 
+      const required = attr.required === true || (attr.attributeOf === cardPlugin.class.Card && attr.name === 'title')
       todoResults.push({
-        _id: generateId() as any as ContextId,
+        _id: generateId() as string as ContextId,
         name: attr.label,
         key: attr.name,
-        type: attr.type
+        type: attr.type,
+        ...(askAllFields ? { required } : {})
       })
     }
   }
@@ -1441,7 +1467,8 @@ export async function CreateToDo (
         withRollback: params.withRollback ?? false,
         results: todoResults,
         field,
-        askRequired
+        askRequired,
+        askAllFields
       },
       todoId
     )

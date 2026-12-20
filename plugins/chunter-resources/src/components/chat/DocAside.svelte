@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import core, { Class, Doc, Mixin, Ref, Space } from '@hcengineering/core'
+  import core, { Class, Doc, isAttributeVisible, Mixin, Ref, Space } from '@hcengineering/core'
   import {
     AttributeBarEditor,
     getClient,
@@ -22,7 +23,7 @@
     KeyedAttribute
   } from '@hcengineering/presentation'
   import { Scroller } from '@hcengineering/ui'
-  import { ClassAttributeBar, getDocMixins } from '@hcengineering/view-resources'
+  import { ClassAttributeBar, getDocMixins, permissions } from '@hcengineering/view-resources'
   import { ObjectChatPanel } from '@hcengineering/chunter'
 
   export let object: Doc
@@ -35,7 +36,7 @@
 
   $: mixins = getDocMixins(object)
 
-  function getMixinKeys (mixin: Ref<Mixin<Doc>>): KeyedAttribute[] {
+  function getMixinKeys (mixin: Ref<Mixin<Doc>>, object: Doc): KeyedAttribute[] {
     if (object === undefined) return []
 
     const mixinClass = hierarchy.getClass(mixin)
@@ -45,10 +46,15 @@
       objectChatPanel?.ignoreKeys ?? [],
       hierarchy.isMixin(mixinClass.extends as Ref<Class<Doc>>) ? mixinClass.extends : object._class
     )
-    return filtredKeys.filter((key) => !isCollectionAttr(hierarchy, key))
+    return filtredKeys.filter(
+      (key) => !isCollectionAttr(hierarchy, key) && isAttributeVisible(hierarchy, key.attr, object)
+    )
   }
 
-  $: readonly = hierarchy.isDerived(object._class, core.class.Space) ? (object as Space).archived : false
+  // Attributes of a space are its settings: only those who manage it may change them (SpaceSettingsMiddleware).
+  $: readonly = hierarchy.isDerived(object._class, core.class.Space)
+    ? (object as Space).archived || !$permissions.canEditSpace(object as Space)
+    : false
 </script>
 
 <Scroller>
@@ -62,14 +68,14 @@
   />
   <div class="popupPanel-body__aside-grid">
     {#each mixins as mixin}
-      {@const mixinKeys = getMixinKeys(mixin._id)}
+      {@const mixinKeys = getMixinKeys(mixin._id, object)}
       {#if mixinKeys.length}
         <div class="divider" />
         {#each mixinKeys as key (typeof key === 'string' ? key : key.key)}
           <AttributeBarEditor
             {key}
             _class={mixin._id}
-            readonly={false}
+            {readonly}
             object={hierarchy.as(object, mixin._id)}
             showHeader={true}
             size={'medium'}

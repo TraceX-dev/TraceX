@@ -134,7 +134,7 @@ export interface UXObject extends Obj {
 /**
  * @public
  */
-export interface Association extends Doc {
+export interface Association extends Class<Relation> {
   classA: Ref<Class<Doc>>
   classB: Ref<Class<Doc>>
   nameA: string
@@ -157,6 +157,7 @@ export interface Association extends Doc {
  * @public
  */
 export interface Relation extends Doc {
+  _class: Ref<Association>
   docA: Ref<Doc>
   docB: Ref<Doc>
   association: Ref<Association>
@@ -228,6 +229,11 @@ export interface Enum extends Doc {
 /**
  * @public
  */
+export interface IdentifierFormat {
+  template: string
+  groupBy: string[]
+}
+
 export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   attributeOf: Ref<Class<Obj>>
   name: string
@@ -243,6 +249,11 @@ export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   showInForm?: boolean
   /** Included in the card creation popup only when explicitly enabled. */
   showInCreate?: boolean
+  visibleIf?: DocumentQuery<Doc>
+  /** Expression over the stored names of fields on the same document. */
+  formula?: string | null
+  /** Template and numbering scope for a compound Identifier field. */
+  identifierFormat?: IdentifierFormat | null
 
   // Extra customization properties
   [key: string]: any
@@ -380,7 +391,7 @@ export interface TypeDate extends Type<Date> {
  * @public
  */
 export interface TypeIdentifier extends Type<string> {
-  of: Ref<CustomSequence>
+  of?: Ref<CustomSequence>
 }
 
 /**
@@ -397,6 +408,8 @@ export interface TypeNumber extends Type<number> {
  */
 export interface RefTo<T extends Doc> extends Type<Ref<Class<T>>> {
   to: Ref<Class<T>>
+  /** Serialized view filters restricting Person/Card attribute candidates. */
+  filters?: string
 }
 
 /**
@@ -491,6 +504,11 @@ export const DOMAIN_COLLABORATOR = 'collaborator' as Domain
 /**
  * @public
  */
+export const DOMAIN_USER_GROUP = 'user_group' as Domain
+
+/**
+ * @public
+ */
 export interface TransientConfiguration extends Class<Doc> {
   // If set will not store transient objects into memdb
   broadcastOnly: boolean
@@ -522,6 +540,44 @@ export interface Space extends Doc {
   autoJoin?: boolean
   /** If it includes {@link AccountRole.Guest}, that guest is auto-added to members on activation (see OnEmployeeCreate). */
   autoJoinForRoles?: AccountRole[]
+  /**
+   * Members added to the space directly (not through a group). Together with {@link Space.groups} it is the source
+   * of `members`: the server keeps `members = unique(directMembers ∪ members of groups)`.
+   * Undefined until the space is migrated or created through the server.
+   */
+  directMembers?: AccountUuid[]
+  /** User groups whose members are members of the space. */
+  groups?: Ref<UserGroup>[]
+}
+
+/**
+ * A workspace-level group of accounts (users and guests) that can be bound to spaces as a whole.
+ * Managed by workspace maintainers and owners; not readable by guests.
+ * @public
+ */
+export interface UserGroup extends Doc {
+  name: string
+  description?: string
+  members: AccountUuid[]
+}
+
+/**
+ * Workspace access given by an invite: a member who joined by the invite is added to the groups on the first
+ * sign-in. The account service keeps only an opaque reference to this document on the invite.
+ * Lives in `core.space.UserGroups`; managed by workspace maintainers and owners; not readable by guests.
+ * @public
+ */
+export interface InviteAccess extends Doc {
+  groups: Ref<UserGroup>[]
+}
+
+/**
+ * Spaces of the class are managed by every member, not only by their owners: e.g. a direct message belongs to
+ * its participants. Checked by SpaceSettingsMiddleware.
+ * @public
+ */
+export interface MemberManagedSpace extends Class<Space> {
+  managedByMembers: boolean
 }
 
 /**
@@ -1079,6 +1135,9 @@ export interface ClassCollaborators<T extends Doc> extends Doc {
   fields: (keyof T)[] // PersonId | Ref<Employee> | PersonId[] | Ref<Employee>[]
   provideSecurity?: boolean // If true, will provide security for collaborators
   provideAttachedSecurity?: boolean // If true, will provide security for collaborators of attached doc
+  // If true, collaborators of the owner (attachedTo) follow the object as well. They are resolved when
+  // a notification is sent and never copied, so a user leaves by muting the object.
+  inheritAttachedTo?: boolean
 }
 
 export interface Collaborator extends AttachedDoc {

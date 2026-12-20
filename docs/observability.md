@@ -120,6 +120,10 @@ the tracing context. Do not assume every span attribute is copied into every exp
 The `log: true` operation option calls the configured logger's `logOperation`; it is not the same as
 an explicit OTLP log emission, and the default console logger's operation hook is a no-op.
 
+All log backends mask sensitive fields (see `log-redaction.ts` in `measurements`), but this is only a
+safety net: log explicit non-secret fields, not whole tokens, invites or requests. For URLs use
+`safeHttpLogFormat` (morgan) and `redactUrl`.
+
 The shared base context isolates failures during completion and logging and reports telemetry failures
 through its diagnostic helper. This is not a blanket guarantee for every observability call: direct
 metric calls, child creation, and alternative implementations have their own behavior.
@@ -136,6 +140,13 @@ in the permanent journal and are excluded from owner queries before pagination.
 
 Audit events use a separate Redpanda → PostgreSQL delivery path. Delivery failures do not
 change the business result; events can be lost before broker acceptance.
+The transactor audits administrative document changes by rules (`TxAuditMiddleware`; currently
+user groups and their space bindings) by comparing the stored
+document with the applied transactions under the per-document transaction order lock.
+Delivery is not awaited, so a slow broker does not delay the write or access revocation.
+Group deletion covers the derived removal of its bindings, and recomputed space membership
+does not produce separate audit events. Rejected attempts are recorded as `denied` where the
+permission is checked, and account lists longer than 100 are split into chunks of one operation.
 See [Audit events](./audit.md) for API examples, the record schema, topic provisioning and recovery.
 
 ## Explicit metrics and dimensions

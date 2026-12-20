@@ -38,6 +38,16 @@ function renderKatex (content: string, element: HTMLElement, options: katex.Kate
   }
 }
 
+// Inline math follows Pandoc's tex_math_dollars rules so prices like "$60 / $70" stay plain text:
+// the opening '$' is not escaped and is followed by a non-space, the closing '$' is preceded by a
+// non-space and is not followed by a digit. '$$' never counts as an inline delimiter.
+// eslint-disable-next-line secure-coding/no-redos-vulnerable-regex
+export const INLINE_MATH_RE = /(?<![\\$])\$(?![\s$])((?:\\.|[^$\\])*?[^\s$\\])\$(?![$\d])/g
+
+export function findInlineMath (text: string): string[] {
+  return Array.from(text.matchAll(new RegExp(INLINE_MATH_RE.source, 'g')), (m) => m[1])
+}
+
 function findInlineMathBoundaries (state: EditorState): { before: number, after: number } | null {
   const { from } = state.selection
   const $pos = state.doc.resolve(from)
@@ -45,13 +55,14 @@ function findInlineMathBoundaries (state: EditorState): { before: number, after:
   const parent = $pos.parent
   const text = parent.textBetween(0, parent.content.size, null, '\n')
   const posInParent = from - parentStart
-  const before = text.lastIndexOf('$', posInParent - 1)
-  if (before === -1) return null
-  if (before > 0 && text[before - 1] === '$') return null
-  const after = text.indexOf('$', posInParent)
-  if (after === -1 || after < posInParent) return null
-  if (after + 1 < text.length && text[after + 1] === '$') return null
-  return { before: parentStart + before, after: parentStart + after }
+  for (const match of text.matchAll(new RegExp(INLINE_MATH_RE.source, 'g'))) {
+    const before = match.index
+    const after = before + match[0].length - 1
+    if (posInParent > before && posInParent <= after) {
+      return { before: parentStart + before, after: parentStart + after }
+    }
+  }
+  return null
 }
 
 function wrapWithMath (
@@ -277,8 +288,9 @@ export const MathematicsExtension = Mathematics.extend({
               }
               return true
             }
-            const tr = state.tr.insertText('$  $', from)
-            if (dispatch !== undefined) dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 2)))
+            // Inline math may not start or end with a space, so insert a selected placeholder to type over.
+            const tr = state.tr.insertText('$x$', from)
+            if (dispatch !== undefined) dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1, from + 2)))
             return true
           }
 
@@ -304,13 +316,7 @@ export const MathematicsExtension = Mathematics.extend({
   addProseMirrorPlugins () {
     return [
       createMathPlugin(/\$\$([\s\S]+?)\$\$/g, { displayMode: true, throwOnError: false }, this.editor, shouldRender),
-      createMathPlugin(
-        // eslint-disable-next-line secure-coding/no-redos-vulnerable-regex
-        /(?<!\$)\$((?:[^$]|\n)+?)\$(?!\$)/g,
-        { displayMode: false, throwOnError: false },
-        this.editor,
-        shouldRender
-      ),
+      createMathPlugin(INLINE_MATH_RE, { displayMode: false, throwOnError: false }, this.editor, shouldRender),
       MathPastePlugin()
     ]
   }

@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,12 +16,21 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
   import presentation from '@hcengineering/presentation'
-  import { deviceOptionsStore, EditWithIcon, IconSearch, Modal, Scroller } from '@hcengineering/ui'
+  import {
+    deviceOptionsStore,
+    EditWithIcon,
+    getSelectAllAction,
+    IconSearch,
+    Modal,
+    Scroller,
+    SelectAllActions
+  } from '@hcengineering/ui'
   import { IntlString } from '@hcengineering/platform'
   import { Class, Ref } from '@hcengineering/core'
   import { Employee } from '@hcengineering/contact'
 
   import contact from '../plugin'
+  import { employeeRefByAccountUuidStore, getAnonymousRefs } from '../utils'
   import UsersList from './UsersList.svelte'
 
   export let _class: Ref<Class<Employee>> = contact.mixin.Employee
@@ -37,11 +47,24 @@
   export let disableDeselectFor: Ref<Employee>[] = []
   export let showStatus = true
   export let skipInactive = false
+  export let withSelectAll = false
 
   const dispatch = createEventDispatcher()
 
   let search: string = ''
   let selectedIds: Ref<Employee>[] = selected
+  let foundItems: Ref<Employee>[] = []
+
+  // Anonymous access has to be given explicitly
+  $: selectAllIgnore = getAnonymousRefs($employeeRefByAccountUuidStore) as Ref<Employee>[]
+  $: selectAllAction = withSelectAll
+    ? getSelectAllAction(selectedIds, foundItems, selectAllIgnore, disableDeselectFor)
+    : undefined
+
+  function applySelectAll (): void {
+    if (selectAllAction === undefined) return
+    selectedIds = selectAllAction.result
+  }
 
   function handleCancel (): void {
     dispatch('close')
@@ -77,7 +100,20 @@
         on:change={() => dispatch('search', search)}
         on:input={() => dispatch('search', search)}
         {placeholder}
-      />
+      >
+        <svelte:fragment slot="extra">
+          {#if selectAllAction !== undefined}
+            <div class="flex-no-shrink ml-2 mr-1">
+              <SelectAllActions
+                allSelected={selectAllAction.allSelected}
+                count={search !== '' ? selectAllAction.count : undefined}
+                on:selectAll={applySelectAll}
+                on:deselectAll={applySelectAll}
+              />
+            </div>
+          {/if}
+        </svelte:fragment>
+      </EditWithIcon>
     </div>
 
     <div class="line" />
@@ -97,6 +133,8 @@
           {skipAccounts}
           {includeItems}
           {skipInactive}
+          findAllItems={withSelectAll}
+          bind:foundItems
           on:select={handleSelectionChanged}
         />
       </Scroller>

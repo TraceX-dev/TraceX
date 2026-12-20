@@ -42,6 +42,7 @@ import { markupToMarkdown } from '@hcengineering/text-markdown'
 import {
   type AnyComponent,
   type AnySvelteComponent,
+  type DocScope,
   type PopupAlignment,
   type PopupPosAlignment,
   closeTooltip,
@@ -67,6 +68,7 @@ import {
 import { deleteObjects, getObjectId, getObjectLinkFragment, restrictionStore } from './utils'
 import workbenchPlugin from '@hcengineering/workbench'
 import converter, { type CopyAsMarkdownTableProps } from '@hcengineering/converter'
+import { confirmLeaveSpace } from './spaceLeave'
 
 /**
  * Action to be used for copying text to clipboard.
@@ -286,7 +288,7 @@ async function Leave (object: Space | Space[]): Promise<void> {
   const objs = Array.isArray(object) ? object : [object]
   const myAccount = getCurrentAccount().uuid
   for (const obj of objs) {
-    if (obj.members.includes(myAccount)) {
+    if (obj.members.includes(myAccount) && (await confirmLeaveSpace(obj))) {
       promises.push(client.update(obj, { $pull: { members: myAccount } }))
     }
   }
@@ -307,7 +309,19 @@ async function Join (object: Space | Space[]): Promise<void> {
 }
 
 async function Move (docs: Doc | Doc[]): Promise<void> {
-  showPopup(MoveView, { selected: docs })
+  showPopup(MoveView, { selected: docs }, undefined, undefined, undefined, getPopupOptions(docs))
+}
+
+// Scope of the documents of an action: there may be no element to take it from (keyboard).
+// Documents of different spaces give no scope.
+function getPopupOptions (doc: Doc | Doc[] | undefined): { category: string, overlay: boolean, docScope?: DocScope } {
+  const docs = Array.isArray(doc) ? doc : doc !== undefined ? [doc] : []
+  const options = { category: 'popup', overlay: true }
+  const space = docs[0]?.space
+  if (space === undefined || docs.some((it) => it.space !== space)) return options
+  return docs.length === 1
+    ? { ...options, docScope: { space, objectId: docs[0]._id, objectClass: docs[0]._class } }
+    : { ...options, docScope: { space } }
 }
 
 let $focusStore: FocusSelection
@@ -524,7 +538,7 @@ async function ShowPopup (
     }
   }
 
-  showPopup(props.component, cprops, element)
+  showPopup(props.component, cprops, element, undefined, undefined, getPopupOptions(docs))
 }
 
 /**
@@ -592,7 +606,9 @@ async function ShowEditor (
               analyticsProps
             )
           }
-        }
+        },
+        undefined,
+        getPopupOptions(doc)
       )
     }
   }

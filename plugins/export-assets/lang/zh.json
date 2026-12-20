@@ -1,7 +1,10 @@
 {
   "string": {
+    "PrintHeaderFooter": "打印页眉和页脚",
     "WorkspaceNamePattern": "名称必须为 40 个字符或更少，不能为空，不能包含特殊字符（<、>、/）",
+    "ExportList": "导出列表",
     "Export": "导出",
+    "ExportDots": "导出…",
     "DataToExport": "要导出的数据",
     "ExportDocuments": "文档",
     "ExportMilestones": "里程碑",
@@ -55,6 +58,15 @@
     "ExportFilterAll": "全部文档",
     "ExportChildDocuments": "导出子文档",
     "ExportChildDocumentsDescription": "同时导出附加到所选文档上的文档",
+    "ExistingDocumentsMode": "已导入的文档",
+    "ExistingDocumentsSkip": "跳过",
+    "ExistingDocumentsNewVersion": "如有更改则创建新的草稿版本",
+    "ExistingDocumentsSkipDescription": "之前导出过的文档不会再次复制。",
+    "ExistingDocumentsNewVersionDescription": "如果源文档有更新版本且没有进行中的草稿，将创建新的草稿。",
+    "ExportRequiresWorkspace": "请选择要导出到的工作区。",
+    "NothingToExport": "没有可导出的内容",
+    "AlreadyImportedSkipped": "已导入，已跳过：{count}",
+    "NewDraftVersionsCreated": "已创建的新草稿版本：{count}",
     "ExportResultRecordTitle": "从工作区 {workspace} 导出文档 ({date})",
     "ExportMarkdown": "Markdown",
     "ExportScopeSelected": "已选 ({count})",
@@ -72,6 +84,18 @@
     "DocumentContentConverted": "文档已转换",
     "DocumentContentImportFailed": "导入失败",
     "ReviewDocumentContentChanges": "查看导入的更改",
-    "ApplyDocumentContentChanges": "应用"
+    "ApplyDocumentContentChanges": "应用",
+    "ImportWarningsTitle": "部分内容未导入",
+    "ImportWarningHiddenText": "已略过的隐藏文字:{count}",
+    "ImportWarningFormula": "已转换为纯文本的公式(请检查):{count}",
+    "ImportWarningHeaderFooter": "页眉和页脚不会导入",
+    "ImportWarningComments": "未导入的批注:{count}",
+    "ImportWarningHeadingNumbers": "标题的自动编号不会导入,文档会自行为标题编号:{count}",
+    "ImportWarningUnsupported": "已跳过的不受支持元素:{details}",
+    "ImportWarningMissingText": "文件中的文字未出现在结果中({count}):{details}",
+    "ImportWarningUnverified": "无法独立读取文件:未检查文字完整性",
+    "Orientation": "页面方向",
+    "PortraitMode": "纵向模式",
+    "LandscapeMode": "横向模式"
   }
 }

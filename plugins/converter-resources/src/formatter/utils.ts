@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import contact from '@hcengineering/contact'
+import contact, { formatContactName } from '@hcengineering/contact'
 import core, {
   getDisplayTime,
   type AnyAttribute,
@@ -117,7 +117,9 @@ export async function formatSingleValue (
       const text =
         typeof title === 'string' && isIntlString(title)
           ? await translate(title as unknown as IntlString, {}, language)
-          : String(title)
+          : value.title === undefined
+            ? formatObjectName(String(title), value, hierarchy)
+            : String(title)
       if (elementFormatter !== undefined) {
         return await elementFormatter(value as Doc, text)
       }
@@ -218,11 +220,26 @@ export async function formatArrayValue (
 }
 
 /**
+ * Display a document name the way its presenter does: persons store `Last,First` and are shown
+ * as a formatted name (respecting the last-name-first setting); other names are kept as is.
+ */
+function formatObjectName (name: string, obj: Record<string, any>, hierarchy: Hierarchy | undefined): string {
+  if (hierarchy === undefined || typeof obj._class !== 'string') return name
+  try {
+    return formatContactName(hierarchy, obj._class as Ref<Class<Doc>>, name)
+  } catch {
+    // Unknown class in the model: keep the stored name
+    return name
+  }
+}
+
+/**
  * Extract title or name from an object, translating if needed
  */
 export async function extractObjectTitleOrName (
   obj: Record<string, any>,
-  language: string | undefined
+  language: string | undefined,
+  hierarchy?: Hierarchy
 ): Promise<string> {
   if (obj._class === core.class.TypeMarkup || obj._class === core.class.TypeCollaborativeDoc) {
     return '' // Should be handled by markupToMarkdown
@@ -239,7 +256,7 @@ export async function extractObjectTitleOrName (
     if (isIntlString(name)) {
       return await translate(name as unknown as IntlString, {}, language)
     }
-    return name
+    return formatObjectName(name, obj, hierarchy)
   }
   return ''
 }

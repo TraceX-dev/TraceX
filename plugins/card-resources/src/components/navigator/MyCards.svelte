@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -22,6 +23,7 @@
   import { createEventDispatcher } from 'svelte'
 
   import { getCurrentEmployee } from '@hcengineering/contact'
+  import process, { type Execution, ExecutionStatus, type ProcessToDo } from '@hcengineering/process'
   import time, { ToDo } from '@hcengineering/time'
   import card from '../../plugin'
 
@@ -42,19 +44,40 @@
   let query: DocumentQuery<Card> = {}
   let modeSelectorProps: IModeSelector | undefined = undefined
   let mode: string | undefined = undefined
+  let cardTodos: ToDo[] = []
+  let activeExecutionIds = new Set<Ref<Execution>>()
 
   const todoQuery = createQuery()
   $: todoQuery.query(time.class.ToDo, { user, doneOn: null }, (todos: ToDo[]) => {
-    const cardIds = todos
-      .filter((todo) => hierarchy.isDerived(todo.attachedToClass, card.class.Card))
-      .map((todo) => todo.attachedTo as Ref<Card>)
-
-    const uniqueIds = [...new Set(cardIds)]
-    const curIds: Ref<Card>[] = (assigned._id as QuerySelector<Ref<Card>>)?.$in ?? []
-    if (curIds.length !== uniqueIds.length || curIds.some((id, i) => uniqueIds[i] !== id)) {
-      assigned = { _id: { $in: uniqueIds } }
-    }
+    cardTodos = todos.filter((todo) => hierarchy.isDerived(todo.attachedToClass, card.class.Card))
   })
+
+  function isProcessToDo (todo: ToDo): todo is ProcessToDo {
+    return hierarchy.isDerived(todo._class, process.class.ProcessToDo)
+  }
+
+  const executionQuery = createQuery()
+  $: executionIds = [...new Set(cardTodos.filter(isProcessToDo).map(({ execution }) => execution))].sort()
+  $: executionQuery.query(
+    process.class.Execution,
+    { _id: { $in: executionIds }, status: ExecutionStatus.Active },
+    (executions) => {
+      activeExecutionIds = new Set(executions.map(({ _id }) => _id))
+    },
+    { projection: { _id: 1, status: 1 } }
+  )
+
+  $: assigned = {
+    _id: {
+      $in: [
+        ...new Set(
+          cardTodos
+            .filter((todo) => !isProcessToDo(todo) || activeExecutionIds.has(todo.execution))
+            .map((todo) => todo.attachedTo as Ref<Card>)
+        )
+      ]
+    }
+  }
 
   const subscribedQuery = createQuery()
   $: subscribedQuery.query(

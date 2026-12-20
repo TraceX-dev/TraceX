@@ -115,6 +115,7 @@
   okAction={save}
   okLabel={presentation.string.Save}
 >
+  <slot name="before-filters" />
   <CriteriasEditor
     _class={presenterClass.attrClass}
     readonly={false}

@@ -1,7 +1,10 @@
 {
   "string": {
+    "PrintHeaderFooter": "Imprimir encabezados y pies de página",
     "WorkspaceNamePattern": "El nombre debe tener 40 caracteres o menos, no esté vacío y no puede contener caracteres especiales (<, >, /)",
+    "ExportList": "Exportar lista",
     "Export": "Exportar",
+    "ExportDots": "Exportar…",
     "DataToExport": "Datos a exportar",
     "ExportDocuments": "Documentos",
     "ExportMilestones": "Hito",
@@ -55,6 +58,15 @@
     "ExportFilterAll": "Todos los documentos",
     "ExportChildDocuments": "Exportar documentos secundarios",
     "ExportChildDocumentsDescription": "Exportar también los documentos adjuntos a los seleccionados",
+    "ExistingDocumentsMode": "Documentos ya importados",
+    "ExistingDocumentsSkip": "Omitir",
+    "ExistingDocumentsNewVersion": "Crear una nueva versión borrador si cambió",
+    "ExistingDocumentsSkipDescription": "Los documentos de una exportación anterior no se vuelven a copiar.",
+    "ExistingDocumentsNewVersionDescription": "Si el origen tiene una versión más reciente, se crea un nuevo borrador, salvo que ya haya un borrador en curso.",
+    "ExportRequiresWorkspace": "Seleccione un espacio de trabajo para exportar.",
+    "NothingToExport": "Nada que exportar",
+    "AlreadyImportedSkipped": "Ya importados, omitidos: {count}",
+    "NewDraftVersionsCreated": "Nuevas versiones borrador creadas: {count}",
     "ExportResultRecordTitle": "Exportación de documentos del espacio de trabajo {workspace} ({date})",
     "ExportMarkdown": "Markdown",
     "ExportScopeSelected": "Seleccionados ({count})",
@@ -72,6 +84,18 @@
     "DocumentContentConverted": "Documento convertido",
     "DocumentContentImportFailed": "Error de importación",
     "ReviewDocumentContentChanges": "Revisar los cambios importados",
-    "ApplyDocumentContentChanges": "Aplicar"
+    "ApplyDocumentContentChanges": "Aplicar",
+    "ImportWarningsTitle": "No se ha importado todo",
+    "ImportWarningHiddenText": "Texto oculto omitido: {count}",
+    "ImportWarningFormula": "Fórmulas convertidas a texto sin formato, revíselas: {count}",
+    "ImportWarningHeaderFooter": "Los encabezados y pies de página no se importan",
+    "ImportWarningComments": "Comentarios no importados: {count}",
+    "ImportWarningHeadingNumbers": "Los números automáticos de los títulos no se importan, el documento numera sus títulos: {count}",
+    "ImportWarningUnsupported": "Elementos no compatibles omitidos: {details}",
+    "ImportWarningMissingText": "Texto del archivo ausente en el resultado ({count}): {details}",
+    "ImportWarningUnverified": "No se pudo leer el archivo de forma independiente: no se comprobó la integridad del texto",
+    "Orientation": "Orientación",
+    "PortraitMode": "Orientación vertical",
+    "LandscapeMode": "Orientación horizontal"
   }
 }

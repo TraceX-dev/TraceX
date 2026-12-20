@@ -23,7 +23,8 @@
     IndexKind,
     PropertyType,
     Ref,
-    Type
+    Type,
+    updateReferenceFilters
   } from '@hcengineering/core'
   import { Asset, getEmbeddedLabel, getResource, translateCB } from '@hcengineering/platform'
   import presentation, { getClient, MessageBox } from '@hcengineering/presentation'
@@ -42,16 +43,29 @@
     themeStore,
     Toggle
   } from '@hcengineering/ui'
-  import { IconPicker } from '@hcengineering/view-resources'
+  import { FieldVisibilityEditor, IconPicker } from '@hcengineering/view-resources'
   import view from '@hcengineering/view-resources/src/plugin'
+  import { createEventDispatcher } from 'svelte'
   import setting from '../plugin'
   import { clearSettingsStore } from '../store'
+  import GeneratedFieldEditor from './GeneratedFieldEditor.svelte'
 
   export let attribute: AnyAttribute
   export let exist: boolean
   export let disabled: boolean = true
   export let noTopIndent: boolean = false
   export let isCard: boolean = false
+  export let isPopup: boolean = false
+
+  const dispatch = createEventDispatcher()
+
+  function close (): void {
+    if (isPopup) {
+      dispatch('close')
+    } else {
+      clearSettingsStore()
+    }
+  }
 
   let name: string
   let description: string = ''
@@ -59,16 +73,40 @@
   let index: IndexKind | undefined = attribute.index
   let defaultValue: any | undefined = attribute.defaultValue
   let icon: Asset | undefined = attribute.icon
-  let automationOnly = attribute.automationOnly ?? false
+  let automationOnly =
+    attribute.formula == null && attribute.identifierFormat == null && (attribute.automationOnly ?? false)
   let required = attribute.required ?? false
   let showInForm = attribute.showInForm ?? false
   let showInCreate = attribute.showInCreate ?? false
+  let visibleIf: AnyAttribute['visibleIf'] | null = attribute.visibleIf
   let extra: Record<string, any> = {}
   let is: AnyComponent | undefined
+  let formulaEnabled = attribute.formula != null
+  let compound = attribute.identifierFormat != null
+  let formula = attribute.formula ?? ''
+  let template = attribute.identifierFormat?.template ?? 'ID-{counter}'
+  let groupBy = attribute.identifierFormat?.groupBy ?? []
+  let generatedValid = true
+  let showInPresenter = attribute.showInPresenter ?? true
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
   $: cardAttribute = isCard || hierarchy.isDerived(attribute.attributeOf, card.class.Card)
+  $: visibilityFields = cardAttribute
+    ? [...hierarchy.getAllAttributes(attribute.attributeOf).values()].filter(
+        (field) => field.hidden !== true && field.name !== 'title' && field._id !== attribute._id
+      )
+    : []
+  $: identifier = selectedType === core.class.TypeIdentifier
+  $: compoundEnabled = cardAttribute && attribute.isCustom === true && identifier && compound
+  $: canCalculate =
+    cardAttribute &&
+    attribute.isCustom === true &&
+    (selectedType === core.class.TypeString ||
+      selectedType === core.class.TypeNumber ||
+      selectedType === core.class.TypeBoolean)
+  $: calculated = canCalculate && formulaEnabled
+  $: generated = calculated || compoundEnabled
 
   translateCB(attribute.label, {}, $themeStore.language, (p) => {
     name = p
@@ -78,7 +116,7 @@
   })
 
   async function save (): Promise<void> {
-    if (disabled) {
+    if (disabled || (generated && !generatedValid) || (!compoundEnabled && !typeValid)) {
       return
     }
 
@@ -91,13 +129,26 @@
     if (newDescription !== attribute.description) {
       update.description = newDescription
     }
-    if (defaultValue !== attribute.defaultValue) {
-      update.defaultValue = defaultValue
+    const savedDefault = generated ? null : defaultValue
+    if (savedDefault !== attribute.defaultValue && (attribute.defaultValue != null || !generated)) {
+      update.defaultValue = savedDefault
     }
     if (icon !== attribute.icon) {
       update.icon = icon
     }
-    if (!exist) {
+    if (compoundEnabled) {
+      if (attribute.type._class !== core.class.TypeIdentifier) {
+        update.type = { _class: core.class.TypeIdentifier, label: core.string.Id, icon: core.icon.TypeRef }
+      }
+      if (attribute.index !== IndexKind.FullText) update.index = IndexKind.FullText
+      if (showInPresenter !== attribute.showInPresenter) update.showInPresenter = showInPresenter
+      if (
+        template !== attribute.identifierFormat?.template ||
+        JSON.stringify(groupBy) !== JSON.stringify(attribute.identifierFormat.groupBy)
+      ) {
+        update.identifierFormat = { template, groupBy }
+      }
+    } else if (!exist) {
       if (index !== attribute.index) {
         update.index = index
       }
@@ -105,25 +156,36 @@
         update.type = type
       }
     }
-    if (automationOnly !== attribute.automationOnly) {
-      update.readonly = automationOnly
-      update.automationOnly = automationOnly
+    if (exist && type !== undefined) {
+      const updatedType = updateReferenceFilters(attribute.type, type)
+      if (updatedType !== attribute.type) update.type = updatedType
     }
-    if (required !== attribute.required) {
-      update.required = required
+    const savedFormula = calculated ? formula : null
+    if (savedFormula !== (attribute.formula ?? null)) update.formula = savedFormula
+    const savedReadonly = generated || automationOnly
+    if (savedReadonly !== (attribute.automationOnly ?? false)) {
+      update.readonly = savedReadonly
+      update.automationOnly = savedReadonly
     }
-    if (showInForm !== (attribute.showInForm ?? false)) {
-      update.showInForm = showInForm
+    if ((!generated && required) !== (attribute.required ?? false)) {
+      update.required = !generated && required
     }
-    if (showInCreate !== (attribute.showInCreate ?? false)) {
-      update.showInCreate = showInCreate
+    if ((!generated && showInForm) !== (attribute.showInForm ?? false)) {
+      update.showInForm = !generated && showInForm
+    }
+    if ((!generated && showInCreate) !== (attribute.showInCreate ?? false)) {
+      update.showInCreate = !generated && showInCreate
+    }
+    if (visibleIf !== attribute.visibleIf) {
+      if (visibleIf == null) update.$unset = { visibleIf: '' }
+      else update.visibleIf = visibleIf
     }
     for (const [k, v] of Object.entries(extra)) {
-      if (attribute[k] === v) continue
+      if (attribute[k] === v || (compoundEnabled && k === 'showInPresenter')) continue
       update[k] = v
     }
     await client.updateDoc(attribute._class, attribute.space, attribute._id, update)
-    clearSettingsStore()
+    close()
   }
 
   function getTypes (): DropdownIntlItem[] {
@@ -156,12 +218,16 @@
   const handleSelect = (e: any) => {
     selectType(e.detail)
   }
+  let typeValid = true
   const handleChange = (e: any) => {
+    typeValid = e.detail.valid ?? (e.detail.type?._class !== type?._class ? true : typeValid)
     if (e.detail.type !== undefined && e.detail.type !== type && !disabled) {
       type = e.detail?.type
-      index = e.detail?.index
-      defaultValue = e.detail?.defaultValue
-      extra = e.detail?.extra ?? {}
+      if (e.detail.preserveOptions !== true) {
+        index = e.detail?.index
+        defaultValue = e.detail?.defaultValue
+        extra = e.detail?.extra ?? {}
+      }
     } else {
       index = e.detail?.index ?? index
       defaultValue = e.detail?.defaultValue ?? defaultValue
@@ -173,7 +239,7 @@
     const impl = await getResource(view.actionImpl.Delete)
     await impl(attribute, evt, {
       afterDelete: () => {
-        clearSettingsStore()
+        close()
       }
     })
   }
@@ -259,11 +325,15 @@
 
 <Modal
   label={setting.string.EditAttribute}
-  type="type-aside"
+  type={isPopup ? 'type-popup' : 'type-aside'}
   okLabel={presentation.string.Save}
   okAction={save}
-  canSave={!(name === undefined || name.trim().length === 0) && !disabled}
-  onCancel={clearSettingsStore}
+  canSave={(compoundEnabled || typeValid) &&
+    (!generated || generatedValid) &&
+    name !== undefined &&
+    name.trim().length > 0 &&
+    !disabled}
+  onCancel={close}
   {noTopIndent}
 >
   <svelte:fragment slot="actions">
@@ -299,7 +369,7 @@
     <span class="label">
       <Label label={setting.string.Type} />
     </span>
-    {#if exist}
+    {#if exist || attribute.identifierFormat != null}
       <Label label={attribute.type.label} />
     {:else}
       <DropdownLabelsIntl
@@ -312,7 +382,7 @@
         {disabled}
       />
     {/if}
-    {#if is}
+    {#if is && !compoundEnabled}
       <Component
         {is}
         props={{
@@ -330,19 +400,54 @@
         on:change={handleChange}
       />
     {/if}
-    <span class="label">
-      <Label label={view.string.AutomationOnly} />
-    </span>
-    <Toggle bind:on={automationOnly} disabled={attribute.isCustom !== true} />
-    <span class="label">
-      <Label label={setting.string.Required} />
-    </span>
-    <Toggle bind:on={required} {disabled} />
-    {#if cardAttribute}
+    {#if cardAttribute && attribute.isCustom && identifier}
+      <GeneratedFieldEditor
+        owner={attribute.attributeOf}
+        {attribute}
+        identifier
+        {disabled}
+        fixed={attribute.identifierFormat != null}
+        bind:enabled={compound}
+        bind:template
+        bind:groupBy
+        bind:valid={generatedValid}
+      />
+      {#if compoundEnabled}
+        <span class="label"><Label label={setting.string.ShowInTitle} /></span>
+        <Toggle bind:on={showInPresenter} {disabled} />
+      {/if}
+    {:else if canCalculate}
+      <GeneratedFieldEditor
+        owner={attribute.attributeOf}
+        {attribute}
+        fieldType={type}
+        {disabled}
+        bind:enabled={formulaEnabled}
+        bind:formula
+        bind:valid={generatedValid}
+      />
+    {/if}
+    {#if !generated}
+      <span class="label"><Label label={view.string.AutomationOnly} /></span>
+      <Toggle bind:on={automationOnly} disabled={disabled || attribute.isCustom !== true} />
+      <span class="label"><Label label={setting.string.Required} /></span>
+      <Toggle bind:on={required} {disabled} />
+    {/if}
+    {#if cardAttribute && !generated}
       <span class="label"><Label label={setting.string.ShowInForm} /></span>
       <Toggle bind:on={showInForm} {disabled} />
       <span class="label"><Label label={setting.string.ShowInCreate} /></span>
       <Toggle bind:on={showInCreate} {disabled} />
+    {/if}
+    {#if cardAttribute && attribute.name !== 'title'}
+      <FieldVisibilityEditor
+        fields={visibilityFields}
+        value={visibleIf}
+        {disabled}
+        on:change={(event) => {
+          visibleIf = event.detail
+        }}
+      />
     {/if}
     <span class="label">
       <Label label={setting.string.Restricted} />

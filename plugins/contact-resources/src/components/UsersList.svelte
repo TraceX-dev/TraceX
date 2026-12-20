@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -35,6 +36,12 @@
   export let showStatus = true
   export let skipInactive = false
   export let skipOnlyLocal = true
+  /** Finds all matching employees for `foundItems`, the list itself stays limited. */
+  export let findAllItems = false
+  /** Output: found employees. Bind it to apply bulk actions. */
+  export let foundItems: Ref<Employee>[] = []
+
+  const DISPLAY_LIMIT = 200
 
   const dispatch = createEventDispatcher()
   const query = createQuery()
@@ -70,9 +77,10 @@
         const bval: string = `${getObjectValue(groupBy, b as any)}`
         return aval.localeCompare(bval)
       })
-      persons = result
+      foundItems = result.map((it) => it._id)
+      persons = result.slice(0, DISPLAY_LIMIT)
     },
-    { limit: 200 }
+    findAllItems ? {} : { limit: DISPLAY_LIMIT }
   )
 
   function handleSelection (contacts: Employee[], index: number) {

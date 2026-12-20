@@ -41,6 +41,7 @@ import {
   matchesAuthoringSlotType,
   exportAuthoringModel,
   getAuthoringCatalog,
+  parseContext,
   parseProcessImport,
   validateAuthoringModelOperations,
   type AttributeSlotModel,
@@ -211,6 +212,17 @@ function scanDSL (
   model: ModelDb,
   h: Hierarchy
 ): void {
+  const parsed = parseContext(dsl)
+  if (
+    parsed?.type === 'relation' &&
+    parsed.relationAttr === true &&
+    parsed.key !== '' &&
+    parsed.key !== '_id' &&
+    (typeof h.hasClass !== 'function' || h.hasClass(parsed.association))
+  ) {
+    const attr = h.findAttribute(parsed.association, parsed.key)
+    if (attr !== undefined) processType(attr.type, docs, required, model, h)
+  }
   // Detect @attr references
   for (const m of dsl.matchAll(/\$\{@([a-zA-Z0-9_]+)/g)) {
     const attr = h.findAttribute(masterTag, m[1])
@@ -828,11 +840,12 @@ function resolveActionContext (
  * its `__SLOT_name__` reference for use as `memberOf`.
  */
 function resolveParentSlot (
-  targetTag: Ref<MasterTag> | undefined,
+  targetTag: Ref<Class<Doc>> | undefined,
   masterTag: Ref<MasterTag>,
   memberOfRef: string | undefined,
   getOrAddSlot: (id: string, model: DetailedSlotModel) => string,
-  m: ModelDb
+  m: ModelDb,
+  direction?: string
 ): string | undefined {
   if (targetTag === undefined || targetTag === '') {
     return memberOfRef
@@ -841,6 +854,13 @@ function resolveParentSlot (
     return undefined
   }
   const targetDoc = m.findObject(targetTag) as Class<any> | undefined
+  if (targetDoc !== undefined && normalizeId(targetDoc._class) === normalizeId(core.class.Association)) {
+    const assoc = targetDoc as unknown as Association
+    const targetClass = direction === 'A' ? assoc.classA : assoc.classB
+    const assocMemberOf = resolveParentSlot(targetClass, masterTag, memberOfRef, getOrAddSlot, m)
+    const parentSlotId = getOrAddSlot(targetTag, associationToSlot(assoc, direction, assocMemberOf))
+    return `__SLOT_${parentSlotId}__`
+  }
   const parentSlotId = getOrAddSlot(
     targetTag,
     targetDoc !== undefined ? classToSlot(targetDoc) : unknownToSlot(targetTag)
@@ -1131,6 +1151,54 @@ function scanParamValue (
   if (val.includes('$userRequest')) {
     return
   }
+  const parsed = parseContext(val)
+  const effectiveDirection =
+    parsed?.type === 'relation'
+      ? parsed.direction
+      : parsed?.type === 'function' && (parsed.props?.direction === 'A' || parsed.props?.direction === 'B')
+        ? parsed.props.direction
+        : direction
+  if (parsed?.type === 'relation') {
+    const assoc = m.findObject(parsed.association)
+    if (assoc !== undefined) {
+      classifyAndRegisterSlot(parsed.association, assoc, parsed.direction, memberOfRef, masterTag, getOrAddSlot, m, h)
+      if (
+        parsed.relationAttr === true &&
+        parsed.key !== '' &&
+        parsed.key !== '_id' &&
+        (typeof h.hasClass !== 'function' || h.hasClass(assoc._id))
+      ) {
+        const relAttr = h.findAttribute(assoc._id, parsed.key)
+        if (relAttr !== undefined) {
+          classifyAndRegisterSlot(parsed.key, relAttr, parsed.direction, memberOfRef, masterTag, getOrAddSlot, m, h)
+        }
+      }
+    }
+  } else if (
+    parsed?.type === 'function' &&
+    normalizeId(parsed.func) === normalizeId(processPlugin.function.RelationAggregate)
+  ) {
+    const rawAssoc = parsed.props?.association
+    const relDirection = parsed.props?.direction === 'A' ? 'A' : parsed.props?.direction === 'B' ? 'B' : undefined
+    if (typeof rawAssoc === 'string') {
+      const assoc = m.findObject(rawAssoc as Ref<Association>)
+      if (assoc !== undefined) {
+        classifyAndRegisterSlot(rawAssoc, assoc, relDirection, memberOfRef, masterTag, getOrAddSlot, m, h)
+        const targetClass = relDirection === 'A' ? assoc.classA : assoc.classB
+        const registerOperand = (source: unknown, rawKey: unknown): void => {
+          if (typeof rawKey !== 'string' || rawKey === '') return
+          const owner = source === 'relation' ? assoc._id : targetClass
+          if (typeof h.hasClass === 'function' && !h.hasClass(owner)) return
+          const attr = h.findAttribute(owner, rawKey)
+          if (attr !== undefined) {
+            classifyAndRegisterSlot(rawKey, attr, relDirection, memberOfRef, masterTag, getOrAddSlot, m, h)
+          }
+        }
+        registerOperand(parsed.props?.leftSource, parsed.props?.leftKey)
+        registerOperand(parsed.props?.rightSource, parsed.props?.rightKey)
+      }
+    }
+  }
   const potentialIds = extractPotentialIds(val)
 
   for (const id of potentialIds) {
@@ -1149,7 +1217,7 @@ function scanParamValue (
       continue
     }
 
-    classifyAndRegisterSlot(id, obj, direction, memberOfRef, masterTag, getOrAddSlot, m, h)
+    classifyAndRegisterSlot(id, obj, effectiveDirection, memberOfRef, masterTag, getOrAddSlot, m, h)
   }
 }
 
@@ -1179,7 +1247,7 @@ function classifyAndRegisterSlot (
     getOrAddSlot(id, associationToSlot(assoc, direction, assocMemberOf))
   } else if (classId === normalizeId(core.class.Attribute)) {
     const attr = obj as Attribute<any>
-    const attrMemberOf = resolveParentSlot(attr.attributeOf, masterTag, memberOfRef, getOrAddSlot, m)
+    const attrMemberOf = resolveParentSlot(attr.attributeOf, masterTag, memberOfRef, getOrAddSlot, m, direction)
     getOrAddSlot(id, attributeToSlot(attr, attrMemberOf))
   } else if (classId === normalizeId(card.class.Role)) {
     getOrAddSlot(id, roleToSlot(obj as Role, memberOfRef))

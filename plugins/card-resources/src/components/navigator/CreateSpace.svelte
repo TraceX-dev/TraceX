@@ -14,8 +14,16 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { SpaceSettingsForm } from '@hcengineering/contact-resources'
-  import core, { AccountRole, AccountUuid, Data, Ref, RolesAssignment, getCurrentAccount } from '@hcengineering/core'
+  import { SpaceSettingsForm, getSpaceMembersData, getSpaceMembersUpdate } from '@hcengineering/contact-resources'
+  import core, {
+    AccountRole,
+    AccountUuid,
+    Data,
+    Ref,
+    RolesAssignment,
+    getCurrentAccount,
+    type UserGroup
+  } from '@hcengineering/core'
   import presentation, { Card, getClient } from '@hcengineering/presentation'
   import { EditBox, FormRow } from '@hcengineering/ui'
   import { permissions } from '@hcengineering/view-resources'
@@ -49,6 +57,9 @@
   let restricted: boolean = space?.restricted ?? false
   let members: AccountUuid[] =
     space?.members !== undefined ? hierarchy.clone(space.members) : [getCurrentAccount().uuid]
+  /** Set by SpaceSettingsForm when the space supports user groups. */
+  let directMembers: AccountUuid[] | undefined = undefined
+  let groups: Array<Ref<UserGroup>> | undefined = undefined
   let owners: AccountUuid[] = space?.owners !== undefined ? hierarchy.clone(space.owners) : [getCurrentAccount().uuid]
 
   $: isNew = space === undefined
@@ -138,8 +149,8 @@
       return
     }
 
-    const data = getData()
-    await client.diffUpdate(space, data)
+    const { members: _members, ...data } = getData()
+    await client.diffUpdate(space, { ...data, ...getSpaceMembersUpdate(space, _members, directMembers, groups) })
 
     if (rolesAssignment && !deepEqual(rolesAssignment, getCurrentRolesAssignment())) {
       await client.updateMixin(space._id, space._class, core.space.Space, core.mixin.SpacesTypeData, rolesAssignment)
@@ -149,7 +160,7 @@
   }
 
   async function create (): Promise<void> {
-    const data = getData()
+    const data: Data<CardSpace> = { ...getData(), ...getSpaceMembersData(members, directMembers, groups) }
 
     const id = await client.createDoc(card.class.CardSpace, core.space.Space, data)
 
@@ -186,8 +197,12 @@
   on:changeContent
 >
   <SpaceSettingsForm
+    {space}
+    spaceClass={card.class.CardSpace}
     bind:owners
     bind:members
+    bind:directMembers
+    bind:groups
     bind:isPrivate
     bind:autoJoin
     bind:autoJoinForRoles

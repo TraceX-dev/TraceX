@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import core, { type Association } from '@hcengineering/core'
+import core, { type Association, type Doc, type Ref } from '@hcengineering/core'
 import { getClient } from '@hcengineering/presentation'
 
 import { filtersToQuery } from '../filter'
@@ -81,6 +81,23 @@ describe('buildRelationCandidatesQuery', () => {
     })
   })
 
+  it('includes historical versions while applying the association filter and exclusions', async () => {
+    const stored = [{ key: { key: 'status' } }]
+    const excluded = ['linked' as Ref<Doc>]
+    mockClient(true)
+    jest.mocked(filtersToQuery).mockImplementationOnce(async (_, base) => ({ ...base, status: { $in: ['final'] } }))
+
+    const q = await buildRelationCandidatesQuery(
+      { ...association, filterB: JSON.stringify(stored) },
+      'B',
+      excluded,
+      'all'
+    )
+
+    expect(filtersToQuery).toHaveBeenCalledWith(stored, { isLatest: { $in: [true, false] }, _id: { $nin: excluded } })
+    expect(q).toEqual({ isLatest: { $in: [true, false] }, _id: { $nin: excluded }, status: { $in: ['final'] } })
+  })
+
   it('applies filterB for direction B', async () => {
     const stored = [{ key: { key: 'status' } }]
     mockClient(false)
@@ -125,12 +142,12 @@ describe('commitPendingRelations', () => {
     await commitPendingRelations(ops, 'newDoc' as any, pending)
 
     expect(createDoc).toHaveBeenCalledTimes(2)
-    expect(createDoc).toHaveBeenNthCalledWith(1, core.class.Relation, core.space.Workspace, {
+    expect(createDoc).toHaveBeenNthCalledWith(1, 'assoc1', core.space.Workspace, {
       association: 'assoc1',
       docA: 'newDoc',
       docB: 'card1'
     })
-    expect(createDoc).toHaveBeenNthCalledWith(2, core.class.Relation, core.space.Workspace, {
+    expect(createDoc).toHaveBeenNthCalledWith(2, 'assoc2', core.space.Workspace, {
       association: 'assoc2',
       docA: 'parent1',
       docB: 'newDoc'

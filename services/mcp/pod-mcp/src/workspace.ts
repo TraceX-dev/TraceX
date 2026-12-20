@@ -18,6 +18,7 @@ import { createRestTxOperations } from '@hcengineering/api-client'
 import { getClient as getAccountClient } from '@hcengineering/account-client'
 import { getClient as getCollaboratorClient, type CollaboratorClient } from '@hcengineering/collaborator-client'
 import {
+  type AccountRole,
   type MeasureContext,
   type TxOperations,
   type WorkspaceDataId,
@@ -28,8 +29,10 @@ import { type StorageAdapter } from '@hcengineering/server-core'
 import { decodeToken, type Token } from '@hcengineering/server-token'
 
 import type { McpConfig } from './config'
+import { meWorkspacesToolId } from './tools/me/tool-ids'
 
 export interface WorkspaceConnection {
+  role: AccountRole
   token: Token
   rawToken: string
   client: TxOperations
@@ -43,7 +46,7 @@ export interface WorkspaceConnection {
 }
 
 interface CachedConnection {
-  connection: Promise<WorkspaceConnection>
+  connection: Promise<Omit<WorkspaceConnection, 'role'>>
   expiresAt: number
 }
 
@@ -69,7 +72,8 @@ export class WorkspaceManager {
   async getConnection (
     accountToken: string,
     workspaceId: string,
-    allowedWorkspaceId: string | null = null
+    allowedWorkspaceId: string | null = null,
+    refreshModel = false
   ): Promise<WorkspaceConnection> {
     if (allowedWorkspaceId !== null && workspaceId !== allowedWorkspaceId) {
       throw new Error('Workspace is not authorized by this MCP connection.')
@@ -77,7 +81,7 @@ export class WorkspaceManager {
     // Check current membership before using cached clients; selectWorkspace also supports guest/admin fallbacks.
     const workspace = (await this.getWorkspaces(accountToken)).find((entry) => entry.id === workspaceId)
     if (workspace === undefined) {
-      throw new Error('Workspace is not accessible. Use my.workspaces to choose an available workspace ID.')
+      throw new Error(`Workspace is not accessible. Use ${meWorkspacesToolId} to choose an available workspace ID.`)
     }
     const login = await getAccountClient(this.config.AccountsURL, accountToken).selectWorkspace(
       workspace.url,
@@ -93,15 +97,18 @@ export class WorkspaceManager {
     ) {
       throw new Error('Workspace token exchange returned a different account or workspace')
     }
-    if (this.config.WorkspaceClientCacheMs <= 0) {
-      return await this.createConnection(token, rawToken, login.endpoint, workspace, login.workspaceDataId)
+    if (refreshModel || this.config.WorkspaceClientCacheMs <= 0) {
+      return {
+        ...(await this.createConnection(token, rawToken, login.endpoint, workspace, login.workspaceDataId)),
+        role: login.role
+      }
     }
 
     const key = `${token.workspace}:${token.account}:${rawToken}`
     const now = Date.now()
     const cached = this.clients.get(key)
     if (cached !== undefined && cached.expiresAt > now) {
-      return await cached.connection
+      return { ...(await cached.connection), role: login.role }
     }
 
     if (cached !== undefined) {
@@ -118,7 +125,7 @@ export class WorkspaceManager {
       connection,
       expiresAt: now + this.config.WorkspaceClientCacheMs
     })
-    return await connection
+    return { ...(await connection), role: login.role }
   }
 
   async close (): Promise<void> {
@@ -146,7 +153,7 @@ export class WorkspaceManager {
     transactorUrl: string,
     workspace: { name: string, url: string },
     dataId?: WorkspaceDataId
-  ): Promise<WorkspaceConnection> {
+  ): Promise<Omit<WorkspaceConnection, 'role'>> {
     const client = await createRestTxOperations(transactorUrl, token.workspace, rawToken, true)
     const collaborator = getCollaboratorClient(token.workspace, rawToken, this.config.CollaboratorURL)
 

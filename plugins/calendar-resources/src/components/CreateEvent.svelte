@@ -65,12 +65,15 @@
   export let date: Date | undefined = undefined
   export let withTime = false
   export let participants: Ref<Person>[] = [currentUser]
+  // Passed to the components of create extensions, e.g. to open the dialog for a meeting
+  export let extensionProps: Record<string, any> = {}
 
   const now = new Date()
   const defaultDuration = 60 * 60 * 1000
   const allDayDuration = 24 * 60 * 60 * 1000 - 1
 
   const docCreateManager = DocCreateExtensionManager.create(calendar.class.Event)
+  const extensionsInvalid = docCreateManager.invalid
 
   let startDate =
     date === undefined ? now.getTime() : withTime ? date.getTime() : date.setHours(now.getHours(), now.getMinutes())
@@ -109,6 +112,7 @@
     if (date === undefined) return
     if (_calendar === undefined) return
     if (title === '') return
+    if (!docCreateManager.isValid()) return
     const user = myPrimaryId
     const _id = generateId<Event>()
     if (rules.length > 0) {
@@ -239,7 +243,7 @@
       <EventParticipants focusIndex={10011} bind:participants bind:externalParticipants />
     </div>
     <div class="block">
-      <DocCreateExtComponent manager={docCreateManager} kind={'body'} />
+      <DocCreateExtComponent manager={docCreateManager} kind={'body'} props={extensionProps} />
     </div>
     <div class="block description">
       <div class="top-icon">
@@ -272,7 +276,7 @@
       label={presentation.string.Create}
       focusIndex={10104}
       on:click={saveEvent}
-      disabled={title === ''}
+      disabled={title === '' || $extensionsInvalid}
     />
   </div>
 </div>

@@ -21,10 +21,11 @@
   import { IconWithEmoji, createQuery, getClient } from '@hcengineering/presentation'
   import { Button, ButtonKind, ButtonSize, eventToHTMLElement, Label, showPopup } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { ObjectsTooltipWrapper } from '@hcengineering/view-resources'
+  import { ObjectsTooltipWrapper, createReferenceQuery } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import card from '../plugin'
   import CardsPopup from './CardsPopup.svelte'
+  import CardPresenter from './CardPresenter.svelte'
 
   export let _class: Ref<Class<Card>> | undefined = undefined
   export let value: Ref<Card>[] | Ref<Card> | undefined
@@ -52,6 +53,12 @@
       card.class.Card
   }
 
+  $: referenceType = (attribute?.type ?? type) as ArrOf<Card> | undefined
+  $: elementType = referenceType?.of as RefTo<Card> | undefined
+
+  const candidates = createReferenceQuery<Card>()
+  $: candidates.update(elementType, docQuery)
+
   const handleOpen = (event: MouseEvent): void => {
     if (onChange === undefined) {
       return
@@ -64,7 +71,7 @@
 
     showPopup(
       CardsPopup,
-      { selectedObjects: toArray(value), _class, multiSelect: true, docQuery },
+      { selectedObjects: toArray(value), _class, multiSelect: true, docQuery: $candidates },
       eventToHTMLElement(event),
       undefined,
       change
@@ -127,7 +134,7 @@
   >
     <div slot="content" class="overflow-label">
       {#if docs.length === 1}
-        {docs[0].title}
+        <CardPresenter value={docs[0]} type="text" />
       {:else if docs.length > 1}
         <div class="lower">
           {docs.length}

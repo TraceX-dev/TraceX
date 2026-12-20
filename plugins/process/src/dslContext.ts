@@ -45,7 +45,9 @@ function createDSLExpression (context: SelectedContext): string {
     }
     case 'relation': {
       const rel = context
-      return `$relation(${rel.association},${rel.direction},${rel.key},${rel.name})`
+      return rel.relationAttr === true
+        ? `$relation(${rel.association},${rel.direction},${rel.key},${rel.name},relation)`
+        : `$relation(${rel.association},${rel.direction},${rel.key},${rel.name})`
     }
     case 'context': {
       const ctx = context
@@ -222,6 +224,9 @@ function parseExpression (expr: string): Base<SelectedContext> {
     const key = parts[2]
     const name = parts[3]
     const res: Base<SelectedRelation> = { type: 'relation', association, direction, key, name }
+    if (parts[4] === 'relation') {
+      res.relationAttr = true
+    }
     return res
   }
 

@@ -23,7 +23,7 @@
   export let count: number
   export let addClass: string | undefined = undefined
   export let noScroll: boolean = false
-  export let kind: 'default' | 'thin' | 'full-size' = 'default'
+  export let kind: 'default' | 'thin' | 'full-size' | 'card' = 'default'
   export let colorsSchema: 'default' | 'lumia' = 'default'
   export let updateOnMouse = true
   export let lazy = false
@@ -75,6 +75,7 @@
 {#if count}
   <div
     class="list-container flex-col flex-grow"
+    class:card={kind === 'card'}
     style:overflow={noScroll ? 'visible' : 'auto'}
     use:resizeObserver={() => {
       dispatch('changeContent')
@@ -108,10 +109,10 @@
               })}
             >
               <svelte:fragment slot="category" let:item={itemIndex}>
-                <slot name="category" item={itemIndex} value={array[itemIndex]} />
+                <slot name="category" item={itemIndex} value={_} />
               </svelte:fragment>
               <svelte:fragment slot="item" let:item={itemIndex}>
-                <slot name="item" item={itemIndex} value={array[itemIndex]} />
+                <slot name="item" item={itemIndex} value={_} />
               </svelte:fragment>
             </ListViewItem>
           </Lazy>
@@ -141,10 +142,10 @@
           })}
         >
           <svelte:fragment slot="category" let:item={itemIndex}>
-            <slot name="category" item={itemIndex} value={array[itemIndex]} />
+            <slot name="category" item={itemIndex} value={_} />
           </svelte:fragment>
           <svelte:fragment slot="item" let:item={itemIndex}>
-            <slot name="item" item={itemIndex} value={array[itemIndex]} />
+            <slot name="item" item={itemIndex} value={_} />
           </svelte:fragment>
         </ListViewItem>
       {/if}
@@ -157,5 +158,12 @@
     min-width: 0;
     // border-radius: 0.25rem;
     //user-select: none;
+
+    // A list on a page, not in a popup: one panel with rows separated by lines (see ListViewItem)
+    &.card {
+      border: 1px solid var(--theme-divider-color);
+      border-radius: var(--medium-BorderRadius);
+      background-color: var(--theme-panel-color);
+    }
   }
 </style>

@@ -19,7 +19,8 @@ import {
   compareDefinitionPackageVersions,
   createDefinitionPackageRelease,
   serializeDefinitionPackageRelease,
-  parseDefinitionPackageRelease
+  parseDefinitionPackageRelease,
+  updateDefinitionPackageFieldLabels
 } from '../definition-package'
 import { planDefinitionPackageUpgrade } from '../definition-package-plan'
 import type { DefinitionPackageRelease } from '../definition-package-types'
@@ -121,6 +122,45 @@ processes:
     ).rejects.toThrow('SHA-256 digest')
     const forged = { ...original, definition: { ...original.definition, docs: [] } }
     expect((await planDefinitionPackageUpgrade(original, forged)).status).toBe('unchanged')
+  })
+
+  it('renames card and tag field labels without changing definitions that use the field keys', async () => {
+    const lock = `dependencies:
+  external:
+    id: acme/external
+    author: publisher
+    version: 1.0.0
+    contentHash: sha256:${'a'.repeat(64)}
+    destinations: {}
+`
+    const source =
+      example('procurement-workspace.card.yaml').replace(
+        'label: Quote amount (USD)',
+        'native: {label: Original quote}'
+      ) +
+      '\n' +
+      lock
+    const original = await release(source)
+    const version = { ...original.package, version: '1.0.1' }
+    const labels = new Map([
+      ['pc_request_amount', 'Котировка: в: USD'],
+      ['pc_shipping_tracking', 'Shipment ID']
+    ])
+    const updated = await updateDefinitionPackageFieldLabels(original, labels, version)
+    const parsed = await parseDefinitionPackageRelease(serializeDefinitionPackageRelease(updated))
+
+    expect(parsed.package).toEqual(version)
+    expect(parsed.contentHash).not.toBe(original.contentHash)
+    expect(parsed.dependencies).toEqual(original.dependencies)
+    expect(parsed.definition.docs).toEqual(
+      original.definition.docs.map((doc) =>
+        labels.has(doc._id) ? { ...doc, label: `embedded:embedded:${labels.get(doc._id)}` } : doc
+      )
+    )
+    expect((await planDefinitionPackageUpgrade(original, parsed)).changes).toEqual([
+      expect.objectContaining({ key: 'pc_request_amount', impact: 'cosmetic' }),
+      expect.objectContaining({ key: 'pc_shipping_tracking', impact: 'cosmetic' })
+    ])
   })
 
   it('validates authored YAML content and rejects edits under an existing package hash', async () => {
@@ -304,14 +344,14 @@ describe('read-only package upgrade analysis', () => {
     }
   )
 
-  it('does not auto-approve new required fields even when the author calls the release a patch', async () => {
+  it('treats a new required field as additive schema behavior without a data migration', async () => {
     const incoming = card()
     incoming.cardTypes.purchase.fields.code = { name: 'code', type: 'string', required: true }
     const plan = await planDefinitionPackageUpgrade(await release(dump(card())), await release(dump(incoming), '1.0.1'))
-    expect(plan.changes.find((change) => change.key === 'code')?.impact).toBe('destructive')
+    expect(plan.changes.find((change) => change.key === 'code')?.impact).toBe('behavioral')
   })
 
-  it('requires review for display changes on fields with unsupported native type contracts', async () => {
+  it('keeps an unchanged native type when applying display metadata', async () => {
     const baseline = card()
     baseline.cardTypes.purchase.fields.amount.type = { class: 'extension.UnverifiedType' }
     const incoming = structuredClone(baseline)
@@ -320,7 +360,7 @@ describe('read-only package upgrade analysis', () => {
       await release(dump(baseline)),
       await release(dump(incoming), '1.0.1')
     )
-    expect(plan.changes.find((change) => change.key === 'amount')?.impact).toBe('unknown')
+    expect(plan.changes.find((change) => change.key === 'amount')?.impact).toBe('cosmetic')
   })
 
   it('does not ignore transaction-looking metadata nested inside literal operation parameters', async () => {
@@ -374,7 +414,7 @@ describe('read-only package upgrade analysis', () => {
     expect(plan.changes[0].paths).toContain('$.documents.amount.document.label')
   })
 
-  it('treats the whole graph as one conflict unit instead of merging unrelated action changes', async () => {
+  it('merges independent local and incoming process metadata without a conflict', async () => {
     const source = example('purchase-approval.process.yaml')
     const upstream = source.replace('label:', 'label: Updated ')
     const local = source + '\n'
@@ -385,7 +425,8 @@ describe('read-only package upgrade analysis', () => {
       await release(upstream, '1.1.0'),
       dump(localDefinition)
     )
-    expect(plan.status).toBe('conflict')
+    expect(plan.status).toBe('review-required')
+    expect(plan.changes[0].resolution).toBe('merged')
     expect(plan.changes).toHaveLength(1)
     expect(plan.reviewReasons).toContain('behavioral-change')
   })

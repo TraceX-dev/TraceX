@@ -1,7 +1,10 @@
 {
   "string": {
+    "PrintHeaderFooter": "Print headers and footers",
     "WorkspaceNamePattern": "Name must be 40 characters or less, not empty, and cannot contain special characters (<, >, /)",
+    "ExportList": "Export list",
     "Export": "Export",
+    "ExportDots": "Export…",
     "DataToExport": "Data to export",
     "ExportDocuments": "Documents",
     "ExportMilestones": "Milestone",
@@ -55,6 +58,15 @@
     "ExportFilterAll": "All documents",
     "ExportChildDocuments": "Export child documents",
     "ExportChildDocumentsDescription": "Also export documents attached to the selected ones",
+    "ExistingDocumentsMode": "Already imported documents",
+    "ExistingDocumentsSkip": "Skip",
+    "ExistingDocumentsNewVersion": "Create a new draft version if changed",
+    "ExistingDocumentsSkipDescription": "Documents from an earlier export aren't copied again.",
+    "ExistingDocumentsNewVersionDescription": "If the source has a newer version, a new draft is created — unless a draft is already in progress.",
+    "ExportRequiresWorkspace": "Select a workspace to export.",
+    "NothingToExport": "Nothing to export",
+    "AlreadyImportedSkipped": "Already imported, skipped: {count}",
+    "NewDraftVersionsCreated": "New draft versions created: {count}",
     "ExportResultRecordTitle": "Export of documents from {workspace} workspace ({date})",
     "ExportMarkdown": "Markdown",
     "ExportScopeSelected": "Selected ({count})",
@@ -73,6 +85,18 @@
     "DocumentContentConverted": "Document converted",
     "DocumentContentImportFailed": "Import failed",
     "ReviewDocumentContentChanges": "Review imported changes",
-    "ApplyDocumentContentChanges": "Apply"
+    "ApplyDocumentContentChanges": "Apply",
+    "ImportWarningsTitle": "Not everything was imported",
+    "ImportWarningHiddenText": "Hidden text left out: {count}",
+    "ImportWarningFormula": "Formulas converted to plain text, please check them: {count}",
+    "ImportWarningHeaderFooter": "Page headers and footers are not imported",
+    "ImportWarningComments": "Comments not imported: {count}",
+    "ImportWarningHeadingNumbers": "Automatic heading numbers are not imported, the document numbers its headings itself: {count}",
+    "ImportWarningUnsupported": "Unsupported elements skipped: {details}",
+    "ImportWarningMissingText": "Text of the file missing from the result ({count}): {details}",
+    "ImportWarningUnverified": "The file could not be read independently: text completeness was not checked",
+    "Orientation": "Orientation",
+    "PortraitMode": "Portrait mode",
+    "LandscapeMode": "Landscape mode"
   }
 }

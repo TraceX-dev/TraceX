@@ -16,7 +16,7 @@
 import { getClient, type AccountClient } from '@hcengineering/account-client'
 import { createRestTxOperations } from '@hcengineering/api-client'
 import { getClient as getCollaborator } from '@hcengineering/collaborator-client'
-import type { MeasureContext } from '@hcengineering/core'
+import { AccountRole, type MeasureContext } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
 import { WorkspaceManager } from '../workspace'
 import type { McpConfig } from '../config'
@@ -47,9 +47,11 @@ describe('MCP workspace exchange', () => {
   const getWorkspaces = jest.fn()
   const selectWorkspace = jest.fn()
   let manager: WorkspaceManager
+  let role: AccountRole
 
   beforeEach(() => {
     jest.clearAllMocks()
+    role = AccountRole.Maintainer
     getWorkspaces.mockResolvedValue([
       { uuid: FIRST, name: 'Same name', url: 'first' },
       { uuid: SECOND, name: 'Same name', url: 'second' }
@@ -57,7 +59,8 @@ describe('MCP workspace exchange', () => {
     selectWorkspace.mockImplementation(async (url: string) => ({
       token: JSON.stringify({ account: ACCOUNT, workspace: url === 'first' ? FIRST : SECOND }),
       workspace: url === 'first' ? FIRST : SECOND,
-      endpoint: `http://${url}.test`
+      endpoint: `http://${url}.test`,
+      role
     }))
     const accountClient: Partial<AccountClient> = { getUserWorkspaces: getWorkspaces, selectWorkspace }
     jest.mocked(getClient).mockReturnValue(accountClient as AccountClient)
@@ -113,6 +116,15 @@ describe('MCP workspace exchange', () => {
     await expect(manager.getConnection(ACCOUNT_TOKEN, FIRST)).rejects.toThrow('not accessible')
     expect(selectWorkspace).toHaveBeenCalledTimes(1)
     expect(createRestTxOperations).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns the current role even when the workspace client is cached', async () => {
+    const first = await manager.getConnection(ACCOUNT_TOKEN, FIRST)
+    expect(first.role).toBe(AccountRole.Maintainer)
+    role = AccountRole.User
+    const second = await manager.getConnection(ACCOUNT_TOKEN, FIRST)
+    expect(second.client).toBe(first.client)
+    expect(second.role).toBe(AccountRole.User)
   })
 
   it('rejects an exchange returning a different workspace or account', async () => {

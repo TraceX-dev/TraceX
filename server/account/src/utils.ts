@@ -73,7 +73,13 @@ import {
   type WorkspaceStatus
 } from './types'
 import { isAdminEmail } from './admin'
-import { auditAccountEvent, auditEmailHash, auditInviteLimitExceeded, isAccountAuditDenial } from './audit'
+import {
+  auditAccountEvent,
+  auditEmailHash,
+  auditInviteLimitExceeded,
+  auditValueHash,
+  isAccountAuditDenial
+} from './audit'
 
 export async function getAccountDB (
   uri: string,
@@ -114,6 +120,48 @@ export async function getAccountDB (
 }
 
 export const assignableRoles = [AccountRole.Guest, AccountRole.User, AccountRole.Maintainer, AccountRole.Owner]
+
+const inviteAccessRefPattern = /^[A-Za-z0-9_:-]{1,128}$/
+
+/**
+ * Validates the workspace access reference of an invite. The reference is opaque to the account service: the
+ * workspace owns what it means (a `core.class.InviteAccess` document) and applies it to members joining by the
+ * invite. Returns `undefined` for no reference.
+ */
+export function normalizeInviteAccessRef (accessRef: unknown): string | undefined {
+  if (accessRef == null || accessRef === '') return undefined
+  if (typeof accessRef !== 'string' || !inviteAccessRefPattern.test(accessRef)) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+  return accessRef
+}
+
+/**
+ * Invite id is the secret part of an invite link, so only its keyed hash may appear in logs.
+ */
+export function inviteIdLogHash (inviteId: string | null | undefined): string | undefined {
+  if (inviteId == null || inviteId === '') return undefined
+  return auditValueHash(inviteId, 'invite')
+}
+
+/**
+ * Non-secret invite fields for logging.
+ */
+export function inviteLogInfo (invite: WorkspaceInvite): Record<string, any> {
+  return {
+    inviteIdHash: inviteIdLogHash(invite.id),
+    workspaceUuid: invite.workspaceUuid,
+    role: invite.role,
+    expiresOn: invite.expiresOn,
+    remainingUses: invite.remainingUses,
+    autoJoin: invite.autoJoin,
+    isShareLink: invite.isShareLink,
+    revokedOn: invite.revokedOn,
+    createdBy: invite.createdBy,
+    restrictedToEmail: invite.email != null && invite.email !== '',
+    hasEmailPattern: invite.emailPattern != null && invite.emailPattern !== ''
+  }
+}
 
 export function getRolePower (role: AccountRole): number {
   return roleOrder[role]
@@ -761,7 +809,11 @@ export async function signUpByGrant (
   const lastName = grant.lastName ?? info?.lastName
 
   if (firstName == null || firstName === '') {
-    ctx.error('First name is required for grant sign up', { grant, info })
+    ctx.error('First name is required for grant sign up', {
+      workspace: grant.workspace,
+      role: grant.role,
+      grantedBy: grant.grantedBy
+    })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
 
@@ -839,7 +891,12 @@ export async function selectWorkspace (
   }
 
   if (workspace == null) {
-    ctx.error('Workspace not found in selectWorkspace', { workspaceUrl, kind, accountUuid, extra })
+    ctx.error('Workspace not found in selectWorkspace', {
+      workspaceUrl,
+      kind,
+      accountUuid,
+      extraKeys: Object.keys(extra ?? {})
+    })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUrl }))
   }
 
@@ -882,7 +939,12 @@ export async function selectWorkspace (
   if (isGuest(accountUuid, extra)) {
     const workspace = await getWorkspaceByUrl(db, workspaceUrl)
     if (workspace == null || tokenWorkspace == null || workspace.uuid !== tokenWorkspace) {
-      ctx.error('Workspace not found in selectWorkspace', { workspaceUrl, kind, accountUuid, extra })
+      ctx.error('Workspace not found in selectWorkspace', {
+        workspaceUrl,
+        kind,
+        accountUuid,
+        extraKeys: Object.keys(extra ?? {})
+      })
       throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, { workspaceUrl }))
     }
 
@@ -944,6 +1006,19 @@ export async function selectWorkspace (
       extra = {}
     }
     extra.readonly = 'true'
+  }
+
+  // Workspace access of the invite the member joined by. Computed for this workspace only: a claim carried over
+  // from the incoming token (another workspace, an older join) is dropped.
+  if (extra?.inviteAccess !== undefined) {
+    extra = { ...extra }
+    delete extra.inviteAccess
+  }
+  if (accountUuid !== readOnlyGuestAccountUuid) {
+    const inviteAccess = await getInviteAccessClaim(db, accountUuid, workspace.uuid)
+    if (inviteAccess !== undefined) {
+      extra = { ...extra, inviteAccess }
+    }
   }
 
   const wsStatus = await db.workspaceStatus.findOne({ workspaceUuid: workspace.uuid })
@@ -1336,12 +1411,12 @@ export async function checkInvite (ctx: MeasureContext, invite: WorkspaceInvite,
   }
 
   if (invite.remainingUses === 0) {
-    ctx.warn('Invite limit exceeded', { email, ...invite })
+    ctx.warn('Invite limit exceeded', { email, ...inviteLogInfo(invite) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
   if (invite.expiresOn > 0 && invite.expiresOn < Date.now()) {
-    ctx.warn('Invite link expired', { email, ...invite })
+    ctx.warn('Invite link expired', { email, ...inviteLogInfo(invite) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.ExpiredLink, {}))
   }
 
@@ -1358,7 +1433,7 @@ export async function checkInvite (ctx: MeasureContext, invite: WorkspaceInvite,
   // }
 
   if (invite.email != null && invite.email.trim().length > 0 && invite.email !== email) {
-    ctx.warn("Invite doesn't allow this email address", { email, ...invite })
+    ctx.warn("Invite doesn't allow this email address", { email, ...inviteLogInfo(invite) })
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
@@ -1577,6 +1652,50 @@ export async function getWorkspaceByDataId (
   return await db.workspace.findOne({ dataId: dataId as WorkspaceDataId })
 }
 
+/**
+ * Remembers the invite a new member joined by, so the workspace applies the invite's access to the member when
+ * the member's employee is activated (see `getInviteAccessClaim`). The access applies only while the invite
+ * creator is still a maintainer or owner. An existing member joining again gets nothing.
+ * @returns whether the access is to be applied
+ */
+export async function rememberInviteAccess (
+  ctx: MeasureContext,
+  db: AccountDB,
+  account: AccountUuid,
+  workspace: WorkspaceUuid,
+  invite: WorkspaceInvite
+): Promise<boolean> {
+  if (invite.accessRef == null || invite.accessRef === '') return false
+
+  const creatorRole = invite.createdBy != null ? await db.getWorkspaceRole(invite.createdBy, workspace) : null
+  if (creatorRole == null || getRolePower(creatorRole) < getRolePower(AccountRole.Maintainer)) {
+    ctx.warn('Invite access is not applied: the invite creator is not a maintainer any more', {
+      workspace,
+      creatorRole
+    })
+    return false
+  }
+
+  await db.setWorkspaceMemberInvite(account, workspace, invite.id)
+  return true
+}
+
+/**
+ * Value of the `inviteAccess` token claim for a member: the workspace access reference of the invite the member
+ * joined by. The workspace applies it when the member's employee is activated.
+ */
+export async function getInviteAccessClaim (
+  db: AccountDB,
+  account: AccountUuid,
+  workspace: WorkspaceUuid
+): Promise<string | undefined> {
+  const inviteId = await db.getWorkspaceMemberInvite(account, workspace)
+  if (inviteId == null) return undefined
+  const invite = await db.invite.findOne({ id: inviteId })
+  if (invite == null || invite.workspaceUuid !== workspace) return undefined
+  return invite.accessRef != null && invite.accessRef !== '' ? invite.accessRef : undefined
+}
+
 export async function getWorkspaceInvite (db: AccountDB, id: string): Promise<WorkspaceInvite | null> {
   const invite = await db.invite.findOne({ id })
 
@@ -1697,13 +1816,15 @@ export async function doJoinByInvite (
     // TODO: should we re-join kicked users? How are they marked as inactive?
     if (role == null) {
       await db.assignWorkspace(account, workspace.uuid, invite.role)
+      const withAccess = await rememberInviteAccess(ctx, db, account, workspace.uuid, invite)
       await auditAccountEvent(
         ctx,
         {
           event: 'workspace.member.join',
           workspaceUuid: workspace.uuid,
           targetAccountUuid: account,
-          role: invite.role
+          role: invite.role,
+          withAccess
         },
         token
       )

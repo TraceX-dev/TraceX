@@ -174,6 +174,7 @@
 
   {#if doc}
     <div
+      class="folder-row"
       class:dragging={dragged?._id === doc._id}
       class:drop-before={dropTarget === doc._id && !dropAfter}
       class:drop-after={dropTarget === doc._id && dropAfter}
@@ -201,7 +202,16 @@
       >
         <svelte:fragment slot="dropbox">
           {#if desc.length > 0 && !once}
-            <svelte:self folders={desc} {descendants} {folderById} {selected} level={level + 1} on:selected />
+            <svelte:self
+              folders={desc}
+              {descendants}
+              {folderById}
+              {selected}
+              {readonly}
+              {reorderable}
+              level={level + 1}
+              on:selected
+            />
           {/if}
         </svelte:fragment>
       </TreeItem>
@@ -210,6 +220,12 @@
 {/each}
 
 <style lang="scss">
+  // Flex column so the nav item stretches to full width (the wrapper exists for drag & drop).
+  .folder-row {
+    display: flex;
+    flex-direction: column;
+  }
+
   .dragging {
     opacity: 0.5;
   }

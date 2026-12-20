@@ -53,6 +53,7 @@
     "CreatedToDo": "Akční položka vytvořena",
     "NewToDoDetails": "Nová akční položka: {details}",
     "MarkedAsDone": "Dokončeno",
+    "GuestCompleteToDosPermission": "Plnit přiřazené akční položky",
     "WorkSchedule": "Pracovní plán",
     "SummaryDuration": "Souhrn",
 

@@ -16,7 +16,7 @@
    * path segment in the "$schema" field for all your Rush config files.  This will ensure
    * correct error-underlining and tab-completion for editors such as VS Code.
    */
-  "rushVersion": "5.178.1",
+  "rushVersion": "5.182.1",
 
   /**
    * The next field selects which package manager should be installed and determines its version.
@@ -402,6 +402,11 @@
     {
       "packageName": "@hcengineering/text",
       "projectFolder": "foundations/core/packages/text",
+      "shouldPublish": true
+    },
+    {
+      "packageName": "@hcengineering/text-agent",
+      "projectFolder": "foundations/core/packages/text-agent",
       "shouldPublish": true
     },
     {
@@ -2554,6 +2559,11 @@
     {
       "packageName": "@hcengineering/kvs-client",
       "projectFolder": "packages/kvs-client",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@tracex/mobile-sdk",
+      "projectFolder": "packages/mobile-sdk",
       "shouldPublish": false
     },
     {

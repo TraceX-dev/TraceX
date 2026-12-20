@@ -29,13 +29,16 @@ import core, {
   splitMixinUpdate,
   Tx,
   TxCreateDoc,
+  type TxCUD,
   TxMixin,
   TxProcessor,
   TxRemoveDoc,
-  TxUpdateDoc
+  TxUpdateDoc,
+  type Sequence,
+  type TypeIdentifier
 } from '@hcengineering/core'
 import { getMetadata, translate } from '@hcengineering/platform'
-import serverCore, { TriggerControl } from '@hcengineering/server-core'
+import serverCore, { isFieldRecalculation, markFieldRecalculation, TriggerControl } from '@hcengineering/server-core'
 import setting from '@hcengineering/setting'
 import view, { type BuildModelKey, type Viewlet } from '@hcengineering/view'
 import { workbenchId } from '@hcengineering/workbench'
@@ -56,6 +59,36 @@ interface IndexedViewletConfigItem {
 interface ViewletAttributes {
   viewlet: Viewlet
   attributes: string[]
+}
+
+export async function RecalculateCardFields (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
+  const { hierarchy, txFactory } = control
+  const generatedClasses = new Map<Ref<Class<Doc>>, boolean>()
+  const pending = new Map<Ref<Doc>, TxCUD<Doc>>()
+  const hasFormulas = (clazz: Ref<Class<Doc>>): boolean => {
+    const cached = generatedClasses.get(clazz)
+    if (cached !== undefined) return cached
+    const hasFormula = (owner: Ref<Class<Doc>>): boolean =>
+      [...hierarchy.getAllAttributes(owner).values()].some((attr) => attr.formula != null)
+    const value =
+      hierarchy.hasClass(clazz) && (hasFormula(clazz) || hierarchy.getAllPossibleMixins(clazz).some(hasFormula))
+    generatedClasses.set(clazz, value)
+    return value
+  }
+  for (const tx of txes) {
+    if (isFieldRecalculation(tx) || !TxProcessor.isExtendsCUD(tx._class) || tx._class === core.class.TxRemoveDoc) {
+      continue
+    }
+    const cud = tx as TxCUD<Doc>
+    const operations = tx._class === core.class.TxUpdateDoc ? (tx as TxUpdateDoc<Doc>).operations : {}
+    const { _class: target } = operations as { _class?: Ref<Class<Doc>> }
+    if (hasFormulas(cud.objectClass) || (target !== undefined && hasFormulas(target))) pending.set(cud.objectId, cud)
+  }
+  return [...pending.values()].map((tx) => {
+    const request = txFactory.createTxUpdateDoc(tx.objectClass, tx.objectSpace, tx.objectId, {})
+    markFieldRecalculation(request)
+    return request
+  })
 }
 
 function getViewletConfigKey (item: ViewletConfigItem): string {
@@ -199,15 +232,44 @@ function addViewletAttributes (
   return result
 }
 
+async function removeUnusedIdentifierSequences (
+  txes: TxRemoveDoc<AnyAttribute>[],
+  control: TriggerControl
+): Promise<Tx[]> {
+  const ids = new Set<Ref<Sequence>>()
+  for (const tx of txes) {
+    const attr = control.removedMap.get(tx.objectId) as AnyAttribute | undefined
+    const sequence = attr?.type._class === core.class.TypeIdentifier ? (attr.type as TypeIdentifier).of : undefined
+    if (sequence !== undefined) ids.add(sequence)
+  }
+  if (ids.size === 0) return []
+
+  const remaining = control.modelDb.findAllSync(core.class.Attribute, {
+    'type._class': core.class.TypeIdentifier,
+    'type.of': { $in: [...ids] }
+  })
+  for (const attr of remaining) {
+    const sequence = (attr.type as TypeIdentifier).of
+    if (sequence !== undefined) ids.delete(sequence)
+  }
+  if (ids.size === 0) return []
+
+  const sequences = await control.findAll(control.ctx, core.class.Sequence, {
+    _id: { $in: [...ids] },
+    space: core.space.Workspace
+  })
+  return sequences.map((doc) => control.txFactory.createTxRemoveDoc(doc._class, doc.space, doc._id))
+}
+
 async function OnAttributeRemove (ctx: TxRemoveDoc<AnyAttribute>[], control: TriggerControl): Promise<Tx[]> {
+  const res = await removeUnusedIdentifierSequences(ctx, control)
   const attr = control.removedMap.get(ctx[0].objectId) as AnyAttribute
-  if (attr === undefined) return []
+  if (attr === undefined) return res
   if (control.hierarchy.isDerived(attr.attributeOf, card.class.Card)) {
     const desc = control.hierarchy.getDescendants(attr.attributeOf)
     const forbidden = new Set(desc.map((d) => `${d}.${attr.name}`))
     forbidden.add(attr.name)
 
-    const res: Tx[] = []
     const viewlets = control.modelDb.findAllSync(view.class.Viewlet, {})
     for (const viewlet of viewlets) {
       const filteredConfig = viewlet.config.filter((p) => {
@@ -236,9 +298,8 @@ async function OnAttributeRemove (ctx: TxRemoveDoc<AnyAttribute>[], control: Tri
         )
       }
     }
-    return res
   }
-  return []
+  return res
 }
 
 async function OnViewletUpdate (ctx: TxUpdateDoc<Viewlet>[], control: TriggerControl): Promise<Tx[]> {
@@ -671,6 +732,7 @@ export default async () => ({
     OnTagRemove,
     OnCardRemove,
     OnCardCreate,
+    RecalculateCardFields,
     OnCardUpdate,
     OnCardTag
   }

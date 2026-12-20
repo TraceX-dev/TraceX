@@ -33,6 +33,7 @@ import core, {
   TxUpdateDoc
 } from '@hcengineering/core'
 import love, {
+  createPersonalOffice,
   isOffice,
   loveId,
   MeetingMinutes,
@@ -60,6 +61,7 @@ import { workbenchId } from '@hcengineering/workbench'
 export async function OnEmployee (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
   const result: Tx[] = []
   const assigned = new Set<Ref<Office>>()
+  const created = new Set<Ref<Person>>()
   for (const tx of txes) {
     let employeeId: Ref<Person> | undefined
     let active: boolean | undefined
@@ -105,7 +107,7 @@ export async function OnEmployee (txes: Tx[], control: TriggerControl): Promise<
       const existingOffice = (
         await control.findAll(control.ctx, love.class.Office, { person: employeeId }, { limit: 1 })
       )[0]
-      if (existingOffice !== undefined) {
+      if (existingOffice !== undefined || created.has(employeeId)) {
         continue
       }
 
@@ -119,6 +121,12 @@ export async function OnEmployee (txes: Tx[], control: TriggerControl): Promise<
           control.txFactory.createTxUpdateDoc(freeRoom._class, freeRoom.space, freeRoom._id, {
             person: employeeId
           })
+        )
+      } else {
+        // Offices are not drawn on a floor plan anymore, so create one when there is nothing to assign
+        created.add(employeeId)
+        result.push(
+          control.txFactory.createTxCreateDoc(love.class.Office, core.space.Workspace, createPersonalOffice(employeeId))
         )
       }
     } else {
@@ -377,7 +385,17 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
       const recipientSpace = await getPersonSpace(control, invite.to)
       if (recipientSpace === undefined) continue
 
-      // Create invite-response in recipient's space
+      const employee = (
+        await control.findAll(
+          control.ctx,
+          contact.mixin.Employee,
+          { _id: invite.to as Ref<Employee>, active: true },
+          { limit: 1 }
+        )
+      )[0]
+
+      // Create invite-response in recipient's space.
+      // The response is created on behalf of the sender, `toAccount` lets the recipient answer it (see TxAccessLevel).
       const responseId = generateId<UserMeetingInvite>()
       result.push(
         control.txFactory.createTxCreateDoc(
@@ -388,22 +406,16 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
             from: invite.from,
             to: invite.to,
             meeting: invite.meeting,
+            ...(invite.knock === true && { knock: true }),
             expiresAt: invite.expiresAt,
-            status: 'pending'
+            status: 'pending',
+            ...(employee?.personUuid != null ? { toAccount: employee.personUuid } : {})
           },
           responseId
         )
       )
 
       // Create notification for recipient
-      const employee = (
-        await control.findAll(
-          control.ctx,
-          contact.mixin.Employee,
-          { _id: invite.to as Ref<Employee>, active: true },
-          { limit: 1 }
-        )
-      )[0]
       if (employee?.personUuid != null) {
         const account = employee.personUuid
         const socialIds = await getSocialStrings(control, employee._id)
@@ -445,14 +457,16 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
         // Don't set headerObjectId/headerObjectClass to show sender's avatar instead
         const inviterName =
           senderInfo.person != null ? formatName(senderInfo.person.name, control.branding?.lastNameFirst) : ''
+        const isKnock = invite.knock === true
         const data: Partial<Data<CommonInboxNotification>> = {
           ...content,
-          message: love.string.InvitingYou,
+          // A knock is a request to be let in, not an invitation to join
+          message: isKnock ? love.string.IsKnocking : love.string.InvitingYou,
           props: {
             name: inviterName
           },
-          header: love.string.MeetingRequest,
-          headerIcon: love.icon.Invite
+          header: isKnock ? love.string.KnockingLabel : love.string.MeetingRequest,
+          headerIcon: isKnock ? love.icon.Knock : love.icon.Invite
         }
 
         const notificationTxes = await getCommonNotificationTxes(

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import core, { Association, Class, Data, Doc, Ref } from '@hcengineering/core'
+  import core, { Association, Class, ClassifierKind, Data, Doc, Ref } from '@hcengineering/core'
   import { IntlString, translate } from '@hcengineering/platform'
   import { createQuery, getClient, MessageBox } from '@hcengineering/presentation'
   import {
@@ -64,6 +64,9 @@
 
   function createRelation (): void {
     selected = {
+      label: core.string.Relation,
+      extends: core.class.Relation,
+      kind: ClassifierKind.CLASS,
       classA: '' as Ref<Class<Doc>>,
       classB: '' as Ref<Class<Doc>>,
       nameA: '',

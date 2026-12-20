@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import core, { Association, Class, Data, Doc, Ref } from '@hcengineering/core'
+  import core, { Association, Class, ClassifierKind, Data, Doc, Ref } from '@hcengineering/core'
   import { getEmbeddedLabel, translateCB } from '@hcengineering/platform'
   import presentation, { getClient } from '@hcengineering/presentation'
   import {
@@ -37,6 +37,7 @@
   import { createEventDispatcher } from 'svelte'
   import { FilterTypePopup } from '@hcengineering/view-resources'
   import setting from '../plugin'
+  import ClassAttributes from './ClassAttributes.svelte'
 
   export let association: Association | Data<Association>
   export let kind: ButtonKind = 'regular'
@@ -205,6 +206,9 @@
       })
     } else {
       await client.createDoc(core.class.Association, core.space.Model, {
+        label: core.string.Relation,
+        extends: core.class.Relation,
+        kind: ClassifierKind.CLASS,
         classA: classARef,
         classB: classBRef,
         type: mode,
@@ -236,7 +240,7 @@
   ]
 </script>
 
-<div class="flex-between p-4 w-full items-stretch">
+<div class="flex-between p-4 w-full items-stretch overflow-y-auto">
   <div class="flex-col flex-grow min-w-0 flex-gap-2">
     <div class="flex-row-center items-stretch flex-gap-4 w-full p-4">
       <div class="flex-col flex-grow min-w-0 flex-gap-2" style:flex="1 1 0">
@@ -375,6 +379,11 @@
       </span>
       <Toggle bind:on={automationOnly} />
     </div>
+    {#if association !== undefined && isAssociation(association)}
+      <div class="px-4 pb-4">
+        <ClassAttributes _class={association._id} showTitle={false} disabled={false} />
+      </div>
+    {/if}
   </div>
 
   <div class="flex-col-reverse">

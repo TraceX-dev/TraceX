@@ -18,7 +18,7 @@ import type { WorkspaceApiOperation } from '@hcengineering/integration'
 import type { Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
 import { Execution, Method, ProcessFunction, Trigger } from '@hcengineering/process'
-import { TriggerFunc } from '@hcengineering/server-core'
+import { GuestTxValidatorFunc, TriggerFunc } from '@hcengineering/server-core'
 import { ExecuteFunc, ProcessControl, RollbackFunc, TransformFunc } from './types'
 
 export type * from './types'
@@ -102,7 +102,8 @@ export default plugin(serverProcessId, {
     RelationChangedCheck: '' as Resource<CheckFunc>,
     ApproveRequestApproved: '' as Resource<CheckFunc>,
     ApproveRequestRejected: '' as Resource<CheckFunc>,
-    CancelToDo: '' as Resource<ExecuteFunc>
+    CancelToDo: '' as Resource<ExecuteFunc>,
+    ValidateGuestTx: '' as Resource<GuestTxValidatorFunc>
   },
   workspaceApi: {
     FindProcessToDos: '' as Resource<WorkspaceApiOperation>,
@@ -112,7 +113,18 @@ export default plugin(serverProcessId, {
   },
   transform: {
     ArrayLength: '' as Resource<TransformFunc>,
+    ArraySum: '' as Resource<TransformFunc>,
+    ArrayProduct: '' as Resource<TransformFunc>,
+    ArrayMin: '' as Resource<TransformFunc>,
+    ArrayMax: '' as Resource<TransformFunc>,
+    ArrayAverage: '' as Resource<TransformFunc>,
+    ArrayEarliest: '' as Resource<TransformFunc>,
+    ArrayLatest: '' as Resource<TransformFunc>,
+    ArrayAllTrue: '' as Resource<TransformFunc>,
+    ArrayAnyTrue: '' as Resource<TransformFunc>,
+    ArrayCountTrue: '' as Resource<TransformFunc>,
     RelationCount: '' as Resource<TransformFunc>,
+    RelationAggregate: '' as Resource<TransformFunc>,
     FindObjects: '' as Resource<TransformFunc>,
     FirstValue: '' as Resource<TransformFunc>,
     LastValue: '' as Resource<TransformFunc>,
@@ -189,7 +201,7 @@ export default plugin(serverProcessId, {
     OnExecutionContinue: '' as Resource<TriggerFunc>,
     OnCustomEvent: '' as Resource<TriggerFunc>,
     OnRelationChange: '' as Resource<TriggerFunc>,
-    OnExecutionDone: '' as Resource<TriggerFunc>,
+    OnExecutionStatusChange: '' as Resource<TriggerFunc>,
     OnExecutionRemove: '' as Resource<TriggerFunc>
   }
 })

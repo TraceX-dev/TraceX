@@ -65,6 +65,7 @@
   isCard
   showAll
   customOnly
+  includeSystemAttributes={['version', 'isEffective']}
 >
   <div slot="header">
     <ButtonIcon

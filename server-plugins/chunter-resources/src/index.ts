@@ -14,7 +14,7 @@
 // limitations under the License.
 //
 
-import activity, { ActivityMessage, ActivityReference } from '@hcengineering/activity'
+import activity, { ActivityInfoMessage, ActivityMessage, ActivityReference } from '@hcengineering/activity'
 import chunter, {
   Channel,
   ChatMessage,
@@ -22,12 +22,12 @@ import chunter, {
   ChunterSpace,
   type DefaultDiscussion,
   type Discussion,
+  DiscussionStatus,
   getDefaultDiscussionVisibility,
   getEffectiveDefaultDiscussions,
-  getDiscussionTitle,
   ThreadMessage
 } from '@hcengineering/chunter'
-import contact, { Employee, Person } from '@hcengineering/contact'
+import contact, { Employee, formatName, Person } from '@hcengineering/contact'
 import core, {
   AccountUuid,
   Class,
@@ -43,6 +43,7 @@ import core, {
   PersonId,
   RateLimiter,
   Ref,
+  SortingOrder,
   Timestamp,
   Tx,
   TxCreateDoc,
@@ -55,7 +56,7 @@ import core, {
   type MeasureContext
 } from '@hcengineering/core'
 import notification, { DocNotifyContext, NotificationContent } from '@hcengineering/notification'
-import { getMetadata, IntlString, translate } from '@hcengineering/platform'
+import { Asset, getMetadata, IntlString, translate } from '@hcengineering/platform'
 import { getAccountBySocialId, getPerson } from '@hcengineering/server-contact'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import {
@@ -77,7 +78,11 @@ import { extractReferences, markupToText, stripTags } from '@hcengineering/text-
 import { workbenchId } from '@hcengineering/workbench'
 
 import { NOTIFICATION_BODY_SIZE } from '@hcengineering/server-notification'
-import { encodeObjectURI } from '@hcengineering/view'
+import view, { encodeObjectURI } from '@hcengineering/view'
+
+import { DiscussionTextPresenter } from './discussion-notifications'
+
+export * from './discussion-notifications'
 
 export {
   CreateChannelMessage,
@@ -106,26 +111,38 @@ export async function channelHTMLPresenter (doc: Doc, control: TriggerControl): 
   const front = control.branding?.front ?? getMetadata(serverCore.metadata.FrontUrl) ?? ''
   const path = `${workbenchId}/${control.workspace.url}/${chunterId}/${encodeObjectURI(channel._id, channel._class)}`
   const link = concatLink(front, path)
-  const name = await channelTextPresenter(channel)
+  const name = await channelTextPresenter(channel, control)
   return `<a href='${link}'>${name}</a>`
 }
 
 /**
  * @public
  */
-export async function channelTextPresenter (doc: Doc): Promise<string> {
+export async function channelTextPresenter (doc: Doc, control?: TriggerControl): Promise<string> {
   const channel = doc as ChunterSpace
 
   if (channel._class === chunter.class.DirectMessage) {
-    return await translate(chunter.string.Direct, {})
+    const direct = await translate(chunter.string.Direct, {})
+    const names = control !== undefined ? await getMemberNames(control, channel.members) : []
+    // The receiver is unknown here, so every member is named: "Direct: Alice, Bob".
+    return names.length > 0 ? `${direct}: ${names.join(', ')}` : direct
   }
 
   return `#${channel.name}`
 }
 
-// Used as the notification title for messages posted in a discussion.
-export async function DiscussionTextPresenter (doc: Doc): Promise<string> {
-  return getDiscussionTitle(doc as Discussion) ?? (await translate(chunter.string.UntitledDiscussion, {}))
+async function getMemberNames (control: TriggerControl, members: AccountUuid[]): Promise<string[]> {
+  if (members.length === 0) return []
+  try {
+    const persons = await control.findAll(control.ctx, contact.class.Person, { personUuid: { $in: members } })
+    return persons
+      .map((it) => formatName(it.name, control.branding?.lastNameFirst))
+      .filter((it) => it !== '')
+      .sort((a, b) => a.localeCompare(b))
+  } catch (err: any) {
+    control.ctx.warn('Cannot get direct message member names', { err: err?.message })
+    return []
+  }
 }
 
 export async function ChatMessageTextPresenter (doc: ChatMessage): Promise<string> {
@@ -300,9 +317,10 @@ function joinChannel (control: TriggerControl, channel: Channel, user: AccountUu
     return []
   }
 
+  // Derived txes bypass SpaceMembershipMiddleware: write the source field, members is recomputed from it.
   return [
     control.txFactory.createTxUpdateDoc(channel._class, channel.space, channel._id, {
-      $push: { members: user }
+      $push: { directMembers: user }
     })
   ]
 }
@@ -467,7 +485,7 @@ export async function OnDiscussionOwnerCreated (txes: Tx[], control: TriggerCont
       if (linked.has(config._id)) continue
       const discussionTx = control.txFactory.createTxCreateDoc(chunter.class.Discussion, createTx.objectSpace, {
         name: config.name,
-        resolved: false,
+        status: DiscussionStatus.Open,
         members: [],
         defaultDiscussion: config._id,
         attachedTo: createTx.objectId,
@@ -561,6 +579,65 @@ export async function OnDefaultDiscussionRenamed (txes: Tx[], control: TriggerCo
     res.push(
       control.txFactory.createTxUpdateDoc(discussion._class, discussion.space, discussion._id, { name: config.name })
     )
+  }
+  return res
+}
+
+/**
+ * The history messages of status changes. The previous status is read from them,
+ * as the update carries only the new one.
+ */
+const discussionStatusMessages: IntlString[] = [
+  chunter.string.DiscussionResolvedMessage,
+  chunter.string.DiscussionReopenedMessage,
+  chunter.string.DiscussionWaitingMessage,
+  chunter.string.DiscussionWaitingClearedMessage
+]
+
+async function getDiscussionStatusMessage (
+  control: TriggerControl,
+  discussion: Ref<Discussion>,
+  status: DiscussionStatus
+): Promise<{ message: IntlString, contentIcon: Asset }> {
+  // The icons of the status actions.
+  if (status === DiscussionStatus.Resolved) {
+    return { message: chunter.string.DiscussionResolvedMessage, contentIcon: view.icon.CheckCircle }
+  }
+  if (status === DiscussionStatus.Waiting) {
+    return { message: chunter.string.DiscussionWaitingMessage, contentIcon: chunter.icon.Waiting }
+  }
+  const last = await control.findAll(
+    control.ctx,
+    activity.class.ActivityInfoMessage,
+    { attachedTo: discussion, message: { $in: discussionStatusMessages } },
+    { sort: { createdOn: SortingOrder.Descending }, limit: 1 }
+  )
+  const wasWaiting = last[0]?.message === chunter.string.DiscussionWaitingMessage
+  return {
+    message: wasWaiting ? chunter.string.DiscussionWaitingClearedMessage : chunter.string.DiscussionReopenedMessage,
+    contentIcon: view.icon.Undo
+  }
+}
+
+/**
+ * Records status changes in the discussion channel, so the history shows who changed it and when.
+ * @public
+ */
+export async function OnDiscussionStatusChanged (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
+  const res: Tx[] = []
+  for (const tx of txes) {
+    if (tx._class !== core.class.TxUpdateDoc) continue
+    const updateTx = tx as TxUpdateDoc<Discussion>
+    const status = updateTx.operations.status
+    if (status === undefined) continue
+    const data: Pick<ActivityInfoMessage, 'attachedTo' | 'attachedToClass' | 'collection' | 'message' | 'contentIcon'> =
+      {
+        attachedTo: updateTx.objectId,
+        attachedToClass: updateTx.objectClass,
+        collection: 'activity',
+        ...(await getDiscussionStatusMessage(control, updateTx.objectId, status))
+      }
+    res.push(control.txFactory.createTxCreateDoc(activity.class.ActivityInfoMessage, updateTx.objectSpace, data))
   }
   return res
 }
@@ -773,6 +850,7 @@ export default async () => ({
     OnDiscussionOwnerCreated,
     OnDefaultDiscussionUpdated,
     OnDefaultDiscussionRenamed,
+    OnDiscussionStatusChanged,
     OnDiscussionOwnerClassChanged
   },
   function: {

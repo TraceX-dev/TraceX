@@ -21,17 +21,24 @@
     getFileUrl,
     withBlobVersion
   } from '@hcengineering/presentation'
-  import setting, { WorkspaceSetting } from '@hcengineering/setting'
+  import setting from '@hcengineering/setting'
   import { getPlatformColorForText, getWorkspaceInitial, themeStore } from '@hcengineering/ui'
+  import { onDestroy } from 'svelte'
+
+  import { workspaceSettingStore } from '../utils'
 
   export let mini: boolean = false
   export let workspace: string
   const wsSettingQuery = createQuery()
 
-  let workspaceSetting: WorkspaceSetting | undefined = undefined
   wsSettingQuery.query(setting.class.WorkspaceSetting, {}, (res) => {
-    workspaceSetting = res[0]
+    workspaceSettingStore.set(res[0])
   })
+  onDestroy(() => {
+    workspaceSettingStore.set(undefined)
+  })
+
+  $: workspaceSetting = $workspaceSettingStore
   // The logo blob key never changes, so version the URL by modifiedOn to bypass the cache.
   $: version = workspaceSetting?.modifiedOn
   $: url = workspaceSetting?.icon != null ? withBlobVersion(getFileUrl(workspaceSetting.icon), version) : undefined

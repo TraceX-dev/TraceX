@@ -351,14 +351,6 @@ export async function navigateToMeetingMinutes (mm: MeetingMinutes): Promise<voi
   await navigateToOfficeDoc(mm)
 }
 
-export function calculateFloorSize (_rooms: Room[], _preview?: boolean): number {
-  let fH: number = 5
-  _rooms.forEach((room) => {
-    if (room.y + room.height + 2 > fH) fH = room.y + room.height + 2
-  })
-  return fH
-}
-
 async function checkTranscriptionAvailable (endpoint: string): Promise<void> {
   try {
     const res = await fetch(concatLink(endpoint, '/checkTranscriptionAvailable'))
@@ -434,7 +426,8 @@ export async function createMeeting (
         title: event.title,
         startWithRecording: false,
         startWithTranscription: false,
-        meetingScheduledDate: event.date
+        meetingScheduledDate: event.date,
+        direct: false
       }
     )
 
@@ -665,7 +658,11 @@ export async function getUserMeetingInviteTitle (
   const sender = await client.findOne(contact.class.Person, { _id: invite.from })
   const senderName = sender?.name ?? ''
 
-  return await translate(love.string.InvitingYou, { name: senderName }, getCurrentLanguage())
+  return await translate(
+    invite.knock === true ? love.string.IsKnocking : love.string.InvitingYou,
+    { name: senderName },
+    getCurrentLanguage()
+  )
 }
 
 export async function queryMeetingMinutes (

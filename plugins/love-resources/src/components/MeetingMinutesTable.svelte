@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Floor, Room } from '@hcengineering/love'
+  import { Room } from '@hcengineering/love'
   import { Component } from '@hcengineering/ui'
   import view, { Viewlet, ViewletPreference, ViewOptions } from '@hcengineering/view'
   import core, { WithLookup } from '@hcengineering/core'
@@ -7,8 +7,6 @@
 
   import lovePlg from '../plugin'
 
-  // svelte-ignore unused-export-let
-  export let floor: Floor
   export let rooms: Room[] = []
 
   const client = getClient()

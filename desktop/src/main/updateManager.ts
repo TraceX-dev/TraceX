@@ -15,7 +15,7 @@
 
 import { CancellationToken } from 'builder-util-runtime'
 import { BrowserWindow, app, dialog } from 'electron'
-import log from 'electron-log'
+import log from 'electron-log/main'
 import { ProgressInfo, UpdateInfo } from 'electron-updater'
 
 import { IpcMessage } from '../ui/ipcMessages'
@@ -215,7 +215,13 @@ export function setupUpdateManager ({ getMainWindow, quitApplication }: UpdateMa
 
   return {
     start: ({ url, channel }) => {
-      autoUpdater.setFeedURL({ provider: 'generic', url, channel })
+      autoUpdater.setFeedURL({
+        provider: 'generic',
+        url,
+        channel,
+        // The dist storage ignores multi-range requests, which breaks differential download
+        useMultipleRangeRequest: false
+      })
       void checkForUpdates()
     }
   }

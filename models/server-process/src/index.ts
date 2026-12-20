@@ -15,7 +15,7 @@
 import cardPlugin from '@hcengineering/card'
 import core, { type Doc } from '@hcengineering/core'
 import { Mixin, type Builder } from '@hcengineering/model'
-import { TMethod, TProcessFunction, TTrigger } from '@hcengineering/model-process'
+import modelProcess, { TMethod, TProcessFunction, TTrigger } from '@hcengineering/model-process'
 import type { Resource } from '@hcengineering/platform'
 import process, { ExecutionStatus } from '@hcengineering/process'
 import serverCore from '@hcengineering/server-core'
@@ -64,6 +64,13 @@ export function createModel (builder: Builder): void {
     commands: {
       'emit-event': serverProcess.workspaceApi.EmitProcessEvent
     }
+  })
+
+  // Guest task input.
+  builder.createDoc(serverCore.class.GuestTxValidator, core.space.Model, {
+    validator: serverProcess.func.ValidateGuestTx,
+    application: modelProcess.app.Process,
+    classes: [process.class.ProcessToDo]
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {
@@ -258,8 +265,28 @@ export function createModel (builder: Builder): void {
     func: serverProcess.transform.ArrayLength
   })
 
+  const aggregates = [
+    [process.function.ArraySum, serverProcess.transform.ArraySum],
+    [process.function.ArrayProduct, serverProcess.transform.ArrayProduct],
+    [process.function.ArrayMin, serverProcess.transform.ArrayMin],
+    [process.function.ArrayMax, serverProcess.transform.ArrayMax],
+    [process.function.ArrayAverage, serverProcess.transform.ArrayAverage],
+    [process.function.ArrayEarliest, serverProcess.transform.ArrayEarliest],
+    [process.function.ArrayLatest, serverProcess.transform.ArrayLatest],
+    [process.function.ArrayAllTrue, serverProcess.transform.ArrayAllTrue],
+    [process.function.ArrayAnyTrue, serverProcess.transform.ArrayAnyTrue],
+    [process.function.ArrayCountTrue, serverProcess.transform.ArrayCountTrue]
+  ] as const
+  for (const [id, func] of aggregates) {
+    builder.mixin(id, process.class.ProcessFunction, serverProcess.mixin.FuncImpl, { func })
+  }
+
   builder.mixin(process.function.RelationCount, process.class.ProcessFunction, serverProcess.mixin.FuncImpl, {
     func: serverProcess.transform.RelationCount
+  })
+
+  builder.mixin(process.function.RelationAggregate, process.class.ProcessFunction, serverProcess.mixin.FuncImpl, {
+    func: serverProcess.transform.RelationAggregate
   })
 
   builder.mixin(process.function.FirstValue, process.class.ProcessFunction, serverProcess.mixin.FuncImpl, {
@@ -531,13 +558,13 @@ export function createModel (builder: Builder): void {
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {
-    trigger: serverProcess.trigger.OnExecutionDone,
+    trigger: serverProcess.trigger.OnExecutionStatusChange,
     txMatch: {
       _class: core.class.TxUpdateDoc,
       objectClass: process.class.Execution,
-      'operations.status': ExecutionStatus.Done
-    },
-    isAsync: true
+      'operations.status': { $in: [ExecutionStatus.Active, ExecutionStatus.Done, ExecutionStatus.Cancelled] },
+      space: core.space.Tx
+    }
   })
 
   builder.createDoc(serverCore.class.Trigger, core.space.Model, {
