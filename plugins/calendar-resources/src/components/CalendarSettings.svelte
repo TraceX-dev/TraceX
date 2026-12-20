@@ -3,7 +3,14 @@
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { Breadcrumb, Header, Label, Scroller, SettingsCard, SettingsCardsLayout, Toggle } from '@hcengineering/ui'
   import calendar from '../plugin'
-  import { Calendar, ExternalCalendar, getPrimaryCalendar, PrimaryCalendar, Visibility } from '@hcengineering/calendar'
+  import {
+    Calendar,
+    DEFAULT_CALENDAR_NAME,
+    ExternalCalendar,
+    getPrimaryCalendar,
+    PrimaryCalendar,
+    Visibility
+  } from '@hcengineering/calendar'
   import VisibilityEditor from './VisibilityEditor.svelte'
   import CalendarSelector from './CalendarSelector.svelte'
 
@@ -28,7 +35,7 @@
   )
 
   $: categories = groupByArray(calendars, (c) => {
-    return (c as ExternalCalendar).externalUser ?? 'HULY'
+    return (c as ExternalCalendar).externalUser ?? DEFAULT_CALENDAR_NAME
   })
 
   async function changeHidden (calendar: Calendar, value: boolean): Promise<void> {

@@ -210,6 +210,43 @@ export const calendarId = 'calendar' as Plugin
 
 /**
  * @public
+ * Name of the built-in calendar created for every employee.
+ */
+export const DEFAULT_CALENDAR_NAME = 'TraceX'
+
+/**
+ * @public
+ * Name the built-in calendar had before the rename. API clients may still send it.
+ */
+export const LEGACY_DEFAULT_CALENDAR_NAME = 'HULY'
+
+/**
+ * @public
+ * Calendar names to try, in order, when resolving a calendar by the name a client sent.
+ */
+export function calendarNameCandidates (name: string): string[] {
+  return name === LEGACY_DEFAULT_CALENDAR_NAME ? [name, DEFAULT_CALENDAR_NAME] : [name]
+}
+
+/**
+ * @public
+ * How many same-named calendars to load when resolving a calendar by name.
+ */
+export const CALENDAR_NAME_LOOKUP_LIMIT = 20
+
+/**
+ * @public
+ * Narrows same-named calendars to the built-in one when exactly one of them is built-in.
+ * Use only when the client sent the legacy default name, which always meant the built-in calendar.
+ */
+export function preferBuiltInCalendar<T extends Calendar> (calendars: T[]): T[] {
+  if (calendars.length < 2) return calendars
+  const builtIn = calendars.filter((it) => it._class === calendarPlugin.class.Calendar)
+  return builtIn.length === 1 ? builtIn : calendars
+}
+
+/**
+ * @public
  */
 const calendarPlugin = plugin(calendarId, {
   class: {

@@ -15,7 +15,15 @@
 
 import { getClient as getCollaboratorClient, type CollaboratorClient } from '@hcengineering/collaborator-client'
 import attachment, { type Attachment } from '@hcengineering/attachment'
-import calendar, { AccessLevel, type Calendar, type Event, type Visibility } from '@hcengineering/calendar'
+import calendar, {
+  AccessLevel,
+  CALENDAR_NAME_LOOKUP_LIMIT,
+  calendarNameCandidates,
+  preferBuiltInCalendar,
+  type Calendar,
+  type Event,
+  type Visibility
+} from '@hcengineering/calendar'
 import chunter, { type ChatMessage, type Channel } from '@hcengineering/chunter'
 import contact, {
   combineName,
@@ -1309,16 +1317,22 @@ function getLegacyCommentClass (ctx: ClientSessionCtx, target: Doc): Ref<Class<C
 
 async function resolveCalendar (ctx: ClientSessionCtx, session: Session, name: string): Promise<Calendar> {
   if (name.trim() === '') throw new Error('Calendar name is required')
-  const calendars = await session.findAllRaw<Calendar>(
-    ctx,
-    calendar.class.Calendar,
-    {
-      name,
-      user: session.getRawAccount().primarySocialId,
-      hidden: { $ne: true }
-    },
-    { limit: 2 }
-  )
+  let calendars: Calendar[] = []
+  // The built-in calendar used to be named differently; the old name still means the built-in one.
+  for (const candidate of calendarNameCandidates(name)) {
+    calendars = await session.findAllRaw<Calendar>(
+      ctx,
+      calendar.class.Calendar,
+      {
+        name: candidate,
+        user: session.getRawAccount().primarySocialId,
+        hidden: { $ne: true }
+      },
+      { limit: CALENDAR_NAME_LOOKUP_LIMIT }
+    )
+    if (candidate !== name) calendars = preferBuiltInCalendar(calendars)
+    if (calendars.length > 0) break
+  }
   if (calendars.length === 0) throw new Error(`Visible calendar named "${name}" was not found for the API key user`)
   if (calendars.length > 1) throw new Error(`Calendar name "${name}" is ambiguous`)
   if (calendars[0].access !== AccessLevel.Owner && calendars[0].access !== AccessLevel.Writer) {
