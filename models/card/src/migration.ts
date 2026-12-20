@@ -40,6 +40,7 @@ import {
 import tags from '@hcengineering/tags'
 import view, { type BuildModelKey, type ViewOptionModel, type Viewlet } from '@hcengineering/view'
 import card from '.'
+import { isModelViewlet } from './viewlets'
 
 export const cardOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
@@ -186,6 +187,7 @@ export async function addCardTitleSorting (client: MigrationUpgradeClient): Prom
   })
 
   for (const viewlet of viewlets) {
+    if (isModelViewlet(viewlet)) continue
     let changed = false
     const config = viewlet.config.map((column): string | BuildModelKey => {
       if (column === '') {
@@ -498,7 +500,8 @@ async function getCardParentWithParentInfo (
   return doc
 }
 
-async function removeVariantViewlets (client: Client): Promise<void> {
+/** Exported for tests. */
+export async function removeVariantViewlets (client: Client): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const desc = client
     .getHierarchy()
@@ -506,6 +509,7 @@ async function removeVariantViewlets (client: Client): Promise<void> {
     .filter((c) => c !== card.class.Card)
   const viewlets = await client.findAll(view.class.Viewlet, { attachTo: { $in: desc }, variant: { $exists: true } })
   for (const viewlet of viewlets) {
+    if (isModelViewlet(viewlet)) continue
     await txOp.remove(viewlet)
   }
 }
@@ -560,16 +564,18 @@ export async function migrateViewlets (client: Client): Promise<void> {
           resConfig.push(attr[1].name)
         }
       }
-      const current = currentViewlets.find(
+      const matching = currentViewlets.filter(
         (p) => p.attachTo === masterTag._id && p.variant === viewlet.variant && p.descriptor === viewlet.descriptor
       )
+      // A type may have both the model viewlet and a copy an earlier upgrade created, update the copy.
+      const current = matching.find((p) => !isModelViewlet(p)) ?? matching[0]
       if (current === undefined) {
         await txOp.createDoc(view.class.Viewlet, core.space.Model, {
           ...base,
           config: resConfig,
           attachTo: masterTag._id
         })
-      } else {
+      } else if (!isModelViewlet(current)) {
         await txOp.diffUpdate(current, {
           ...base,
           config: resConfig,
@@ -690,11 +696,13 @@ async function updateCustomFieldsDisplayProps (client: MigrationClient): Promise
   }
 }
 
-async function makeConfigSortable (client: Client): Promise<void> {
+/** Exported for tests. */
+export async function makeConfigSortable (client: Client): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
   const currentViewlets = await client.findAll(view.class.Viewlet, { attachTo: { $in: masterTags.map((p) => p._id) } })
   for (const currentViewlet of currentViewlets) {
+    if (isModelViewlet(currentViewlet)) continue
     const configOptions = { ...currentViewlet.configOptions, sortable: true }
     await txOp.update(currentViewlet, { configOptions })
   }
@@ -777,7 +785,8 @@ async function fillEffectiveVersioning (client: MigrationClient): Promise<void> 
   }
 }
 
-async function addShowAllVersionsViewOption (client: MigrationUpgradeClient): Promise<void> {
+/** Exported for tests. */
+export async function addShowAllVersionsViewOption (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
   const cardDescendants = client.getHierarchy().getDescendants(card.class.Card)
@@ -799,6 +808,7 @@ async function addShowAllVersionsViewOption (client: MigrationUpgradeClient): Pr
   for (const v of viewlets) {
     // Skip CardSpace viewlets if any (though they shouldn't be in allViewletTargets)
     if (v.attachTo === card.class.CardSpace) continue
+    if (isModelViewlet(v)) continue
 
     const viewOptions = v.viewOptions ?? { groupBy: [], orderBy: [], other: [] }
     const other = viewOptions.other ?? []
@@ -813,7 +823,8 @@ async function addShowAllVersionsViewOption (client: MigrationUpgradeClient): Pr
   }
 }
 
-async function addEffectiveVersioning (client: MigrationUpgradeClient): Promise<void> {
+/** Exported for tests. */
+export async function addEffectiveVersioning (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
   const cardDescendants = client.getHierarchy().getDescendants(card.class.Card)
@@ -830,6 +841,7 @@ async function addEffectiveVersioning (client: MigrationUpgradeClient): Promise<
 
   for (const viewlet of viewlets) {
     if (viewlet.attachTo === card.class.CardSpace) continue
+    if (isModelViewlet(viewlet)) continue
     const viewOptions = viewlet.viewOptions ?? { groupBy: [], orderBy: [], other: [] }
     const other = viewOptions.other ?? []
     if (other.some((item) => item.key === option.key)) continue
@@ -853,7 +865,8 @@ async function addEffectiveVersioning (client: MigrationUpgradeClient): Promise<
   }
 }
 
-async function addRelationshipTableNoRelationsViewOption (client: MigrationUpgradeClient): Promise<void> {
+/** Exported for tests. */
+export async function addRelationshipTableNoRelationsViewOption (client: MigrationUpgradeClient): Promise<void> {
   const txOp = new TxOperations(client, core.account.System)
   const masterTags = await client.findAll(card.class.MasterTag, {})
   const cardDescendants = client.getHierarchy().getDescendants(card.class.Card)
@@ -872,6 +885,7 @@ async function addRelationshipTableNoRelationsViewOption (client: MigrationUpgra
   }
 
   for (const viewlet of viewlets) {
+    if (isModelViewlet(viewlet)) continue
     const viewOptions = viewlet.viewOptions ?? { groupBy: [], orderBy: [], other: [] }
     const other = viewOptions.other ?? []
     if (other.find((option) => option.key === noRelationsOption.key) !== undefined) continue
