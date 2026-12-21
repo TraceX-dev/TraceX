@@ -34,6 +34,63 @@ export function enumValidator (values: readonly string[], nullable = false): Enu
 }
 
 /**
+ * Maps a stored or parsed value onto one of the allowed enum values.
+ *
+ * Content pasted from other editors (Word, Google Docs, browsers) carries values the schema does not
+ * accept, e.g. `text-align: start` or `data-align=""`. Passing such values to a node with a strict
+ * `enumValidator` makes ProseMirror throw and the whole paste (or the whole document) is lost, so
+ * parsers coerce them here instead:
+ * - an allowed value is returned in its canonical spelling (case and surrounding whitespace are ignored);
+ * - a known alias (keys are lowercase) is mapped onto its canonical value;
+ * - anything else, including `''`, `null`, `undefined` and non-strings, gives `fallback`.
+ *
+ * @public
+ */
+export function coerceEnum<T extends string> (
+  value: unknown,
+  values: readonly T[],
+  aliases: Readonly<Record<string, T>> = {},
+  fallback: T | null = null
+): T | null {
+  if (typeof value !== 'string') return fallback
+  const normalized = value.trim().toLowerCase()
+  const match = values.find((candidate) => candidate.toLowerCase() === normalized)
+  if (match !== undefined) return match
+  if (Object.hasOwn(aliases, normalized)) return aliases[normalized]
+  return fallback
+}
+
+export interface EnumDataAttributeOptions<T extends string> {
+  /** Value used when the attribute is absent or not recognized. */
+  default?: T | null
+  /** Whether `null` is a valid stored value. */
+  nullable?: boolean
+  /** Alternative spellings (lowercase keys) accepted when parsing HTML, mapped onto canonical values. */
+  aliases?: Readonly<Record<string, T>>
+}
+
+/**
+ * A `data-*` attribute restricted to a fixed set of values: strictly validated in the schema, but
+ * coerced (instead of rejected) when parsed from HTML.
+ *
+ * @public
+ */
+export function getEnumDataAttribute<T extends string> (
+  name: string,
+  values: readonly T[],
+  options: EnumDataAttributeOptions<T> = {}
+): Partial<Attribute> {
+  const fallback = options.default ?? null
+  return {
+    ...getDataAttribute(name, {
+      default: fallback,
+      validate: enumValidator(values, options.nullable ?? fallback === null)
+    }),
+    parseHTML: (element) => coerceEnum(element.getAttribute(`data-${name}`), values, options.aliases, fallback)
+  }
+}
+
+/**
  * @public
  */
 export function getDataAttribute (
