@@ -86,7 +86,9 @@
 {#if loaded && items.length > 0}
   <div class="flex-col flex-gap-2 min-w-0">
     <div class="flex-row-center min-h-8"><span class="fs-title"><Label label={love.string.Upcoming} /></span></div>
+    <!-- Render rows from `value`, not `items[index]`: see PastList -->
     <InteractiveListView
+      {items}
       count={items.length}
       kind={'card'}
       noScroll
@@ -94,8 +96,8 @@
       getKey={(index) => items[index]?.event._id ?? index.toString()}
       on:click={(e) => open(items[e.detail])}
     >
-      <svelte:fragment slot="item" let:item={index}>
-        {@const item = items[index]}
+      <svelte:fragment slot="item" let:value>
+        {@const item = value}
         <div class="row flex-row-center flex-gap-3 cursor-pointer">
           <span class="time flex-no-shrink">{formatTime(item.event.date, now)}</span>
           <div class="flex-col flex-grow min-w-0">

@@ -82,6 +82,11 @@
   const owner = getCurrentAccount().role === AccountRole.Owner
 
   let events: WorkspaceAuditEvent[] = []
+
+  // ListView passes row values untyped
+  function toEvent (value: unknown): WorkspaceAuditEvent {
+    return value as WorkspaceAuditEvent
+  }
   let nextCursor: WorkspaceAuditPage['nextCursor']
   let period = '7'
   let filters: ActiveFilter[] = []
@@ -280,7 +285,9 @@
           {/if}
           {#if events.length > 0}
             <div class="audit-list">
+              <!-- Render rows from `value`, not `events[item]`: see love-resources PastList -->
               <InteractiveListView
+                items={events}
                 count={events.length}
                 noScroll
                 kind="full-size"
@@ -297,8 +304,8 @@
                     <span class="audit-result"><Label label={setting.string.Result} /></span>
                   </div>
                 </svelte:fragment>
-                <svelte:fragment slot="item" let:item>
-                  {@const event = events[item]}
+                <svelte:fragment slot="item" let:value>
+                  {@const event = toEvent(value)}
                   {@const target = getAuditTarget(event)}
                   {@const targetName = getAuditTargetName(event)}
                   <div class="audit-columns audit-row" class:selected={$settingsStore.id === event.eventId}>
