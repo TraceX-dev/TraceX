@@ -12,7 +12,7 @@
 
   export let label: IntlString
   export let value: string | undefined = undefined
-  export let kind: 'default' | 'ghost' | 'secondary' | 'transparent' = 'default'
+  export let kind: 'default' | 'ghost' | 'secondary' | 'transparent' | 'outline' = 'default'
   export let size: 'small' | 'medium' | 'large' = 'small'
   export let disabled: boolean = false
   export let error: boolean = false
@@ -168,6 +168,29 @@
         height: var(--global-extra-large-Size);
       }
     }
+    &.outline {
+      background-color: var(--global-surface-02-BackgroundColor);
+      box-shadow: inset 0 0 0 1px var(--global-surface-01-BorderColor);
+      border-radius: var(--medium-focus-BorderRadius);
+
+      &.small {
+        padding: var(--spacing-1) var(--spacing-1_5);
+        height: var(--global-small-Size);
+      }
+      &.medium,
+      &.large {
+        padding: 0 var(--spacing-1_5);
+        height: 2.75rem;
+      }
+      &.large input {
+        font-size: 1.125rem;
+        font-weight: 600;
+
+        &::placeholder {
+          font-weight: 400;
+        }
+      }
+    }
     &.ghost {
       &.small,
       &.medium {
@@ -250,6 +273,19 @@
       &.default:active input::placeholder,
       input:focus::placeholder {
         color: var(--input-focus-PlaceholderColor);
+      }
+
+      &.outline {
+        &:focus-within {
+          box-shadow:
+            inset 0 0 0 1.5px var(--global-focus-BorderColor),
+            0 0 0 3px color-mix(in srgb, var(--global-focus-BorderColor) 15%, transparent);
+        }
+        input::placeholder,
+        &:hover input:not(:focus)::placeholder,
+        input:focus::placeholder {
+          color: var(--global-tertiary-TextColor);
+        }
       }
     }
     &.disabled {

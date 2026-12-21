@@ -28,6 +28,7 @@ import {
 
 import {
   comparePersonStates,
+  formatNamesTitle,
   getDurationMinutes,
   getLiveMeetingAction,
   getLiveMeetings,
@@ -326,5 +327,21 @@ describe('getShortMeetingTitle', () => {
   it('keeps titles given by people', () => {
     expect(getShortMeetingTitle('Sprint planning')).toEqual('Sprint planning')
     expect(getShortMeetingTitle('Plan for 2026')).toEqual('Plan for 2026')
+  })
+})
+
+describe('formatNamesTitle', () => {
+  it('joins up to two names', () => {
+    expect(formatNamesTitle(['Artyom'])).toBe('Artyom')
+    expect(formatNamesTitle(['Artyom', 'Charles'])).toBe('Artyom, Charles')
+  })
+
+  it('counts the rest', () => {
+    expect(formatNamesTitle(['Artyom', 'Charles', 'Anna', 'Max'])).toBe('Artyom, Charles +2')
+  })
+
+  it('skips empty names', () => {
+    expect(formatNamesTitle(['', 'Charles', ' '])).toBe('Charles')
+    expect(formatNamesTitle([])).toBe('')
   })
 })

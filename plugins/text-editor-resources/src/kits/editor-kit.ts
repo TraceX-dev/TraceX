@@ -133,7 +133,8 @@ const StaticEditorKit = extensionKit(
         context: getActionContext(context)
       }),
       toc: e(ToCExtension, false),
-      leftMenu: e(LeftMenuExtension),
+      // Needs the items of the editor it is mounted in, so an editor has to ask for it.
+      leftMenu: e(LeftMenuExtension, false),
       inlineCommands: e(InlineCommandsExtension, false),
       placeholder: e(I18nPlaceholderExtension, false),
       editorContext: e(EditorContextExtension, {

@@ -178,6 +178,8 @@
     "Call": "Zavolat",
     "NewMeeting": "Nová schůzka",
     "Purpose": "Účel",
+    "MeetingOf": "Schůzka: {name}",
+    "CallTitle": "Hovor",
     "Participants": "Účastníci",
     "PrivateMeeting": "Soukromá schůzka",
     "StartNow": "Začít hned",

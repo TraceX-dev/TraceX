@@ -68,7 +68,9 @@
         <span class="lower">
           <Label label={chunter.string.Joined} />
         </span>
-        <span class="inline-flex"><ChannelIcon value={object} size="x-small" /> {object?.name}</span>
+        <span class="inline-flex items-center flex-gap-1-5"
+          ><ChannelIcon value={object} size="x-small" showLockBadge={false} /><span>{object?.name}</span></span
+        >
       {:else}
         <Label label={chunter.string.Added} />
         {#each addedPersons as person, index}
@@ -90,7 +92,9 @@
         <span class="lower">
           <Label label={chunter.string.Left} />
         </span>
-        <span class="inline-flex"><ChannelIcon value={object} size="x-small" /> {object?.name}</span>
+        <span class="inline-flex items-center flex-gap-1-5"
+          ><ChannelIcon value={object} size="x-small" showLockBadge={false} /><span>{object?.name}</span></span
+        >
       {:else}
         <span class:lower={differentActions}>
           <Label label={chunter.string.Removed} />

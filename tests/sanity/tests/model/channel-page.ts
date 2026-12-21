@@ -41,11 +41,7 @@ export class ChannelPage extends CommonPage {
   readonly channelTab = (): Locator => this.page.getByRole('link', { name: 'Channels' }).getByRole('button')
   readonly channelTable = (): Locator => this.page.getByRole('table')
   readonly channel = (channel: string): Locator => this.page.getByRole('button', { name: channel })
-  readonly channelNameOnDetail = (channel: string): Locator =>
-    this.page
-      .locator('span.labelOnPanel', { hasText: 'Name' })
-      .locator('xpath=following-sibling::div[1]')
-      .locator('button', { hasText: channel })
+  readonly channelNameOnDetail = (): Locator => this.page.locator('[data-id="channel-aside-name"] input')
 
   readonly chooseChannel = (channel: string): Locator =>
     this.page.locator('div.antiPanel-navigator').getByRole('button', { name: channel })
@@ -84,7 +80,6 @@ export class ChannelPage extends CommonPage {
   readonly deleteMessageButton = (): Locator => this.page.getByRole('button', { name: 'Delete' })
   readonly updateButton = (): Locator => this.page.getByRole('button', { name: 'Update' })
   readonly openChannelDetails = (): Locator => this.page.getByTestId('aside-toggle')
-  readonly changeChannelNameConfirm = (): Locator => this.page.locator('.selectPopup button')
   readonly privateOrPublicChangeButton = (change: string, autoJoin: boolean): Locator =>
     this.page
       .locator('span.labelOnPanel', { hasText: autoJoin ? 'Auto join' : 'Private' })
@@ -144,9 +139,9 @@ export class ChannelPage extends CommonPage {
   }
 
   async changeChannelName (channel: string): Promise<void> {
-    await this.channelNameOnDetail(channel).click()
-    await this.page.keyboard.type('New Channel Name')
-    await this.changeChannelNameConfirm().click()
+    await expect(this.channelNameOnDetail()).toHaveValue(channel)
+    await this.channelNameOnDetail().fill('New Channel Name')
+    await this.channelNameOnDetail().press('Enter')
   }
 
   async changeChannelPrivacyOrAutoJoin (

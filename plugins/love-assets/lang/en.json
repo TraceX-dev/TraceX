@@ -178,6 +178,8 @@
     "Call": "Call",
     "NewMeeting": "New meeting",
     "Purpose": "Purpose",
+    "MeetingOf": "{name}'s meeting",
+    "CallTitle": "Call",
     "Participants": "Participants",
     "PrivateMeeting": "Private meeting",
     "StartNow": "Start now",

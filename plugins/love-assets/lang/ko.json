@@ -114,6 +114,8 @@
         "Call": "통화",
         "NewMeeting": "새 회의",
         "Purpose": "목적",
+        "MeetingOf": "{name}님의 회의",
+        "CallTitle": "통화",
         "Participants": "참가자",
         "PrivateMeeting": "비공개 회의",
         "StartNow": "지금 시작",
