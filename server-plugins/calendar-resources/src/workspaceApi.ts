@@ -13,7 +13,15 @@
 // limitations under the License.
 //
 
-import calendar, { AccessLevel, type Calendar, type Event, type Visibility } from '@hcengineering/calendar'
+import calendar, {
+  AccessLevel,
+  CALENDAR_NAME_LOOKUP_LIMIT,
+  calendarNameCandidates,
+  preferBuiltInCalendar,
+  type Calendar,
+  type Event,
+  type Visibility
+} from '@hcengineering/calendar'
 import contact, { getEmployeeBySocialId, type Contact } from '@hcengineering/contact'
 import { generateId, SortingOrder, type Ref } from '@hcengineering/core'
 import type { WorkspaceApiContext } from '@hcengineering/integration'
@@ -64,7 +72,17 @@ function visibility (value: unknown): Visibility {
 
 async function selectedCalendar (context: WorkspaceApiContext, name: unknown): Promise<Calendar> {
   if (typeof name !== 'string' || name.trim() === '') throw new Error('calendar name is required')
-  const calendars = await context.client.findAll(calendar.class.Calendar, { name, hidden: { $ne: true } }, { limit: 2 })
+  let calendars: Calendar[] = []
+  // The built-in calendar used to be named differently; the old name still means the built-in one.
+  for (const candidate of calendarNameCandidates(name)) {
+    calendars = await context.client.findAll(
+      calendar.class.Calendar,
+      { name: candidate, user: context.currentUser, hidden: { $ne: true } },
+      { limit: CALENDAR_NAME_LOOKUP_LIMIT }
+    )
+    if (candidate !== name) calendars = preferBuiltInCalendar(calendars)
+    if (calendars.length > 0) break
+  }
   if (calendars.length !== 1) throw new Error(`Calendar named "${name}" was not found or is ambiguous`)
   if (
     calendars[0].user !== context.currentUser ||
