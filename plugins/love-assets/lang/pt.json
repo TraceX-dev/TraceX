@@ -195,6 +195,8 @@
     "ScheduledAt": "{title} às {time}",
     "NotAvailable": "Indisponível",
     "DeleteRoom": "Eliminar sala",
-    "DeleteRoomConfirm": "Eliminar a sala «{name}»? As reuniões anteriores continuam disponíveis."
+    "DeleteRoomConfirm": "Eliminar a sala «{name}»? As reuniões anteriores continuam disponíveis.",
+    "ShowAll": "Ver tudo",
+    "MoreInCalendar": "Mais {count} no calendário"
   }
 }
