@@ -62,6 +62,7 @@
   export let closeOnEscape: boolean = true
   export let realWidth: number | undefined = undefined
   export let searchSpecialId = 'search'
+  export let withAfterTitle: boolean = false
 
   const client = getClient()
   const dispatch = createEventDispatcher()
@@ -86,34 +87,39 @@
     <slot />
   </svelte:fragment>
 
-  {#if titleKind === 'breadcrumbs'}
-    <Breadcrumbs
-      items={[
-        {
-          icon,
-          iconProps,
-          title: label,
-          label: label ? undefined : intlLabel
-        }
-      ]}
-      currentOnly
-    />
-  {:else}
-    <div class="hulyHeader-titleGroup">
-      {#if icon}
-        <div class="content-color mr-2 pl-2">
-          <Icon {icon} size={'small'} {iconProps} />
-        </div>
-      {/if}
-      {#if label}
-        <span class="secondary-textColor overflow-label heading-medium-16 line-height-auto mr-2">{label}</span>
-      {:else if intlLabel}
-        <div class="secondary-textColor overflow-label mr-2">
-          <Label label={intlLabel} />
-        </div>
-      {/if}
-    </div>
-  {/if}
+  <div class="title-row" class:withAfterTitle>
+    {#if titleKind === 'breadcrumbs'}
+      <Breadcrumbs
+        items={[
+          {
+            icon,
+            iconProps,
+            title: label,
+            label: label ? undefined : intlLabel
+          }
+        ]}
+        currentOnly
+      />
+    {:else}
+      <div class="hulyHeader-titleGroup">
+        {#if icon}
+          <div class="content-color mr-2 pl-2">
+            <Icon {icon} size={'small'} {iconProps} />
+          </div>
+        {/if}
+        {#if label}
+          <span class="secondary-textColor overflow-label heading-medium-16 line-height-auto mr-2">{label}</span>
+        {:else if intlLabel}
+          <div class="secondary-textColor overflow-label mr-2">
+            <Label label={intlLabel} />
+          </div>
+        {/if}
+      </div>
+    {/if}
+    {#if withAfterTitle}
+      <slot name="afterTitle" />
+    {/if}
+  </div>
 
   <svelte:fragment slot="description">
     {#if description}
@@ -188,3 +194,16 @@
     {/if}
   </svelte:fragment>
 </Header>
+
+<style lang="scss">
+  .title-row {
+    display: contents;
+
+    &.withAfterTitle {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-1);
+      min-width: 0;
+    }
+  }
+</style>

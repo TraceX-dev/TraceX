@@ -58,6 +58,7 @@
 </script>
 
 <Scroller>
+  <slot name="header" />
   <ClassAttributeBar
     _class={object._class}
     {object}

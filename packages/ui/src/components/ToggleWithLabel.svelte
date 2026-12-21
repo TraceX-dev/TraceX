@@ -27,18 +27,20 @@
   export let on: boolean = false
   export let disabled: boolean = false
   export let truncate: boolean = false
+  export let align: 'center' | 'top' = 'center'
+  export let strong: boolean = false
 
   const dispatch = createEventDispatcher()
 </script>
 
-<div class="flex-between w-full min-w-0">
-  <div class="caption" class:truncate use:tooltip={truncate ? { label } : undefined}>
+<div class="flex-between w-full min-w-0" class:top={align === 'top'}>
+  <div class="caption" class:truncate class:strong use:tooltip={truncate ? { label } : undefined}>
     <Label {label} />
     {#if description}
       <span><Label label={description} /></span>
     {/if}
   </div>
-  <div class="flex-no-shrink">
+  <div class="flex-no-shrink toggle">
     <Toggle
       bind:on
       {disabled}
@@ -50,6 +52,13 @@
 </div>
 
 <style lang="scss">
+  .top {
+    align-items: flex-start;
+
+    .toggle {
+      margin-top: 0.125rem;
+    }
+  }
   .caption {
     flex: 1;
     min-width: 0;
@@ -62,6 +71,15 @@
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
+    }
+
+    &.strong {
+      font-weight: 600;
+
+      span {
+        margin-top: 0.25rem;
+        font-weight: 400;
+      }
     }
 
     span {
