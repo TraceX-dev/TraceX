@@ -114,6 +114,8 @@
     "Call": "Zadzwoń",
     "NewMeeting": "Nowe spotkanie",
     "Purpose": "Cel",
+    "MeetingOf": "Spotkanie: {name}",
+    "CallTitle": "Rozmowa",
     "Participants": "Uczestnicy",
     "PrivateMeeting": "Spotkanie prywatne",
     "StartNow": "Rozpocznij teraz",

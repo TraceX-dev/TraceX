@@ -178,6 +178,8 @@
     "Call": "通話",
     "NewMeeting": "新しい会議",
     "Purpose": "目的",
+    "MeetingOf": "{name}の会議",
+    "CallTitle": "通話",
     "Participants": "参加者",
     "PrivateMeeting": "非公開の会議",
     "StartNow": "今すぐ開始",

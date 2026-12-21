@@ -178,6 +178,8 @@
     "Call": "Ara",
     "NewMeeting": "Yeni toplantı",
     "Purpose": "Amaç",
+    "MeetingOf": "{name} toplantısı",
+    "CallTitle": "Arama",
     "Participants": "Katılımcılar",
     "PrivateMeeting": "Özel toplantı",
     "StartNow": "Şimdi başlat",

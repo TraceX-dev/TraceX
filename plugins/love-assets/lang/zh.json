@@ -178,6 +178,8 @@
     "Call": "呼叫",
     "NewMeeting": "新会议",
     "Purpose": "目的",
+    "MeetingOf": "{name}的会议",
+    "CallTitle": "通话",
     "Participants": "参与者",
     "PrivateMeeting": "私密会议",
     "StartNow": "立即开始",

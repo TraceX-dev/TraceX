@@ -74,6 +74,7 @@ import {
   getDocLinkTitle,
   getDocTitle
 } from '@hcengineering/view-resources'
+import { type IconProps } from '@hcengineering/view'
 import type { ApplicationNotificationState } from '@hcengineering/workbench'
 import { derived, get, type Readable, type Unsubscriber, writable } from 'svelte/store'
 
@@ -864,4 +865,12 @@ export async function createDirect (employeeIds: Array<Ref<Employee>>): Promise<
   }
 
   return dmId
+}
+
+export async function updateChannelIcon (client: TxOperations, channel: Channel, props: IconProps): Promise<void> {
+  if (props.icon === undefined) {
+    await client.update(channel, { $unset: { icon: true, color: true } })
+  } else {
+    await client.update(channel, { icon: props.icon, color: props.color })
+  }
 }

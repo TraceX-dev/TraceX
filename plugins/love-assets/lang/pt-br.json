@@ -180,6 +180,8 @@
     "Call": "Ligar",
     "NewMeeting": "Nova reunião",
     "Purpose": "Objetivo",
+    "MeetingOf": "Reunião de {name}",
+    "CallTitle": "Chamada",
     "Participants": "Participantes",
     "PrivateMeeting": "Reunião privada",
     "StartNow": "Iniciar agora",

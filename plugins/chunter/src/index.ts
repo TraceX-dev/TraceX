@@ -31,7 +31,7 @@ import { NotificationType } from '@hcengineering/notification'
 import type { Asset, Plugin, Resource } from '@hcengineering/platform'
 import { IntlString, plugin } from '@hcengineering/platform'
 import { AnyComponent } from '@hcengineering/ui'
-import { Action } from '@hcengineering/view'
+import { Action, type IconProps } from '@hcengineering/view'
 import { Person, ChannelProvider as SocialChannelProvider } from '@hcengineering/contact'
 import { type ApplicationNotificationProvider, Widget, WidgetTab } from '@hcengineering/workbench'
 
@@ -51,7 +51,7 @@ export interface ChunterSpace extends Space {
 /**
  * @public
  */
-export interface Channel extends ChunterSpace {
+export interface Channel extends ChunterSpace, IconProps {
   topic?: string
 }
 
@@ -274,7 +274,6 @@ export default plugin(chunterId, {
     AllChannels: '' as IntlString,
     AllContacts: '' as IntlString,
     NewChannel: '' as IntlString,
-    TopicOptional: '' as IntlString,
     Visibility: '' as IntlString,
     Public: '' as IntlString,
     Private: '' as IntlString,

@@ -107,7 +107,10 @@
       <span class="fs-title"><Label label={love.string.Past} /></span>
       <button class="show-all" on:click={showAll}><Label label={love.string.ShowAll} /></button>
     </div>
+    <!-- Render rows from `value`, not `past[item]`: when the list shifts, keyed rows are reused
+         and the slot index lags behind, so a row would show one meeting and open another -->
     <InteractiveListView
+      items={past}
       count={past.length}
       kind={'card'}
       noScroll
@@ -115,8 +118,8 @@
       getKey={(index) => past[index]?._id ?? index.toString()}
       on:click={(e) => open(past[e.detail])}
     >
-      <svelte:fragment slot="item" let:item>
-        {@const meeting = past[item]}
+      <svelte:fragment slot="item" let:value>
+        {@const meeting = value}
         <div class="row flex-row-center flex-gap-3 cursor-pointer">
           <span class="title overflow-label">{getShortMeetingTitle(meeting.title)}</span>
           {#if (meeting.messages ?? 0) > 0}

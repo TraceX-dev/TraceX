@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import activity, { type ActivityMessage } from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
 import contact, { type PersonSpace } from '@hcengineering/contact'
 import core, {
@@ -27,7 +28,9 @@ import core, {
   DOMAIN_COLLABORATOR,
   type Collaborator,
   generateId,
-  DOMAIN_TRANSIENT
+  DOMAIN_TRANSIENT,
+  readOnlyGuestAccountUuid,
+  SortingOrder
 } from '@hcengineering/core'
 import {
   migrateSpace,
@@ -42,6 +45,7 @@ import notification, {
   notificationId,
   type PushSubscription,
   type BrowserNotification,
+  type ActivityInboxNotification,
   type DocNotifyContext,
   type InboxNotification,
   type OldCollaborators
@@ -642,6 +646,153 @@ export async function migrateNotificationsObject (client: MigrationClient): Prom
   }
 }
 
+// Must not exceed the per-call limit of the account service (raiseWorkspaceMembersUnread).
+const unreadBackfillAccountsChunk = 500
+const unreadBackfillLookupChunk = 1000
+// Must match the limit of the Inbox activity notifications query (InboxNotificationsClientImpl).
+const inboxActivityLimit = 1000
+
+function isBackfillAccount (user: unknown): user is AccountUuid {
+  return typeof user === 'string' && user !== '' && user !== readOnlyGuestAccountUuid
+}
+
+function withDescendants<T extends Doc> (client: MigrationClient, _class: Ref<Class<T>>): Ref<Class<Doc>>[] {
+  return Array.from(new Set<Ref<Class<Doc>>>([_class, ...client.hierarchy.getDescendants(_class)]))
+}
+
+/**
+ * Adds to `flagged` the members who have an unread activity notification the Inbox shows:
+ * its context and its message still exist, and it is among the member's latest
+ * `inboxActivityLimit` not archived activity notifications — older ones are never loaded.
+ */
+async function collectActivityUnread (
+  client: MigrationClient,
+  activityClasses: Ref<Class<Doc>>[],
+  orphaned: Set<Ref<DocNotifyContext>>,
+  flagged: Set<AccountUuid>
+): Promise<void> {
+  const loadable: DocumentQuery<ActivityInboxNotification> = { archived: false, _class: { $in: activityClasses } }
+  const messagesDomain = client.hierarchy.getDomain(activity.class.ActivityMessage)
+
+  // Only members with more than `inboxActivityLimit` loadable notifications have a cut-off.
+  let loadableCount: Map<AccountUuid, number> | undefined
+  const oldestLoaded = new Map<AccountUuid, number | undefined>()
+  const getOldestLoaded = async (user: AccountUuid): Promise<number | undefined> => {
+    loadableCount ??= await client.groupBy<AccountUuid, ActivityInboxNotification>(
+      DOMAIN_NOTIFICATION,
+      'user',
+      loadable
+    )
+    if ((loadableCount.get(user) ?? 0) <= inboxActivityLimit) return undefined
+    if (!oldestLoaded.has(user)) {
+      const loaded = await client.find<ActivityInboxNotification>(
+        DOMAIN_NOTIFICATION,
+        { ...loadable, user },
+        { sort: { createdOn: SortingOrder.Descending }, limit: inboxActivityLimit, projection: { createdOn: 1 } }
+      )
+      oldestLoaded.set(user, loaded.length >= inboxActivityLimit ? loaded[loaded.length - 1].createdOn : undefined)
+    }
+    return oldestLoaded.get(user)
+  }
+
+  const iterator = await client.traverse<ActivityInboxNotification>(DOMAIN_NOTIFICATION, {
+    ...loadable,
+    isViewed: false
+  })
+  try {
+    while (true) {
+      const docs = await iterator.next(500)
+      if (docs === null || docs.length === 0) break
+
+      const candidates = docs.filter(
+        (it) =>
+          isBackfillAccount(it.user) &&
+          !flagged.has(it.user) &&
+          it.attachedTo != null &&
+          !orphaned.has(it.docNotifyContext)
+      )
+      if (candidates.length === 0) continue
+
+      const messageIds = Array.from(new Set(candidates.map((it) => it.attachedTo)))
+      const existingMessages = new Set<Ref<ActivityMessage>>()
+      for (let i = 0; i < messageIds.length; i += unreadBackfillLookupChunk) {
+        const messages = await client.find<ActivityMessage>(
+          messagesDomain,
+          { _id: { $in: messageIds.slice(i, i + unreadBackfillLookupChunk) } },
+          { projection: { _id: 1 } }
+        )
+        for (const message of messages) existingMessages.add(message._id)
+      }
+
+      for (const candidate of candidates) {
+        if (flagged.has(candidate.user) || !existingMessages.has(candidate.attachedTo)) continue
+        const oldest = await getOldestLoaded(candidate.user)
+        if (oldest === undefined || (candidate.createdOn !== undefined && candidate.createdOn >= oldest)) {
+          flagged.add(candidate.user)
+        }
+      }
+    }
+  } finally {
+    await iterator.close()
+  }
+}
+
+/**
+ * Backfills the cross-workspace unread flag (account DB, workspace_members.has_unread)
+ * from inbox notifications created before the flag existed: the flag is otherwise only
+ * raised by the OnInboxNotificationCreate trigger for new notifications.
+ *
+ * Mirrors what the Inbox shows as unread (see hasUnreadVisibleInInbox in Workbench.svelte):
+ * a not viewed, not archived notification whose DocNotifyContext still exists; an activity
+ * notification additionally needs its message and has to be among the latest loaded ones.
+ * Not mirrored: messages the member can no longer access (the Inbox looks them up with the
+ * member's permissions). Such a false positive is cleared by the client as soon as the
+ * member opens the workspace and their Inbox turns out to be empty.
+ */
+export async function backfillWorkspaceUnread (client: MigrationClient): Promise<void> {
+  const commonClasses = withDescendants(client, notification.class.CommonInboxNotification)
+  const activityClasses = withDescendants(client, notification.class.ActivityInboxNotification)
+  const unread: DocumentQuery<InboxNotification> = {
+    isViewed: false,
+    archived: false,
+    _class: { $in: [...commonClasses, ...activityClasses] }
+  }
+
+  const unreadByContext = await client.groupBy<Ref<DocNotifyContext>, InboxNotification>(
+    DOMAIN_NOTIFICATION,
+    'docNotifyContext',
+    unread
+  )
+  const contexts = Array.from(unreadByContext.keys()).filter((it) => it != null)
+  if (contexts.length === 0) return
+
+  const orphaned = new Set<Ref<DocNotifyContext>>(contexts)
+  for (let i = 0; i < contexts.length; i += unreadBackfillLookupChunk) {
+    const existing = await client.find<DocNotifyContext>(
+      DOMAIN_DOC_NOTIFY,
+      { _id: { $in: contexts.slice(i, i + unreadBackfillLookupChunk) } },
+      { projection: { _id: 1 } }
+    )
+    for (const ctx of existing) orphaned.delete(ctx._id)
+  }
+  if (orphaned.size === contexts.length) return
+
+  const commonUsers = await client.groupBy<AccountUuid, InboxNotification>(DOMAIN_NOTIFICATION, 'user', {
+    ...unread,
+    _class: { $in: commonClasses },
+    ...(orphaned.size === 0 ? {} : { docNotifyContext: { $nin: Array.from(orphaned) } })
+  })
+  const flagged = new Set<AccountUuid>(Array.from(commonUsers.keys()).filter(isBackfillAccount))
+
+  await collectActivityUnread(client, activityClasses, orphaned, flagged)
+
+  const accounts = Array.from(flagged)
+  for (let i = 0; i < accounts.length; i += unreadBackfillAccountsChunk) {
+    await client.accountClient.raiseWorkspaceMembersUnread(accounts.slice(i, i + unreadBackfillAccountsChunk))
+  }
+  client.logger.log('cross-workspace unread backfilled', { workspace: client.wsIds.uuid, accounts: accounts.length })
+}
+
 export const notificationOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
     await tryMigrate(mode, client, notificationId, [
@@ -859,6 +1010,11 @@ export const notificationOperation: MigrateOperation = {
         state: 'migrate-reaction-notifications',
         mode: 'upgrade',
         func: migrateReactionNotifications
+      },
+      {
+        state: 'backfill-workspace-unread-v1',
+        mode: 'upgrade',
+        func: backfillWorkspaceUnread
       }
     ])
   },
