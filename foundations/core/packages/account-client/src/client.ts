@@ -228,6 +228,11 @@ export interface AccountClient {
   updateBackupInfo: (info: BackupStatus) => Promise<void>
   updateUsageInfo: (info: UsageStatus) => Promise<void>
   updateWorkspaceRoleBySocialKey: (socialKey: string, targetRole: AccountRole) => Promise<void>
+  /**
+   * Service-only: raises the cross-workspace unread flag for members of the token's
+   * workspace (at most 1000 accounts per call). Used to backfill the flag on upgrade.
+   */
+  raiseWorkspaceMembersUnread: (accounts: AccountUuid[]) => Promise<void>
   ensurePerson: (
     socialType: SocialIdType,
     socialValue: string,
@@ -1034,6 +1039,15 @@ class AccountClientImpl implements AccountClient {
     const request = {
       method: 'updateWorkspaceRoleBySocialKey' as const,
       params: { socialKey, targetRole }
+    }
+
+    await this.rpc(request)
+  }
+
+  async raiseWorkspaceMembersUnread (accounts: AccountUuid[]): Promise<void> {
+    const request = {
+      method: 'raiseWorkspaceMembersUnread' as const,
+      params: { accounts }
     }
 
     await this.rpc(request)
