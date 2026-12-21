@@ -231,6 +231,8 @@ export const LeftMenuExtension = Extension.create<LeftMenuOptions>({
 
   addProseMirrorPlugins () {
     const { editor, options } = this
+    // Without its options the menu has nothing to show and no way to draw its button.
+    if (typeof options.items !== 'function') return []
     return [
       new Plugin({
         key: new PluginKey('left-menu'),
