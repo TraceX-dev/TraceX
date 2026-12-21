@@ -15,46 +15,61 @@
 -->
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
-  import { ModernEditbox, ButtonMenu, Label, Modal, TextArea, Toggle } from '@hcengineering/ui'
-  import presentation, { getClient } from '@hcengineering/presentation'
+  import {
+    ExpandCollapse,
+    IconChevronRight,
+    Label,
+    Modal,
+    ModernEditbox,
+    Notice,
+    ToggleWithLabel
+  } from '@hcengineering/ui'
+  import { getClient } from '@hcengineering/presentation'
   import core, {
     AccountRole,
     getCurrentAccount,
     setWorkspaceGuestAutoJoinRoles,
+    notEmpty,
     type Ref,
     type UserGroup
   } from '@hcengineering/core'
-  import contact, { getCurrentEmployee } from '@hcengineering/contact'
-  import { UserGroupsSelector } from '@hcengineering/contact-resources'
+  import contact, { type Employee, getCurrentEmployee, type Person } from '@hcengineering/contact'
+  import {
+    employeeByIdStore,
+    employeeRefByAccountUuidStore,
+    getAnonymousRefs,
+    IconAddMember,
+    UserBoxList,
+    UserGroupsSelector
+  } from '@hcengineering/contact-resources'
+  import { type IconProps } from '@hcengineering/view'
   import { permissions } from '@hcengineering/view-resources'
 
   import Lock from '../../icons/Lock.svelte'
+  import ChannelFormLabel from '../../ChannelFormLabel.svelte'
+  import ChannelIconEditor from '../../ChannelIconEditor.svelte'
+  import ChannelAccessOption from './ChannelAccessOption.svelte'
   import chunter from '../../../plugin'
   import { openChannel } from '../../../navigation'
 
   const dispatch = createEventDispatcher()
   const client = getClient()
+  const me = getCurrentEmployee()
 
-  const visibilityOptions = [
-    {
-      id: 'public',
-      icon: chunter.icon.Hashtag,
-      label: chunter.string.Public
-    },
-    {
-      id: 'private',
-      icon: Lock,
-      label: chunter.string.Private
-    }
-  ]
-
-  let selectedVisibilityId = visibilityOptions[0].id
+  let isPrivate = false
   let channelName = ''
   let topic = ''
-  let canSave = true
+  let icon: IconProps['icon'] = undefined
+  let color: IconProps['color'] = undefined
+  let members: Array<Ref<Person>> = []
+  let groups: Array<Ref<UserGroup>> = []
   let autoJoin = false
   let autoJoinForRoles: AccountRole[] = []
-  let groups: Array<Ref<UserGroup>> = []
+  let advancedShown = false
+
+  $: excludedPersons = [me, ...getAnonymousRefs($employeeRefByAccountUuidStore)]
+  $: guestAutoJoin = autoJoinForRoles.includes(AccountRole.Guest)
+  $: canSave = channelName.trim().length > 0
 
   function normalizeAutoJoinForRoles (roles: AccountRole[]): AccountRole[] | undefined {
     return roles.length > 0 ? [...roles] : undefined
@@ -64,25 +79,20 @@
     autoJoinForRoles = setWorkspaceGuestAutoJoinRoles(autoJoinForRoles, enabled)
   }
 
-  $: visibilityIcon = visibilityOptions.find(({ id }) => id === selectedVisibilityId)?.icon ?? visibilityOptions[0].icon
-  $: visibilityLabel =
-    visibilityOptions.find(({ id }) => id === selectedVisibilityId)?.label ?? visibilityOptions[0].label
-
-  $: canSave = !!channelName
-
   async function save (): Promise<void> {
     const myAcc = getCurrentAccount().uuid
-    const employee = getCurrentEmployee()
-    const space = await client.findOne(contact.class.PersonSpace, { person: employee }, { projection: { _id: 1 } })
+    const memberAccounts = members.map((it) => $employeeByIdStore.get(it as Ref<Employee>)?.personUuid).filter(notEmpty)
+    const space = await client.findOne(contact.class.PersonSpace, { person: me }, { projection: { _id: 1 } })
     if (!space) return
 
     const channelId = await client.createDoc(chunter.class.Channel, core.space.Space, {
-      name: channelName,
+      name: channelName.trim(),
       description: '',
-      private: selectedVisibilityId === 'private',
+      private: isPrivate,
       archived: false,
-      members: [myAcc],
-      topic,
+      members: [myAcc, ...memberAccounts.filter((it) => it !== myAcc)],
+      topic: topic.trim(),
+      ...(icon !== undefined ? { icon, color } : {}),
       owners: [myAcc],
       autoJoin,
       autoJoinForRoles: normalizeAutoJoinForRoles(autoJoinForRoles),
@@ -101,76 +111,205 @@
 <Modal
   label={chunter.string.NewChannel}
   type="type-popup"
-  okLabel={presentation.string.Create}
+  width="medium"
+  padding="var(--spacing-3)"
+  okLabel={chunter.string.CreateChannelButton}
   okAction={save}
   {canSave}
   onCancel={handleCancel}
   on:close
 >
-  <div class="hulyModal-content__titleGroup" style="padding: 0">
-    <ModernEditbox bind:value={channelName} label={chunter.string.NewChannel} size="large" kind="ghost" />
-    <TextArea
-      placeholder={chunter.string.TopicOptional}
-      width="100%"
-      height="6.5rem"
-      margin="var(--spacing-1) var(--spacing-2)"
-      noFocusBorder
-      bind:value={topic}
-    />
-  </div>
-  <div class="hulyModal-content__settingsSet">
-    <div class="hulyModal-content__settingsSet-line">
-      <span class="label"><Label label={chunter.string.Visibility} /></span>
-      <ButtonMenu
-        items={visibilityOptions}
-        selected={selectedVisibilityId}
-        icon={visibilityIcon}
-        label={visibilityLabel}
-        kind="secondary"
+  <div class="channel-form">
+    <div class="flex-col flex-gap-2" data-id="channel-name">
+      <ChannelFormLabel label={chunter.string.NameAndIcon} />
+      <div class="flex-row-center flex-gap-3">
+        <ChannelIconEditor
+          {icon}
+          {color}
+          {isPrivate}
+          size={'large'}
+          on:change={(ev) => {
+            icon = ev.detail.icon
+            color = ev.detail.color
+          }}
+        />
+        <div class="flex-grow min-w-0">
+          <ModernEditbox
+            bind:value={channelName}
+            label={chunter.string.EnterChannelName}
+            kind="outline"
+            size="large"
+            width="100%"
+            autoFocus
+          />
+        </div>
+      </div>
+    </div>
+    <div class="flex-col flex-gap-2" data-id="channel-topic">
+      <ChannelFormLabel label={chunter.string.Topic} optional />
+      <ModernEditbox
+        bind:value={topic}
+        label={chunter.string.TopicPlaceholder}
+        kind="outline"
         size="medium"
-        on:selected={(ev) => {
-          selectedVisibilityId = ev.detail
-        }}
+        width="100%"
       />
     </div>
-    {#if $permissions.canManageWorkspace}
-      <div class="hulyModal-content__settingsSet-line">
-        <span class="label"><Label label={core.string.UserGroups} /></span>
-        <UserGroupsSelector
-          selected={groups}
-          dataId={'channel-user-groups'}
-          on:change={(ev) => {
-            groups = ev.detail
+
+    <div class="channel-form__divider" />
+
+    <div class="flex-col flex-gap-2">
+      <ChannelFormLabel label={chunter.string.Access} />
+      <div class="channel-form__access">
+        <ChannelAccessOption
+          icon={chunter.icon.Hashtag}
+          label={chunter.string.Public}
+          description={chunter.string.PublicChannelDescr}
+          selected={!isPrivate}
+          dataId={'channel-access-public'}
+          on:click={() => {
+            isPrivate = false
+          }}
+        />
+        <ChannelAccessOption
+          icon={Lock}
+          label={chunter.string.Private}
+          description={chunter.string.PrivateChannelDescr}
+          selected={isPrivate}
+          dataId={'channel-access-private'}
+          on:click={() => {
+            isPrivate = true
           }}
         />
       </div>
-    {/if}
-    <div class="hulyModal-content__settingsSet-line create-channel-join-line flex-col items-start w-full">
-      <div class="flex-row-center gap-2 w-full justify-start">
-        <span class="label"><Label label={core.string.AutoJoin} /></span>
-        <Toggle data-id="channel-auto-join-toggle" bind:on={autoJoin} />
-      </div>
-      <span class="text-sm content-dark-color text-left w-full"><Label label={core.string.AutoJoinDescr} /></span>
     </div>
-    <div class="hulyModal-content__settingsSet-line create-channel-join-line flex-col items-start w-full">
-      <div class="flex-row-center gap-2 w-full justify-start">
-        <span class="label"><Label label={core.string.AutoJoinGuests} /></span>
-        <Toggle
-          data-id="channel-guest-auto-join-toggle"
-          on={autoJoinForRoles.includes(AccountRole.Guest)}
-          on:change={(ev) => {
-            setGuestAutoJoin(ev.detail)
+
+    <div class="flex-col flex-gap-2">
+      <div class="flex-col flex-gap-1">
+        {#if isPrivate}
+          <ChannelFormLabel label={chunter.string.WhoWillBeInChannel} />
+        {:else}
+          <ChannelFormLabel label={chunter.string.AddRightAway} optional />
+        {/if}
+        <span class="text-sm content-dark-color">
+          <Label label={isPrivate ? chunter.string.YouAreAlreadyAdded : chunter.string.OthersCanJoinLater} />
+        </span>
+      </div>
+      <div class="flex-row-center flex-wrap flex-gap-2">
+        <UserBoxList
+          items={members}
+          label={chunter.string.AddMembers}
+          docQuery={{ _id: { $nin: excludedPersons } }}
+          emptyIcon={IconAddMember}
+          dimEmpty={false}
+          kind={'regular'}
+          size={'large'}
+          justify={'left'}
+          dataId={'channel-members'}
+          on:update={(ev) => {
+            members = ev.detail
           }}
         />
+        {#if $permissions.canManageWorkspace}
+          <UserGroupsSelector
+            selected={groups}
+            dataId={'channel-user-groups'}
+            on:change={(ev) => {
+              groups = ev.detail
+            }}
+          />
+        {/if}
       </div>
-      <span class="text-sm content-dark-color text-left w-full"><Label label={core.string.AutoJoinGuestsDescr} /></span>
+    </div>
+
+    <div class="flex-col flex-gap-2">
+      <div data-id="channel-auto-join-toggle">
+        <ToggleWithLabel
+          label={chunter.string.AddNewEmployees}
+          description={chunter.string.AddNewEmployeesDescr}
+          align={'top'}
+          strong
+          bind:on={autoJoin}
+        />
+      </div>
+      {#if isPrivate && autoJoin}
+        <Notice kind="warning" label={chunter.string.PrivateChannelNewEmployeesWarning} wrap />
+      {/if}
+    </div>
+
+    <div class="flex-col">
+      <button
+        class="channel-form__advanced"
+        class:expanded={advancedShown}
+        data-id="channel-advanced"
+        on:click={() => {
+          advancedShown = !advancedShown
+        }}
+      >
+        <span class="channel-form__chevron"><IconChevronRight size={'small'} /></span>
+        <Label label={chunter.string.Advanced} />
+      </button>
+      <ExpandCollapse isExpanded={advancedShown}>
+        <div class="pt-3" data-id="channel-guest-auto-join-toggle">
+          <ToggleWithLabel
+            label={chunter.string.AddGuests}
+            description={chunter.string.AddGuestsDescr}
+            align={'top'}
+            strong
+            on={guestAutoJoin}
+            on:change={(ev) => {
+              setGuestAutoJoin(ev.detail)
+            }}
+          />
+        </div>
+      </ExpandCollapse>
     </div>
   </div>
 </Modal>
 
 <style lang="scss">
-  .create-channel-join-line:global(.hulyModal-content__settingsSet-line) {
-    justify-content: flex-start;
-    align-items: flex-start;
+  .channel-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-2_5);
+
+    &__chevron {
+      display: flex;
+      transition: transform 0.15s;
+    }
+    &__advanced.expanded &__chevron {
+      transform: rotate(90deg);
+    }
+    &__divider {
+      height: 1px;
+      background-color: var(--global-ui-BorderColor);
+    }
+    &__access {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--spacing-1_5);
+    }
+    &__advanced {
+      display: flex;
+      align-self: flex-start;
+      align-items: center;
+      gap: var(--spacing-0_75);
+      padding: 0;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--global-accent-TextColor);
+      background: none;
+      border: none;
+      outline: none;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+      &:focus-visible {
+        outline: 2px solid var(--global-focus-BorderColor);
+        outline-offset: 2px;
+      }
+    }
   }
 </style>

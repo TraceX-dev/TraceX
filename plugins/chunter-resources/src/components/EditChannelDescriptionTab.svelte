@@ -17,10 +17,13 @@
   import { Channel, ChunterSpace } from '@hcengineering/chunter'
   import { getCurrentAccount } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
-  import { Button, EditBox } from '@hcengineering/ui'
+  import { Button, EditBox, Label } from '@hcengineering/ui'
+  import view, { type IconProps } from '@hcengineering/view'
   import { confirmLeaveSpace, permissions } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import chunter from '../plugin'
+  import { updateChannelIcon } from '../utils'
+  import ChannelIconEditor from './ChannelIconEditor.svelte'
   import EditChannelDescriptionAttachments from './EditChannelDescriptionAttachments.svelte'
 
   export let channel: ChunterSpace
@@ -51,6 +54,13 @@
     client.update(channel, { description: newDescription })
   }
 
+  async function onIconChange (ev: CustomEvent<IconProps>): Promise<void> {
+    if (readonly || !isCommonChannel(channel)) {
+      return
+    }
+    await updateChannelIcon(client, channel, ev.detail)
+  }
+
   async function leaveChannel (): Promise<void> {
     if (!(await confirmLeaveSpace(channel))) return
     await client.update(channel, {
@@ -63,6 +73,16 @@
 {#if channel}
   <div class="flex-col flex-gap-3">
     {#if isCommonChannel(channel)}
+      <div class="flex-row-center flex-gap-2">
+        <Label label={view.string.Icon} />
+        <ChannelIconEditor
+          icon={channel.icon}
+          color={channel.color}
+          isPrivate={channel.private}
+          {readonly}
+          on:change={onIconChange}
+        />
+      </div>
       <EditBox
         label={chunter.string.Topic}
         bind:value={channel.topic}

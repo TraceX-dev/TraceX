@@ -272,7 +272,6 @@ export async function openChannelInSidebar (
   const iconMixin = hierarchy.classHierarchyMixin(_class, view.mixin.ObjectIcon)
   const isPerson = hierarchy.isDerived(_class, contact.class.Person)
   const isDirect = hierarchy.isDerived(_class, chunter.class.DirectMessage)
-  const isChannel = hierarchy.isDerived(_class, chunter.class.Channel)
   const name = (await getChannelName(_id, _class, object)) ?? (await translate(titleIntl, {}))
 
   const tab: ChatWidgetTab = {
@@ -281,11 +280,12 @@ export async function openChannelInSidebar (
     objectClass: object._class,
     name,
     icon: getChannelClassIcon(object),
-    iconComponent: isChannel ? undefined : iconMixin?.component,
+    iconComponent: iconMixin?.component,
     iconProps: {
       _id: object._id,
       size: isDirect || isPerson ? 'tiny' : 'x-small',
-      compact: true
+      compact: true,
+      ...(hierarchy.isDerived(_class, chunter.class.Channel) ? { showLockBadge: false } : {})
     },
     data: {
       _id,
@@ -525,7 +525,8 @@ export async function locationDataResolver (loc: Location): Promise<LocationData
     iconProps: {
       _id: object._id,
       value: object,
-      size: isDirect ? 'tiny' : 'x-small'
+      size: isDirect ? 'tiny' : 'x-small',
+      ...(hierarchy.isDerived(_class, chunter.class.Channel) ? { showLockBadge: false } : {})
     }
   }
 }

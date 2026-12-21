@@ -13,8 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Asset, Metadata } from '@hcengineering/platform'
+  import { Asset, IntlString, Metadata } from '@hcengineering/platform'
   import {
+    Button,
     ButtonIcon,
     fromCodePoint,
     Scroller,
@@ -36,6 +37,7 @@
   export let color: number | number[] = 0
   export let showColor: boolean = true
   export let showEmoji: boolean = true
+  export let resetLabel: IntlString | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -103,6 +105,21 @@
         dispatch('close', { icon: iconWithEmoji, color: evt.detail.codes })
       }}
     />
+    {#if resetLabel !== undefined}
+      <div class="reset">
+        <Button
+          label={resetLabel}
+          kind={'ghost'}
+          size={'medium'}
+          justify={'left'}
+          width={'100%'}
+          dataId={'icon-picker-reset'}
+          on:click={() => {
+            dispatch('close', { icon: undefined, color: undefined })
+          }}
+        />
+      </div>
+    {/if}
   {/if}
 </div>
 
@@ -128,6 +145,10 @@
       min-height: 0;
       max-height: calc(100% - 4rem);
     }
+  }
+  .reset {
+    padding: var(--spacing-0_5);
+    border-top: 1px solid var(--theme-divider-color);
   }
   .subheader {
     margin: 0.75rem 1rem 0;

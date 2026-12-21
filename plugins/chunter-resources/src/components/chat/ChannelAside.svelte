@@ -40,12 +40,17 @@
 
   import ChannelMembers from '../ChannelMembers.svelte'
   import DocAside from './DocAside.svelte'
+  import ChannelAsideHeader from './ChannelAsideHeader.svelte'
+  import chunter from '../../plugin'
   import { joinChannel, leaveChannel } from '../../utils'
 
   export let object: ChunterSpace
   export let objectChatPanel: ObjectChatPanel | undefined
 
   const hierarchy = getClient().getHierarchy()
+
+  $: channel = hierarchy.isDerived(object._class, chunter.class.Channel) ? (object as Channel) : undefined
+  $: settingsReadonly = channel === undefined || channel.archived || !$permissions.canEditSpace(channel)
   const socialStrings = getCurrentAccount().socialIds
 
   let members = new Set<Ref<Person>>()
@@ -173,6 +178,14 @@
 </script>
 
 <DocAside {object} {objectChatPanel}>
+  <svelte:fragment slot="header">
+    {#if channel !== undefined}
+      {#key channel._id}
+        <ChannelAsideHeader {channel} readonly={settingsReadonly} />
+      {/key}
+    {/if}
+  </svelte:fragment>
+
   {#if creatorPersonRef}
     <div class="popupPanel-body__aside-grid" style:margin-top="0">
       <span
