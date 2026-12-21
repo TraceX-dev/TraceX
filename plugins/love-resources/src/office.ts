@@ -229,3 +229,17 @@ export function getUpcomingItems (
   const rank = (item: UpcomingItem): number => (item.kind === 'later' ? 1 : 0)
   return result.sort((a, b) => rank(a) - rank(b) || a.event.date - b.event.date).slice(0, limit)
 }
+
+/** A meeting title made of participant names shows this many names, the rest as "+N". */
+export const TITLE_NAMES_LIMIT = 2
+
+/**
+ * The default title of a meeting started without a purpose: the first names of its participants,
+ * for example "Artyom, Charles" or "Artyom, Charles +2". Empty when there are no names.
+ */
+export function formatNamesTitle (names: string[]): string {
+  const filled = names.map((it) => it.trim()).filter((it) => it !== '')
+  const shown = filled.slice(0, TITLE_NAMES_LIMIT).join(', ')
+  const rest = filled.length - TITLE_NAMES_LIMIT
+  return rest > 0 ? `${shown} +${rest}` : shown
+}

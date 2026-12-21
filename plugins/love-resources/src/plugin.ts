@@ -148,6 +148,8 @@ export default mergeIds(loveId, love, {
     Call: '' as IntlString,
     NewMeeting: '' as IntlString,
     Purpose: '' as IntlString,
+    MeetingOf: '' as IntlString,
+    CallTitle: '' as IntlString,
     Participants: '' as IntlString,
     PrivateMeeting: '' as IntlString,
     StartNow: '' as IntlString,

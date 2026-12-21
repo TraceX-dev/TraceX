@@ -178,6 +178,8 @@
     "Call": "Appeler",
     "NewMeeting": "Nouvelle réunion",
     "Purpose": "Objet",
+    "MeetingOf": "Réunion de {name}",
+    "CallTitle": "Appel",
     "Participants": "Participants",
     "PrivateMeeting": "Réunion privée",
     "StartNow": "Démarrer maintenant",

@@ -178,6 +178,8 @@
     "Call": "Позвонить",
     "NewMeeting": "Новая встреча",
     "Purpose": "Цель",
+    "MeetingOf": "Встреча {name}",
+    "CallTitle": "Звонок",
     "Participants": "Участники",
     "PrivateMeeting": "Приватная встреча",
     "StartNow": "Начать сейчас",
