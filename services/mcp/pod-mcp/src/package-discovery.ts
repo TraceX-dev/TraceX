@@ -23,6 +23,7 @@ import marketplace, {
 import process, { type Process } from '@hcengineering/process'
 import { fromJsonSchema, type CallToolResult, type McpServer } from '@modelcontextprotocol/server'
 import type { TraceXAuthInfo } from './auth'
+import { describePackageToDoActions } from './package-todo-titles'
 import type { WorkspaceConnection } from './workspace'
 import {
   packageAddDependencyToolId,
@@ -258,7 +259,7 @@ export function registerPackageDiscoveryTools (
     {
       title: 'Inspect package release',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      description: `Read and verify an exact Marketplace release, including YAML, content hash, process member keys, external slot bindings, declared context and result types. Defaults to the latest version observed at lookup. Use the verified identity with ${packageAttachProcessesToolId} for an existing card type or ${packageAddDependencyToolId} for a draft.`,
+      description: `Read and verify an exact Marketplace release, including YAML, content hash, process member keys, external slot bindings and To-do action IDs and titles. Defaults to the latest version observed at lookup. Use the verified identity with ${packageAttachProcessesToolId} for an existing card type or ${packageAddDependencyToolId} for a draft.`,
       inputSchema: fromJsonSchema<{ workspace: string, id: string, author: string, version?: string }>({
         type: 'object',
         properties: { workspace, id, author, version: { type: 'string', minLength: 1, maxLength: 200 } },
@@ -282,6 +283,7 @@ export function registerPackageDiscoveryTools (
           source: release.source,
           dependencies: release.dependencies ?? {},
           processes: members.map((member) => processSummary(member, members)),
+          todoActions: describePackageToDoActions(release.definition),
           instructions: REUSE_INSTRUCTIONS
         }
       })
@@ -341,7 +343,7 @@ export function registerPackageDiscoveryTools (
       title: 'Inspect installed package',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       description:
-        'Read the actual local process IDs, current graphs, result types and saved bindings of a visible package installation. Local edits and unavailable members are reported. Use compatible local IDs for process slots only when child execution is required; a slot does not attach the process to another card type. Catalog member IDs are not callable workspace processes.',
+        'Read the actual local process IDs, current graphs, result types and saved bindings of a visible package installation. Local edits and unavailable members are reported. Use the local process ID, transition _id, modifiedOn and action IDs with process_edit_actions to edit an installed process. Use compatible local IDs for explicit child-execution slots.',
       inputSchema: fromJsonSchema<{ workspace: string, installationId: string }>({
         type: 'object',
         properties: { workspace, installationId: { type: 'string', minLength: 1 } },

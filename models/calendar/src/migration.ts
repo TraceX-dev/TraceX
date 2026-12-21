@@ -18,8 +18,10 @@ import {
   AccessLevel,
   type Calendar,
   calendarId,
+  DEFAULT_CALENDAR_NAME,
   type Event,
   type ExternalCalendar,
+  LEGACY_DEFAULT_CALENDAR_NAME,
   type ReccuringEvent
 } from '@hcengineering/calendar'
 import contact, { type SocialIdentity, type SocialIdentityRef } from '@hcengineering/contact'
@@ -574,6 +576,30 @@ async function updateCalendarUser (client: MigrationClient): Promise<void> {
   }
 }
 
+async function renameDefaultCalendar (client: MigrationClient): Promise<void> {
+  const legacy = await client.find<Calendar>(DOMAIN_CALENDAR, {
+    _class: calendar.class.Calendar,
+    name: LEGACY_DEFAULT_CALENDAR_NAME
+  })
+  if (legacy.length === 0) return
+
+  // Calendars are addressed by name in the API, so keep the old name for users
+  // who already have a calendar with the new one (e.g. an external calendar).
+  const sameName = await client.find<Calendar>(DOMAIN_CALENDAR, {
+    _class: { $in: [calendar.class.Calendar, calendar.class.ExternalCalendar] },
+    name: DEFAULT_CALENDAR_NAME
+  })
+  const taken = new Set(sameName.map((it) => it.user))
+  const ids = legacy.filter((it) => !taken.has(it.user)).map((it) => it._id)
+  if (ids.length < legacy.length) {
+    client.logger.log('default calendar rename skipped for users with a same-named calendar', {
+      skipped: legacy.length - ids.length
+    })
+  }
+  if (ids.length === 0) return
+  await client.update(DOMAIN_CALENDAR, { _id: { $in: ids } }, { name: DEFAULT_CALENDAR_NAME })
+}
+
 export const calendarOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
     await tryMigrate(mode, client, calendarId, [
@@ -657,6 +683,11 @@ export const calendarOperation: MigrateOperation = {
         state: 'update-calendar-user',
         mode: 'upgrade',
         func: updateCalendarUser
+      },
+      {
+        state: 'rename-default-calendar-to-tracex',
+        mode: 'upgrade',
+        func: renameDefaultCalendar
       }
     ])
   },
@@ -713,7 +744,7 @@ async function fillCalendarUserAndAccess (client: MigrationClient): Promise<void
         access: getCalendarAccess(_calendar)
       }
       if (_calendar._class === calendar.class.Calendar) {
-        update.name = 'HULY'
+        update.name = DEFAULT_CALENDAR_NAME
       }
 
       await client.update(DOMAIN_CALENDAR, { _id: _calendar._id }, update)
