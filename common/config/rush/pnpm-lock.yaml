@@ -28731,6 +28731,9 @@ importers:
       '@hocuspocus/provider':
         specifier: ^3.4.4
         version: 3.4.4(bufferutil@4.1.0)(utf-8-validate@6.0.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
+      '@popperjs/core':
+        specifier: ^2.11.8
+        version: 2.11.8
       '@tiptap/core':
         specifier: ^3.33.0
         version: 3.33.0(@tiptap/pm@3.33.0)

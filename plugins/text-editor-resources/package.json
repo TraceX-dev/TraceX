@@ -83,6 +83,7 @@
     "@tiptap/starter-kit": "^3.33.0",
     "@tiptap/extension-underline": "^3.33.0",
     "@hocuspocus/provider": "^3.4.4",
+    "@popperjs/core": "^2.11.8",
     "prosemirror-codemark": "^0.4.2",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.30",

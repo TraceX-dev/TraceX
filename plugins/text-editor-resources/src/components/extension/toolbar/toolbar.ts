@@ -21,6 +21,7 @@ import { type Node } from '@tiptap/pm/model'
 import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { type EditorView } from '@tiptap/pm/view'
 import { deepEqual } from 'fast-equals'
+import { preventOverflow } from '@popperjs/core'
 import tippy, { type Placement, type Props as TippyProps } from 'tippy.js'
 import { SvelteRenderer } from '../../node-view'
 import EditorToolbar from './EditorToolbar.svelte'
@@ -257,7 +258,15 @@ export function ToolbarControlPlugin (editor: Editor, options: ToolbarOptions): 
       let isCursorRangeLoading = false
       let rect: DOMRect = getReferenceRectFromRange(view, 0, 0)
 
-      const getTippyProps = (viewOptions?: ToolbarViewOptions): Partial<TippyProps> => ({
+      const getTippyProps = (viewOptions?: ToolbarViewOptions): Partial<TippyProps> => {
+        const scrollArea = viewOptions?.floating === true ? findScrollParent(options.boundary) : undefined
+        return getTippyPropsInArea(viewOptions, scrollArea)
+      }
+
+      const getTippyPropsInArea = (
+        viewOptions?: ToolbarViewOptions,
+        scrollArea?: HTMLElement
+      ): Partial<TippyProps> => ({
         delay: [0, 0],
         duration: [0, 0],
         getReferenceClientRect,
@@ -277,13 +286,28 @@ export function ToolbarControlPlugin (editor: Editor, options: ToolbarOptions): 
               options: {
                 boundary: options.boundary ?? document.body,
                 padding: 16,
-                altAxis: viewOptions?.floating === true,
+                // The boundary can be one line tall: clamping vertically would cover the text.
+                altAxis: false,
                 tether: viewOptions?.floating !== true
+              }
+            },
+            {
+              // Stick to the scroll area edge when the selection is scrolled out of view.
+              ...preventOverflow,
+              name: 'keepInScrollArea',
+              enabled: scrollArea !== undefined,
+              options: {
+                boundary: scrollArea,
+                padding: 16,
+                mainAxis: false,
+                altAxis: true,
+                tether: false
               }
             },
             {
               name: 'flip',
               options: {
+                ...(scrollArea !== undefined ? { boundary: scrollArea, padding: 16 } : {}),
                 fallbackPlacements: viewOptions?.fallbackPlacements
               }
             }
@@ -587,6 +611,13 @@ function updateCursorFromMouseEvent (view: EditorView, event: MouseEvent): void 
     if (prevCursor?.source === CursorSource.Selection) {
       return
     }
+    // The selection outlives focus: do not bring its toolbar back.
+    if (!view.hasFocus()) {
+      if (prevCursor !== null) {
+        view.dispatch(updateCursor(view.state.tr, null, state, 'mousemove-noFocus'))
+      }
+      return
+    }
     const selection = view.state.selection
     newCursor = resolveCursor({
       editorState: view.state,
@@ -672,6 +703,17 @@ function resolveCursorPositionFromCoords (view: EditorView, coords: { left: numb
   const $pos = $posInside === null ? $posBase : $posInside.nodeAfter?.type.name === 'paragraph' ? $posBase : $posInside
 
   return { from: $pos.pos, to: $pos.pos }
+}
+
+function findScrollParent (element: HTMLElement | undefined): HTMLElement | undefined {
+  let parent = element?.parentElement
+  while (parent != null) {
+    const overflow = window.getComputedStyle(parent).overflowY
+    if (overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay') {
+      return parent
+    }
+    parent = parent.parentElement
+  }
 }
 
 function scanMarker (target: HTMLElement | null, field: string): [boolean, HTMLElement | null] {
