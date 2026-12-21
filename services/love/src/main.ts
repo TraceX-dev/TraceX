@@ -21,7 +21,6 @@ import {
 import { createOpenTelemetryMetricsContext, SplitLogger } from '@hcengineering/analytics-service'
 import { MeasureContext, newMetrics, systemAccountUuid } from '@hcengineering/core'
 import {
-  ParticipantMetadata,
   queueEvents,
   QueueMeetingEvent,
   QueueMeetingMessage,
@@ -35,16 +34,10 @@ import serverClient from '@hcengineering/server-client'
 import { getPlatformQueue } from '@hcengineering/kafka'
 import { initStatisticsContext, QueueTopic, StorageConfig, StorageConfiguration } from '@hcengineering/server-core'
 import { storageConfigFromEnv } from '@hcengineering/server-storage'
-import serverToken, { generateToken, readToken } from '@hcengineering/server-token'
+import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import cors from 'cors'
 import express, { type Request } from 'express'
-import {
-  EgressClient,
-  RoomAgentDispatch,
-  RoomServiceClient,
-  WebhookReceiver,
-  type WebhookEvent
-} from 'livekit-server-sdk'
+import { EgressClient, RoomServiceClient, WebhookReceiver, type WebhookEvent } from 'livekit-server-sdk'
 import { join } from 'path'
 import { updateLiveKitSessions } from './billing'
 import config from './config'
@@ -54,9 +47,25 @@ import { WebhookProcessor } from './webhook'
 import { routeWebhookEvent } from './webhookEvents'
 import { WorkspaceClient } from './workspaceClient'
 import { GuestManager } from './guests'
-import { createToken, decodeMeetingToken, getRoomName, parseMetadata } from './utils'
+import { registerMemberRoutes } from './routes'
+import { limitByGuestToken, RateLimiter } from './rateLimit'
+import { getRoomName, parseMetadata } from './utils'
 
 export { getWebhookRoomName } from './webhookEvents'
+
+// Requests per guest link and minute. One link is shared by all guests of a meeting and they join
+// at about the same time, so the limits leave room for a large meeting.
+const guestInfoLimiter = new RateLimiter(300, 60 * 1000)
+const guestJoinLimiter = new RateLimiter(60, 60 * 1000)
+
+function isValidGuestToken (token: string): boolean {
+  try {
+    decodeToken(token, true, config.Secret)
+    return true
+  } catch {
+    return false
+  }
+}
 
 function getAccountClient (token?: string): AccountClient {
   return getAccountClientRaw(config.AccountsURL, token)
@@ -107,7 +116,7 @@ export const main = async (): Promise<void> => {
 
   const app = express()
   app.disable('x-powered-by')
-  app.use(cors())
+  app.use(cors(config.CorsOrigins.length > 0 ? { origin: config.CorsOrigins } : undefined))
   app.use(express.raw({ type: 'application/webhook+json' }))
   app.use(express.json())
 
@@ -209,64 +218,26 @@ export const main = async (): Promise<void> => {
     }
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/getToken', async (req, res) => {
-    const { meetingId, workspaceId } = decodeMeetingToken(req, res)
-    if (meetingId == null || workspaceId == null) {
-      return
-    }
-
-    const _id = req.body._id
-    const participantName = req.body.participantName
-    const x = req.body.x ?? -1
-    const y = req.body.y ?? -1
-    const roomName = getRoomName(workspaceId, meetingId)
-
-    const room = await roomClient.listRooms([roomName])
-    // TODO: Retry creation
-    if (room === undefined || room.length === 0) {
-      ctx.info('Creating room', { roomName })
-      try {
-        await roomClient.createRoom({
-          metadata: JSON.stringify({
-            projectKey: config.LiveKitProject,
-            workspaceId,
-            meetingId
-          } satisfies RoomMetadata),
-          departureTimeout: 3,
-          name: roomName,
-          agents: config.Agents.map((it) => new RoomAgentDispatch({ agentName: it }))
-        })
-      } catch (err: any) {
-        console.error('Error creating room:', err)
-      }
-    }
-
-    res.send(
-      await createToken(
-        roomName,
-        _id,
-        participantName,
-        JSON.stringify({
-          x,
-          y
-        } satisfies ParticipantMetadata)
-      )
-    )
+  registerMemberRoutes(app, {
+    ctx,
+    roomClient,
+    recordingProcessor,
+    eventProducer,
+    guestManager,
+    getWorkspaceClient: async (workspace) => await WorkspaceClient.create(workspace, ctx),
+    recordingEnabled: config.RecordingEnabled,
+    transcriptionEnabled: config.TranscriptionEnabled,
+    projectKey: config.LiveKitProject,
+    agents: config.Agents
   })
 
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/guestToken', async (req, res) => {
-    await guestManager.handleGuestToken(req, res)
-  })
-
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/guestInfo', async (req, res) => {
+  app.post('/guestInfo', limitByGuestToken(guestInfoLimiter, isValidGuestToken), async (req, res) => {
     await guestManager.handleGuestInfo(req, res)
   })
 
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/guestJoin', async (req, res) => {
+  app.post('/guestJoin', limitByGuestToken(guestJoinLimiter, isValidGuestToken), async (req, res) => {
     await guestManager.handleGuestJoin(req, res)
   })
 
@@ -281,126 +252,6 @@ export const main = async (): Promise<void> => {
 
   app.get('/checkTranscriptionAvailable', (_req, res) => {
     res.send(config.TranscriptionEnabled)
-  })
-
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/startRecord', async (req, res) => {
-    if (!config.RecordingEnabled) {
-      res.status(403).send({ error: 'Recording is disabled on this server' })
-      return
-    }
-
-    const { meetingId, workspaceId } = decodeMeetingToken(req, res)
-    if (meetingId == null || workspaceId == null) {
-      return
-    }
-
-    const roomName = getRoomName(workspaceId, meetingId)
-
-    try {
-      const token = readToken(req.headers)
-      const wsLoginInfo = await getAccountClient(token).getLoginInfoByToken()
-      if (!isWorkspaceLoginInfo(wsLoginInfo)) {
-        console.error('No workspace found for the token')
-        res.status(401).send()
-        return
-      }
-
-      await recordingProcessor.startRecording(
-        roomName,
-        workspaceId,
-        meetingId,
-        wsLoginInfo,
-        req.body.title ?? 'recording'
-      )
-      res.send()
-    } catch (e) {
-      console.error(e)
-      res.status(500).send()
-    }
-  })
-
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/stopRecord', async (req, res) => {
-    const { meetingId, workspaceId } = decodeMeetingToken(req, res)
-    if (meetingId == null || workspaceId == null) {
-      return
-    }
-
-    const roomName = getRoomName(workspaceId, meetingId)
-
-    try {
-      void recordingProcessor.stopRecording(roomName, workspaceId, meetingId)
-      res.send()
-    } catch (e) {
-      console.error(e)
-      res.status(500).send()
-    }
-  })
-
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/transcription', async (req, res) => {
-    const { meetingId, workspaceId } = decodeMeetingToken(req, res)
-    if (meetingId == null || workspaceId == null) {
-      return
-    }
-
-    const roomName = getRoomName(workspaceId, meetingId)
-
-    const language = req.body.language
-    const transcription = req.body.transcription ?? false
-
-    // Stopping is always allowed so that already running sessions can be finished
-    if (!config.TranscriptionEnabled && transcription) {
-      res.status(403).send({ error: 'Transcription is disabled on this server' })
-      return
-    }
-
-    if (typeof roomName !== 'string') {
-      res.status(400).send()
-      return
-    }
-
-    try {
-      // Check if LiveKit room exists before updating transcription
-      const existingRooms = await roomClient.listRooms([roomName])
-      if (existingRooms === undefined || existingRooms.length === 0) {
-        ctx.error('Cannot update transcription: LiveKit room does not exist', { roomName })
-        res.status(404).send({ error: 'Room does not exist. Please ensure participants have joined the meeting.' })
-        return
-      }
-
-      const metadata = language != null ? { transcription, language } : { transcription }
-      await eventProducer.send(ctx, workspaceId, [queueEvents.updateMetadata(meetingId, roomName, metadata)])
-      res.status(200).send()
-    } catch (e) {
-      console.error(e)
-      res.status(500).send()
-    }
-  })
-
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/language', async (req, res) => {
-    const { meetingId, workspaceId } = decodeMeetingToken(req, res)
-    if (meetingId == null || workspaceId == null) {
-      return
-    }
-
-    const roomName = getRoomName(workspaceId, meetingId)
-
-    const language = req.body.language
-
-    try {
-      await eventProducer.send(ctx, workspaceId, [
-        queueEvents.updateMetadata(meetingId, roomName, {
-          language
-        })
-      ])
-      res.send()
-    } catch (e) {
-      console.error(e)
-      res.status(500).send()
-    }
   })
 
   // Initialize polling service if enabled

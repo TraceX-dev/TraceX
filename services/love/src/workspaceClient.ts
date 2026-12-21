@@ -507,6 +507,14 @@ export class WorkspaceClient {
   }
 
   /**
+   * Find the Person of an account in this workspace.
+   */
+  async findPersonByUuid (personUuid: AccountUuid): Promise<Pick<Person, '_id' | 'name'> | undefined> {
+    const person = await this.client.findOne(contact.class.Person, { personUuid })
+    return person !== undefined ? { _id: person._id, name: person.name } : undefined
+  }
+
+  /**
    * Find a person by name (attempts a few strategies: exact first/last match, full name match, case-insensitive regex).
    * Returns the first matching Person ref or undefined if not found.
    */
