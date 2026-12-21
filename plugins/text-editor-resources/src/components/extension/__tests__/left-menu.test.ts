@@ -263,3 +263,29 @@ describe('left menu', () => {
     expect(autoUpdate).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('left menu without options', () => {
+  it('mounts nothing and ignores the pointer', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const editor = new Editor({
+      element: host,
+      extensions: [StarterKit, LeftMenuExtension],
+      content: '<p>first</p>'
+    })
+    try {
+      jest.useFakeTimers()
+      // Only the editor itself, no menu button next to it.
+      expect(host.childElementCount).toBe(1)
+      host.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 10, clientY: 10 }))
+      expect(() => {
+        jest.advanceTimersToNextFrame()
+      }).not.toThrow()
+      expect(host.childElementCount).toBe(1)
+    } finally {
+      editor.destroy()
+      host.remove()
+      jest.useRealTimers()
+    }
+  })
+})
