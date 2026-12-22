@@ -197,6 +197,8 @@
     "ScheduledAt": "{time} {title}",
     "NotAvailable": "不可用",
     "DeleteRoom": "删除房间",
-    "DeleteRoomConfirm": "删除房间“{name}”？以往会议仍可查看。"
+    "DeleteRoomConfirm": "删除房间“{name}”？以往会议仍可查看。",
+    "ShowAll": "显示全部",
+    "MoreInCalendar": "日历中还有 {count} 个"
   }
 }

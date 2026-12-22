@@ -197,6 +197,8 @@
     "ScheduledAt": "{title} at {time}",
     "NotAvailable": "Not available",
     "DeleteRoom": "Delete room",
-    "DeleteRoomConfirm": "Delete the room “{name}”? Past meetings stay available."
+    "DeleteRoomConfirm": "Delete the room “{name}”? Past meetings stay available.",
+    "ShowAll": "Show all",
+    "MoreInCalendar": "+{count} more in the calendar"
   }
 }

@@ -197,6 +197,8 @@
     "ScheduledAt": "{title} um {time}",
     "NotAvailable": "Nicht verfügbar",
     "DeleteRoom": "Raum löschen",
-    "DeleteRoomConfirm": "Raum „{name}“ löschen? Vergangene Meetings bleiben verfügbar."
+    "DeleteRoomConfirm": "Raum „{name}“ löschen? Vergangene Meetings bleiben verfügbar.",
+    "ShowAll": "Alle anzeigen",
+    "MoreInCalendar": "{count} weitere im Kalender"
   }
 }

@@ -197,6 +197,8 @@
     "ScheduledAt": "{title}, {time}",
     "NotAvailable": "Kullanılamıyor",
     "DeleteRoom": "Odayı sil",
-    "DeleteRoomConfirm": "\"{name}\" odası silinsin mi? Geçmiş toplantılar erişilebilir kalır."
+    "DeleteRoomConfirm": "\"{name}\" odası silinsin mi? Geçmiş toplantılar erişilebilir kalır.",
+    "ShowAll": "Tümünü göster",
+    "MoreInCalendar": "Takvimde {count} tane daha"
   }
 }

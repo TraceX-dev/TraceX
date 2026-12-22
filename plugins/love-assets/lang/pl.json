@@ -133,6 +133,8 @@
     "ScheduledAt": "{title} o {time}",
     "NotAvailable": "Niedostępny",
     "DeleteRoom": "Usuń pokój",
-    "DeleteRoomConfirm": "Usunąć pokój „{name}”? Minione spotkania pozostaną dostępne."
+    "DeleteRoomConfirm": "Usunąć pokój „{name}”? Minione spotkania pozostaną dostępne.",
+    "ShowAll": "Pokaż wszystko",
+    "MoreInCalendar": "Jeszcze {count} w kalendarzu"
   }
 }

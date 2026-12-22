@@ -197,6 +197,8 @@
     "ScheduledAt": "{title} в {time}",
     "NotAvailable": "Недоступно",
     "DeleteRoom": "Удалить комнату",
-    "DeleteRoomConfirm": "Удалить комнату «{name}»? Прошедшие встречи останутся доступны."
+    "DeleteRoomConfirm": "Удалить комнату «{name}»? Прошедшие встречи останутся доступны.",
+    "ShowAll": "Показать все",
+    "MoreInCalendar": "Ещё {count} в календаре"
   }
 }
