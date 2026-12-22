@@ -17,10 +17,10 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { Class, Doc, Ref } from '@hcengineering/core'
-  import { jsonToPmNode, MarkupNode } from '@hcengineering/text'
+  import { jsonToPmNode, MarkupNode, sanitizeMarkupJSON } from '@hcengineering/text'
   import presentation from '@hcengineering/presentation'
   import { Label } from '@hcengineering/ui'
-  import { Editor, Extension, mergeAttributes } from '@tiptap/core'
+  import { Editor, Extension, getSchema, mergeAttributes } from '@tiptap/core'
   import { Plugin, PluginKey } from '@tiptap/pm/state'
   import { DecorationSet } from '@tiptap/pm/view'
   import { onDestroy, onMount } from 'svelte'
@@ -105,7 +105,7 @@
       editor = new Editor({
         editorProps: { attributes: mergeAttributes(defaultEditorAttributes, { class: 'flex-grow' }) },
         element,
-        content,
+        content: sanitizeMarkupJSON(content, getSchema([kit, DecorationExtension])).json,
         editable: false,
         extensions: [kit, DecorationExtension],
         onContentError: ({ error, disableCollaboration }) => {

@@ -15,15 +15,10 @@
 // limitations under the License.
 //
 
-// Pasting HTML whose attribute values the schema does not accept (e.g. `text-align: start` on a
-// table cell) used to throw a RangeError from the attribute validators and silently drop the whole
-// paste. These tests run the real editor schema over clipboard HTML shaped like what Word, Google
-// Docs and browsers put on the clipboard.
-
 import { ServerKit } from '@hcengineering/text'
 import { Editor } from '@tiptap/core'
 
-// The package index pulls in ESM-only HTML helpers that this jest setup cannot load; the kit is enough.
+// The package index pulls in ESM-only dependencies.
 jest.mock('@hcengineering/text', () =>
   jest.requireActual('../../../../../../../foundations/core/packages/text/src/kits/server-kit')
 )
@@ -40,7 +35,7 @@ afterEach(() => {
 
 function paste (html: string): void {
   editor.commands.focus('end')
-  // jsdom has no ClipboardEvent, which pasteHTML would otherwise construct itself.
+  // jsdom has no ClipboardEvent.
   const handled = editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent)
   expect(handled).toBe(true)
 }
@@ -57,7 +52,6 @@ function text (): string {
   return editor.state.doc.textContent
 }
 
-// Word puts the alignment on the cell and on the paragraphs inside it.
 const WORD_TABLE = `
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
 <body>
@@ -76,7 +70,6 @@ const WORD_TABLE = `
 </body>
 </html>`
 
-// Google Docs and browsers emit logical and vendor-prefixed values.
 const GDOCS_TABLE = `
 <meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1">
 <div dir="ltr" style="margin-left:0pt;" align="left">
