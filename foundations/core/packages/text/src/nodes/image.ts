@@ -15,12 +15,15 @@
 //
 import type { Blob, Ref } from '@hcengineering/core'
 import { Node, mergeAttributes } from '@tiptap/core'
-import { enumValidator, getDataAttribute } from './utils'
+import { getEnumDataAttribute } from './utils'
 
 /**
  * @public
  */
 export type ImageAlignment = 'center' | 'left' | 'right'
+
+const IMAGE_ALIGNMENTS: readonly ImageAlignment[] = ['left', 'center', 'right']
+const IMAGE_DISPLAYS = ['block', 'inline'] as const
 
 export interface ImageAlignmentOptions {
   align?: ImageAlignment
@@ -159,8 +162,8 @@ export const ImageNode = Node.create<ImageOptions>({
         default: null,
         validate: 'string|null'
       },
-      align: getDataAttribute('align', { validate: enumValidator(['left', 'center', 'right'], true) }),
-      display: getDataAttribute('display', { validate: enumValidator(['block', 'inline'], true) }),
+      align: getEnumDataAttribute('align', IMAGE_ALIGNMENTS, { nullable: true }),
+      display: getEnumDataAttribute('display', IMAGE_DISPLAYS, { nullable: true }),
       'data-file-type': {
         default: null,
         validate: 'string|null'
