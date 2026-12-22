@@ -85,6 +85,18 @@ describe('StorageExtension content repair on load', () => {
     }
   })
 
+  it('repairs on every load but reports a document once', async () => {
+    const { extension, ctx, load } = setup(() => legacyDoc('start'))
+    const info = jest.spyOn(ctx, 'info')
+    try {
+      expect(cellAligns((await load()) as YDoc)).toEqual([undefined])
+      expect(cellAligns((await load()) as YDoc)).toEqual([undefined])
+      expect(info.mock.calls.filter(([message]) => message === 'sanitized document content')).toHaveLength(1)
+    } finally {
+      await extension.onDestroy()
+    }
+  })
+
   it('does not touch or log a valid document', async () => {
     const valid = legacyDoc('left', 'justify')
     const before = encodeStateAsUpdate(valid)

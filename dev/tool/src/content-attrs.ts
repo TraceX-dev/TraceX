@@ -14,9 +14,9 @@
 //
 
 import { loadCollabYdoc } from '@hcengineering/collaboration'
-import type { MeasureContext, WorkspaceIds } from '@hcengineering/core'
+import type { MeasureContext, WorkspaceDataId, WorkspaceIds, WorkspaceUuid } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
-import { type AttrFix, summarizeAttrFixes } from '@hcengineering/text'
+import { type AttrFix, describeAttrFix, summarizeAttrFixes } from '@hcengineering/text'
 import { sanitizeYFragment } from '@hcengineering/text-ydoc'
 
 export interface ContentAttrsDocument {
@@ -30,6 +30,15 @@ export interface ContentAttrsReport {
   failed: number
   documents: ContentAttrsDocument[]
   summary: Record<string, number>
+}
+
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/** Storage ids of a workspace without looking it up in the account database. */
+export function workspaceIdsFromUuid (uuid: string, dataId?: string): WorkspaceIds {
+  // A mistyped id would look like an empty workspace with nothing to report.
+  if (!UUID_RE.test(uuid)) throw new Error(`not a workspace UUID: ${uuid}`)
+  return { uuid: uuid.toLowerCase() as WorkspaceUuid, dataId: dataId as WorkspaceDataId | undefined, url: '' }
 }
 
 /**
@@ -82,8 +91,11 @@ export async function scanContentAttributes (
   return report
 }
 
-export function printContentAttrsReport (report: ContentAttrsReport, maxDocuments: number): void {
+export function printContentAttrsReport (report: ContentAttrsReport, maxDocuments: number, verbose = false): void {
   console.log(`scanned documents: ${report.scanned}`)
+  if (report.scanned === 0) {
+    console.warn('no collaborative documents found: check the workspace id and STORAGE_CONFIG')
+  }
   console.log(`failed to read: ${report.failed}`)
   console.log(`documents with invalid attributes: ${report.documents.length}`)
   const unresolved = report.documents.filter((document) => document.fixes.some((fix) => !fix.resolved)).length
@@ -101,6 +113,9 @@ export function printContentAttrsReport (report: ContentAttrsReport, maxDocument
       console.log(`  ${document.blobId} [${document.field}]`)
       for (const [key, count] of Object.entries(summarizeAttrFixes(document.fixes))) {
         console.log(`    ${key} = ${count}`)
+      }
+      if (verbose) {
+        for (const fix of document.fixes) console.log(`      ${fix.path}  ${describeAttrFix(fix)}`)
       }
     }
     if (report.documents.length > maxDocuments) {

@@ -13,12 +13,15 @@
 // limitations under the License.
 //
 
+import { prosemirrorToYXmlFragment, yDocToProsemirrorJSON } from 'y-prosemirror'
 import { Doc as YDoc, XmlElement as YXmlElement, XmlText as YXmlText, type XmlFragment as YXmlFragment } from 'yjs'
-import { getDefaultSchema, jsonToPmNode, type MarkupNode } from '@hcengineering/text'
+import { type AttrFix, getDefaultSchema, jsonToPmNode, type MarkupNode, sanitizeMarkupJSON } from '@hcengineering/text'
 import { jsonToYDoc, yDocToMarkup } from '../ydoc'
 import { SANITIZE_ORIGIN, sanitizeYFragment } from '../sanitize'
 
 const FIELD = 'content'
+
+const to = (fix: AttrFix): unknown => (fix.resolved ? fix.to : undefined)
 
 function cell (textAlign: string | undefined, text = 'cell'): any {
   return {
@@ -75,7 +78,7 @@ describe('sanitizeYFragment', () => {
 
     const fixes = sanitizeYFragment(ydoc.getXmlFragment(FIELD))
 
-    expect(fixes.map((fix) => [fix.path, fix.from, fix.to])).toEqual([
+    expect(fixes.map((fix) => [fix.path, fix.from, to(fix)])).toEqual([
       ['table[0]/tableRow[0]/tableCell[0]', 'start', null],
       ['table[0]/tableRow[0]/tableCell[1]', 'end', 'right'],
       ['table[0]/tableRow[0]/tableCell[2]', 'bogus', null],
@@ -91,7 +94,7 @@ describe('sanitizeYFragment', () => {
     const ydoc = ydocOf({ type: 'image', attrs: { src: 'https://example.com/a.png', align: '', display: 'flex' } })
     const fixes = sanitizeYFragment(ydoc.getXmlFragment(FIELD))
 
-    expect(fixes.map((fix) => [fix.attr, fix.from, fix.to])).toEqual([
+    expect(fixes.map((fix) => [fix.attr, fix.from, to(fix)])).toEqual([
       ['align', '', null],
       ['display', 'flex', null]
     ])
@@ -154,7 +157,7 @@ describe('sanitizeYFragment', () => {
 
     const fixes = sanitizeYFragment(ydoc.getXmlFragment(FIELD))
 
-    expect(fixes.map((fix) => [fix.type, fix.from, fix.to])).toEqual([
+    expect(fixes.map((fix) => [fix.type, fix.from, to(fix)])).toEqual([
       ['note', 'weird', 'neutral'],
       ['note', 'nope', 'neutral']
     ])
@@ -238,5 +241,95 @@ describe('sanitizeYFragment', () => {
 
     sanitizeYFragment(ydoc.getXmlFragment(FIELD))
     expect(cellAligns(replica)).toEqual([undefined, 'right'])
+  })
+
+  it('reports the same paths as sanitizeMarkupJSON', () => {
+    const json: any = {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Title' }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'plain ' },
+            { type: 'emoji', attrs: { emoji: 'x', kind: 'sticker' } },
+            { type: 'text', text: 'noted', marks: [{ type: 'note', attrs: { kind: 'weird', title: null } }] },
+            { type: 'image', attrs: { src: 'https://example.com/a.png', align: '' } }
+          ]
+        },
+        table(cell('start'), cell('end'))
+      ]
+    }
+    const expected = sanitizeMarkupJSON(json, getDefaultSchema()).fixes.map((fix) => [fix.path, fix.type, fix.attr])
+
+    const fixes = sanitizeYFragment(jsonToYDoc(json, FIELD).getXmlFragment(FIELD), { dryRun: true })
+
+    expect(expected).toHaveLength(5)
+    expect(fixes.map((fix) => [fix.path, fix.type, fix.attr])).toEqual(expected)
+  })
+
+  it('does not read attributes of node types without validators', () => {
+    const ydoc = ydocOf(table(cell('start')))
+    const read = jest.spyOn(YXmlElement.prototype, 'getAttributes')
+    try {
+      sanitizeYFragment(ydoc.getXmlFragment(FIELD), { dryRun: true })
+      const types = read.mock.contexts.map((element) => (element as YXmlElement).nodeName)
+      expect(types).toContain('tableCell')
+      expect(types).not.toContain('tableRow')
+    } finally {
+      read.mockRestore()
+    }
+  })
+
+  it('repairs a document written by the editor binding and keeps it loadable', () => {
+    const schema = getDefaultSchema()
+    const note = (kind: string): any => ({ type: 'note', attrs: { kind, title: 'T' } })
+    const node = schema.nodeFromJSON({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'before ' },
+            { type: 'text', text: 'first', marks: [note('warning')] },
+            { type: 'text', text: ' between ' },
+            { type: 'text', text: 'second', marks: [{ type: 'bold' }, note('positive')] }
+          ]
+        },
+        table(cell('justify', 'A'), cell('left', 'B'))
+      ]
+    })
+    const ydoc = new YDoc()
+    const fragment = ydoc.getXmlFragment(FIELD)
+    prosemirrorToYXmlFragment(node, fragment)
+
+    // The editor cannot produce invalid values any more, so break what it has written.
+    const text = (fragment.get(0) as YXmlElement).get(0) as YXmlText
+    let offset = 0
+    for (const op of text.toDelta() as Array<{ insert: string, attributes?: Record<string, any> }>) {
+      for (const [key, value] of Object.entries(op.attributes ?? {})) {
+        if (key.startsWith('note')) text.format(offset, op.insert.length, { [key]: { ...value, kind: 'weird' } })
+      }
+      offset += op.insert.length
+    }
+    const row = (fragment.get(1) as YXmlElement).get(0) as YXmlElement
+    ;(row.get(1) as YXmlElement).setAttribute('textAlign', 'start')
+    expect(() => schema.nodeFromJSON(yDocToProsemirrorJSON(ydoc, FIELD))).toThrow(RangeError)
+
+    const fixes = sanitizeYFragment(fragment)
+
+    expect(fixes.map((fix) => [fix.path, fix.type, fix.from, to(fix)])).toEqual([
+      ['paragraph[0]/text[1]', 'note', 'weird', 'neutral'],
+      ['paragraph[0]/text[3]', 'note', 'weird', 'neutral'],
+      ['table[1]/tableRow[0]/tableCell[1]', 'tableCell', 'start', null]
+    ])
+    const repaired = schema.nodeFromJSON(yDocToProsemirrorJSON(ydoc, FIELD))
+    repaired.check()
+    expect(repaired.textContent).toBe(node.textContent)
+    const marks: string[][] = []
+    repaired.descendants((child) => {
+      if (child.isText) marks.push(child.marks.map((mark) => `${mark.type.name}:${String(mark.attrs.kind ?? '')}`))
+    })
+    expect(marks.slice(0, 4)).toEqual([[], ['note:neutral'], [], ['bold:', 'note:neutral']])
   })
 })

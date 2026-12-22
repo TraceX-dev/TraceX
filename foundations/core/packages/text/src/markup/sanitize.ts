@@ -18,23 +18,35 @@ import type { AttributeSpec, Schema } from '@tiptap/pm/model'
 import { coerceEnum, isEnumValidator } from '../nodes/utils'
 
 /** @public */
-export interface AttrFix {
-  /** Position of the node, e.g. `table[2]/tableRow[0]/tableCell[1]`. */
+export type ContentSchema = Schema
+
+type Outcome = { resolved: true, to: unknown } | { resolved: false }
+
+/** @public */
+export type AttrCheck = { valid: true } | ({ valid: false } & Outcome)
+
+/**
+ * An attribute value the schema rejects. `resolved: false` values are only reported and left as
+ * they are (see `checkAttribute`).
+ *
+ * @public
+ */
+export type AttrIssue = { attr: string, from: unknown } & Outcome
+
+/** @public */
+export interface AttrOwner {
+  /** Position in the document, e.g. `table[2]/tableRow[0]/tableCell[1]`; for a mark, of its text node. */
   path: string
   /** Node or mark type name. */
   type: string
   mark: boolean
-  attr: string
-  from: unknown
-  /** `undefined` when the value cannot be repaired. */
-  to: unknown
-  /** False for values that are only reported and left as they are (see `checkAttribute`). */
-  resolved: boolean
 }
 
 /** @public */
-export type AttrCheck =
-  { valid: true } | { valid: false, resolved: true, to: unknown } | { valid: false, resolved: false }
+export type AttrFix = AttrOwner & AttrIssue
+
+type AttrSpecs = Readonly<Record<string, AttributeSpec>>
+type Attrs = Readonly<Record<string, unknown>>
 
 function isValid (spec: AttributeSpec, value: unknown): boolean {
   const validate = spec.validate
@@ -72,24 +84,68 @@ export function checkAttribute (spec: AttributeSpec, value: unknown): AttrCheck 
 }
 
 /** @public */
-export function fixAttributes (
-  specs: Readonly<Record<string, AttributeSpec>> | undefined,
-  attrs: Readonly<Record<string, unknown>> | undefined,
-  report: (attr: string, from: unknown, check: Exclude<AttrCheck, { valid: true }>) => void
-): Record<string, unknown> | undefined {
-  if (specs === undefined || attrs === undefined || attrs === null) return undefined
-  let fixed: Record<string, unknown> | undefined
-  for (const [attr, value] of Object.entries(attrs)) {
-    if (!Object.hasOwn(specs, attr)) continue
-    const check = checkAttribute(specs[attr], value)
-    if (check.valid) continue
-    report(attr, value, check)
-    if (check.resolved) {
-      fixed ??= { ...attrs }
-      fixed[attr] = check.to
-    }
+export interface ValidatedSpecs {
+  nodes: ReadonlyMap<string, AttrSpecs>
+  marks: ReadonlyMap<string, AttrSpecs>
+}
+
+const validatedSpecs = new WeakMap<Schema, ValidatedSpecs>()
+
+function onlyValidated (types: Record<string, { spec: { attrs?: AttrSpecs } }>): Map<string, AttrSpecs> {
+  const result = new Map<string, AttrSpecs>()
+  for (const [name, type] of Object.entries(types)) {
+    const specs = Object.entries(type.spec.attrs ?? {}).filter(([, spec]) => spec.validate !== undefined)
+    if (specs.length > 0) result.set(name, Object.fromEntries(specs))
   }
-  return fixed
+  return result
+}
+
+/**
+ * Attribute specs that have a validator, by node and mark type. Types without any are absent, so
+ * a document walk can skip them without reading their attributes.
+ *
+ * @public
+ */
+export function validatedAttrSpecs (schema: Schema): ValidatedSpecs {
+  let specs = validatedSpecs.get(schema)
+  if (specs === undefined) {
+    specs = { nodes: onlyValidated(schema.nodes), marks: onlyValidated(schema.marks) }
+    validatedSpecs.set(schema, specs)
+  }
+  return specs
+}
+
+/** @public */
+export function findAttrIssues (specs: AttrSpecs | undefined, attrs: Attrs | null | undefined): AttrIssue[] {
+  if (specs === undefined || attrs == null) return []
+  const issues: AttrIssue[] = []
+  for (const [attr, from] of Object.entries(attrs)) {
+    if (!Object.hasOwn(specs, attr)) continue
+    const check = checkAttribute(specs[attr], from)
+    if (check.valid) continue
+    issues.push(check.resolved ? { attr, from, resolved: true, to: check.to } : { attr, from, resolved: false })
+  }
+  return issues
+}
+
+/**
+ * A copy of the attributes with the resolved issues applied, or `undefined` when nothing changes.
+ *
+ * @public
+ */
+export function repairedAttrs (attrs: Attrs, issues: AttrIssue[]): Record<string, unknown> | undefined {
+  let repaired: Record<string, unknown> | undefined
+  for (const issue of issues) {
+    if (!issue.resolved) continue
+    repaired ??= { ...attrs }
+    repaired[issue.attr] = issue.to
+  }
+  return repaired
+}
+
+/** @public */
+export function childPath (path: string, type: string, index: number): string {
+  return `${path === '' ? '' : path + '/'}${type}[${index}]`
 }
 
 /**
@@ -100,23 +156,20 @@ export function fixAttributes (
  * @public
  */
 export function sanitizeMarkupJSON (json: MarkupNode, schema: Schema): { json: MarkupNode, fixes: AttrFix[] } {
+  const specs = validatedAttrSpecs(schema)
   const fixes: AttrFix[] = []
 
-  const visitMarks = (marks: MarkupMark[] | undefined, path: string): MarkupMark[] | undefined => {
-    if (marks === undefined) return undefined
+  const repair = (owner: AttrOwner, attrs: Attrs | undefined): Record<string, unknown> | undefined => {
+    const typeSpecs = (owner.mark ? specs.marks : specs.nodes).get(owner.type)
+    const issues = findAttrIssues(typeSpecs, attrs)
+    for (const issue of issues) fixes.push({ ...owner, ...issue })
+    return attrs != null ? repairedAttrs(attrs, issues) : undefined
+  }
+
+  const visitMarks = (marks: MarkupMark[], path: string): MarkupMark[] => {
     let changed = false
     const result = marks.map((mark) => {
-      const attrs = fixAttributes(schema.marks[mark.type]?.spec.attrs, mark.attrs, (attr, from, check) => {
-        fixes.push({
-          path,
-          type: mark.type,
-          mark: true,
-          attr,
-          from,
-          to: check.resolved ? check.to : undefined,
-          resolved: check.resolved
-        })
-      })
+      const attrs = repair({ path, type: mark.type, mark: true }, mark.attrs)
       if (attrs === undefined) return mark
       changed = true
       return { ...mark, attrs }
@@ -126,26 +179,18 @@ export function sanitizeMarkupJSON (json: MarkupNode, schema: Schema): { json: M
 
   const visit = (node: MarkupNode, path: string): MarkupNode => {
     let result = node
-    const attrs = fixAttributes(schema.nodes[node.type]?.spec.attrs, node.attrs, (attr, from, check) => {
-      fixes.push({
-        path,
-        type: node.type,
-        mark: false,
-        attr,
-        from,
-        to: check.resolved ? check.to : undefined,
-        resolved: check.resolved
-      })
-    })
+    const attrs = repair({ path, type: node.type, mark: false }, node.attrs)
     if (attrs !== undefined) result = { ...result, attrs: attrs as MarkupNode['attrs'] }
 
-    const marks = visitMarks(node.marks, path)
-    if (marks !== node.marks) result = { ...result, marks }
+    if (node.marks !== undefined) {
+      const marks = visitMarks(node.marks, path)
+      if (marks !== node.marks) result = { ...result, marks }
+    }
 
     if (node.content !== undefined) {
       let changed = false
       const content = node.content.map((child, index) => {
-        const next = visit(child, `${path === '' ? '' : path + '/'}${child.type}[${index}]`)
+        const next = visit(child, childPath(path, child.type, index))
         if (next !== child) changed = true
         return next
       })
@@ -166,6 +211,15 @@ function printable (value: unknown): string {
 }
 
 /**
+ * One fix for logs and reports, without its position: `tableCell.textAlign: "start" -> null`.
+ *
+ * @public
+ */
+export function describeAttrFix (fix: AttrFix): string {
+  return `${fix.type}.${fix.attr}: ${printable(fix.from)} -> ${fix.resolved ? printable(fix.to) : 'unresolved'}`
+}
+
+/**
  * Groups fixes for logs and reports: `"tableCell.textAlign: \"start\" -> null" => 3`.
  *
  * @public
@@ -173,8 +227,7 @@ function printable (value: unknown): string {
 export function summarizeAttrFixes (fixes: AttrFix[]): Record<string, number> {
   const summary: Record<string, number> = {}
   for (const fix of fixes) {
-    const to = fix.resolved ? printable(fix.to ?? null) : 'unresolved'
-    const key = `${fix.type}.${fix.attr}: ${printable(fix.from)} -> ${to}`
+    const key = describeAttrFix(fix)
     summary[key] = (summary[key] ?? 0) + 1
   }
   return summary

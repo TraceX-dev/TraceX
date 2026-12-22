@@ -56,6 +56,8 @@ export class StorageExtension implements Extension {
   private readonly updates = new Map<DocumentName, DocumentUpdates>()
   private readonly markups = new Map<DocumentName, Record<Markup, Markup>>()
   private readonly promises = new Map<DocumentName, Promise<void>>()
+  // Unedited documents are repaired on every load; report each of them once per process.
+  private readonly sanitized = new Set<DocumentName>()
 
   private readonly saveRetryInterval: number
   private stopped = false
@@ -204,16 +206,17 @@ export class StorageExtension implements Extension {
    * document. Other mismatches are only logged (`unresolved`).
    * The repair is only in memory and is persisted with the next real edit (loading does not count as
    * a change), so documents nobody edits, such as approved versions, stay as stored - and are
-   * repaired and logged again on every load.
+   * repaired again on every load.
    */
   private sanitizeDocument (documentName: string, document: YDoc, context: Context): void {
     const { ctx } = this.configuration
     try {
       const field = decodeDocumentId(documentName).documentId.objectAttr
-      if (field === undefined || field === '' || !document.share.has(field)) return
+      if (!document.share.has(field)) return
 
       const fixes = sanitizeYFragment(document.getXmlFragment(field))
-      if (fixes.length === 0) return
+      if (fixes.length === 0 || this.sanitized.has(documentName)) return
+      this.sanitized.add(documentName)
 
       ctx.info('sanitized document content', {
         documentName,

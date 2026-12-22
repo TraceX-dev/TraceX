@@ -15,7 +15,15 @@
 
 import type { MarkupNode } from '@hcengineering/text-core'
 import { Schema } from '@tiptap/pm/model'
-import { checkAttribute, sanitizeMarkupJSON, summarizeAttrFixes } from '../sanitize'
+import {
+  checkAttribute,
+  describeAttrFix,
+  findAttrIssues,
+  repairedAttrs,
+  sanitizeMarkupJSON,
+  summarizeAttrFixes,
+  validatedAttrSpecs
+} from '../sanitize'
 import { generateHTML, getDefaultSchema, jsonToPmNode } from '../utils'
 import { defaultExtensions } from '../../extensions'
 import { enumValidator } from '../../nodes/utils'
@@ -83,6 +91,41 @@ describe('checkAttribute', () => {
   })
 })
 
+describe('validatedAttrSpecs', () => {
+  it('keeps only attributes with a validator and drops types without any', () => {
+    const specs = validatedAttrSpecs(schema)
+    expect(Object.keys(specs.nodes.get('tableCell') ?? {})).toContain('textAlign')
+    expect(Object.keys(specs.nodes.get('tableCell') ?? {})).not.toContain('colspan')
+    expect(specs.nodes.has('tableRow')).toBe(false)
+    expect(specs.marks.has('note')).toBe(true)
+    expect(specs.marks.has('bold')).toBe(false)
+  })
+
+  it('is computed once per schema', () => {
+    expect(validatedAttrSpecs(schema)).toBe(validatedAttrSpecs(schema))
+  })
+})
+
+describe('findAttrIssues / repairedAttrs', () => {
+  const specs = validatedAttrSpecs(schema).nodes.get('tableCell')
+
+  it('lists rejected values and applies only the resolved ones', () => {
+    const attrs = { textAlign: 'end', colspan: 2, unknown: 'x' }
+    const issues = findAttrIssues(specs, attrs)
+    expect(issues).toEqual([{ attr: 'textAlign', from: 'end', resolved: true, to: 'right' }])
+    expect(repairedAttrs(attrs, issues)).toEqual({ textAlign: 'right', colspan: 2, unknown: 'x' })
+    expect(attrs.textAlign).toBe('end')
+  })
+
+  it('reports nothing for valid, missing or unknown input', () => {
+    expect(findAttrIssues(specs, { textAlign: 'justify' })).toEqual([])
+    expect(findAttrIssues(specs, undefined)).toEqual([])
+    expect(findAttrIssues(specs, null)).toEqual([])
+    expect(findAttrIssues(undefined, { textAlign: 'bogus' })).toEqual([])
+    expect(repairedAttrs({ a: 1 }, [{ attr: 'a', from: 1, resolved: false }])).toBeUndefined()
+  })
+})
+
 describe('sanitizeMarkupJSON', () => {
   it('leaves valid content untouched and returns the same object', () => {
     const json = doc(table(cell({ textAlign: 'justify' })), { type: 'paragraph', attrs: { textAlign: 'center' } })
@@ -130,7 +173,9 @@ describe('sanitizeMarkupJSON', () => {
       content: [{ type: 'text', text: 'noted', marks: [{ type: 'note', attrs: { kind: 'weird', title: null } }] }]
     })
     const result = sanitizeMarkupJSON(json, schema)
-    expect(result.fixes).toMatchObject([{ type: 'note', mark: true, attr: 'kind', from: 'weird', to: 'neutral' }])
+    expect(result.fixes).toMatchObject([
+      { path: 'paragraph[0]/text[0]', type: 'note', mark: true, attr: 'kind', from: 'weird', to: 'neutral' }
+    ])
     expect((result.json as any).content[0].content[0].marks[0].attrs).toEqual({ kind: 'neutral', title: null })
   })
 
@@ -169,7 +214,7 @@ describe('sanitizeMarkupJSON', () => {
     const json = doc({ type: 'paragraph', attrs: { id: 42 } })
     const result = sanitizeMarkupJSON(json, requiredIdSchema)
     expect(result.fixes).toMatchObject([{ type: 'paragraph', attr: 'id', from: 42, resolved: false }])
-    expect(result.fixes[0].to).toBeUndefined()
+    expect(result.fixes[0]).not.toHaveProperty('to')
     expect(result.json).toBe(json)
   })
 })
@@ -198,6 +243,11 @@ describe('summarizeAttrFixes', () => {
       'tableCell.textAlign: "start" -> null': 2,
       'tableCell.textAlign: "end" -> "right"': 1
     })
+  })
+
+  it('describes a single fix the same way', () => {
+    const [fix] = sanitizeMarkupJSON(doc(table(cell({ textAlign: 'end' }))), schema).fixes
+    expect(describeAttrFix(fix)).toBe('tableCell.textAlign: "end" -> "right"')
   })
 
   it('truncates long stored values and marks unrepaired ones', () => {

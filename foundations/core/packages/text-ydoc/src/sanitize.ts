@@ -13,108 +13,119 @@
 // limitations under the License.
 //
 
-import { type AttrFix, fixAttributes, getDefaultSchema } from '@hcengineering/text'
+import {
+  type AttrFix,
+  type AttrIssue,
+  type AttrOwner,
+  type ContentSchema,
+  childPath,
+  findAttrIssues,
+  getDefaultSchema,
+  repairedAttrs,
+  validatedAttrSpecs
+} from '@hcengineering/text'
 import { stripHash } from '@hcengineering/text-core'
 import { XmlElement as YXmlElement, type XmlFragment as YXmlFragment, XmlText as YXmlText } from 'yjs'
 
-type Schema = ReturnType<typeof getDefaultSchema>
-
-/** Transaction origin of the changes made by `sanitizeYFragment`. */
+/**
+ * Transaction origin of the changes made by `sanitizeYFragment`.
+ *
+ * @public
+ */
 export const SANITIZE_ORIGIN = 'content-sanitizer'
 
 /** @public */
 export interface SanitizeOptions {
-  schema?: Schema
+  schema?: ContentSchema
   /** Only report, do not change the document. */
   dryRun?: boolean
+}
+
+interface TextOp {
+  insert: unknown
+  attributes?: Record<string, unknown>
 }
 
 /**
  * Replaces stored enum attribute values the editor schema rejects (see `checkAttribute` in
  * `@hcengineering/text`), so documents saved before attribute validation keep opening.
  * Other mismatches are reported with `resolved: false` and left as they are, as are unknown
- * node types, marks and attributes. All changes are applied in
- * one transaction with `SANITIZE_ORIGIN`; a valid document is not touched at all.
+ * node types, marks and attributes. All changes are applied in one transaction with
+ * `SANITIZE_ORIGIN`; a valid document is not touched at all.
+ *
+ * Paths match the ones `sanitizeMarkupJSON` reports for the same document.
  *
  * @public
  */
 export function sanitizeYFragment (fragment: YXmlFragment, options: SanitizeOptions = {}): AttrFix[] {
-  const schema = options.schema ?? getDefaultSchema()
+  const specs = validatedAttrSpecs(options.schema ?? getDefaultSchema())
   const fixes: AttrFix[] = []
   const changes: Array<() => void> = []
 
-  const visitText = (text: YXmlText, path: string): void => {
+  const report = (owner: AttrOwner, issues: AttrIssue[]): void => {
+    for (const issue of issues) fixes.push({ ...owner, ...issue })
+  }
+
+  /** Returns how many text nodes the Y text stands for: one per run of equal formatting. */
+  const visitText = (text: YXmlText, path: string, firstIndex: number): number => {
+    const ops: TextOp[] = text.toDelta()
     let offset = 0
-    for (const op of text.toDelta() as Array<{ insert: unknown, attributes?: Record<string, unknown> }>) {
+    ops.forEach((op, opIndex) => {
+      const start = offset
       const length = typeof op.insert === 'string' ? op.insert.length : 1
+      offset += length
       for (const [key, value] of Object.entries(op.attributes ?? {})) {
-        const type = stripHash(key)
         if (typeof value !== 'object' || value === null) continue
-        const attrs = fixAttributes(
-          schema.marks[type]?.spec.attrs,
-          value as Record<string, unknown>,
-          (attr, from, check) => {
-            fixes.push({
-              path,
-              type,
-              mark: true,
-              attr,
-              from,
-              to: check.resolved ? check.to : undefined,
-              resolved: check.resolved
-            })
-          }
-        )
-        if (attrs !== undefined) {
-          const index = offset
+        const type = stripHash(key)
+        const attrs: Record<string, unknown> = { ...value }
+        const issues = findAttrIssues(specs.marks.get(type), attrs)
+        report({ path: childPath(path, 'text', firstIndex + opIndex), type, mark: true }, issues)
+        const repaired = repairedAttrs(attrs, issues)
+        if (repaired !== undefined) {
           changes.push(() => {
-            text.format(index, length, { [key]: attrs })
+            text.format(start, length, { [key]: repaired })
           })
         }
       }
-      offset += length
-    }
+    })
+    return ops.length
   }
 
   const visit = (parent: YXmlFragment | YXmlElement, path: string): void => {
-    parent.toArray().forEach((child, index) => {
+    let index = 0
+    for (const child of parent.toArray()) {
       if (child instanceof YXmlText) {
-        visitText(child, path)
-      } else if (child instanceof YXmlElement) {
-        const childPath = `${path === '' ? '' : path + '/'}${child.nodeName}[${index}]`
-        const specs = schema.nodes[child.nodeName]?.spec.attrs
-        fixAttributes(specs, child.getAttributes(), (attr, from, check) => {
-          fixes.push({
-            path: childPath,
-            type: child.nodeName,
-            mark: false,
-            attr,
-            from,
-            to: check.resolved ? check.to : undefined,
-            resolved: check.resolved
-          })
-          if (!check.resolved) return
+        index += visitText(child, path, index)
+        continue
+      }
+      if (!(child instanceof YXmlElement)) continue
+
+      const type = child.nodeName
+      const owner: AttrOwner = { path: childPath(path, type, index++), type, mark: false }
+      const typeSpecs = specs.nodes.get(type)
+      if (typeSpecs !== undefined) {
+        const issues = findAttrIssues(typeSpecs, child.getAttributes())
+        report(owner, issues)
+        for (const issue of issues) {
+          if (!issue.resolved) continue
+          const { attr, to } = issue
           changes.push(() => {
             // y-prosemirror never stores null attributes, a missing one takes the schema default.
-            if (check.to === null || check.to === specs?.[attr]?.default) child.removeAttribute(attr)
-            else child.setAttribute(attr, check.to as any)
+            if (to === null || to === typeSpecs[attr].default) child.removeAttribute(attr)
+            else child.setAttribute(attr, to as string)
           })
-        })
-        visit(child, childPath)
+        }
       }
-    })
+      visit(child, owner.path)
+    }
   }
 
   visit(fragment, '')
 
   if (options.dryRun !== true && changes.length > 0) {
-    const apply = (): void => {
-      changes.forEach((change) => {
-        change()
-      })
-    }
-    if (fragment.doc !== null) fragment.doc.transact(apply, SANITIZE_ORIGIN)
-    else apply()
+    fragment.doc?.transact(() => {
+      for (const change of changes) change()
+    }, SANITIZE_ORIGIN)
   }
   return fixes
 }

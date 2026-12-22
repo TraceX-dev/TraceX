@@ -17,7 +17,7 @@ import { yDocToBuffer } from '@hcengineering/collaboration'
 import { MeasureMetricsContext, type WorkspaceIds } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
 import { jsonToYDoc } from '@hcengineering/text-ydoc'
-import { scanContentAttributes } from './content-attrs'
+import { printContentAttrsReport, scanContentAttributes, workspaceIdsFromUuid } from './content-attrs'
 
 function tableDoc (...aligns: string[]): ReturnType<typeof jsonToYDoc> {
   const cells = aligns.map((textAlign) => ({
@@ -96,5 +96,45 @@ describe('scanContentAttributes', () => {
     expect(report.scanned).toBe(2)
     expect(report.failed).toBe(1)
     expect(report.documents.map((document) => document.blobId)).toEqual(['a.ydoc'])
+  })
+})
+
+describe('printContentAttrsReport', () => {
+  it('prints the position of every value only in verbose mode', async () => {
+    const storage = fakeStorage({
+      'legacy.ydoc': { contentType: 'application/ydoc', data: yDocToBuffer(tableDoc('start', 'left', 'end')) }
+    })
+    const report = await scanContentAttributes(ctx, storage, wsIds)
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      printContentAttrsReport(report, 10)
+      const brief = log.mock.calls.map(([line]) => String(line))
+      log.mockClear()
+      printContentAttrsReport(report, 10, true)
+      const verbose = log.mock.calls.map(([line]) => String(line))
+
+      expect(brief.some((line) => line.includes('tableCell['))).toBe(false)
+      expect(verbose.filter((line) => line.includes('tableCell['))).toEqual([
+        '      table[0]/tableRow[0]/tableCell[0]  tableCell.textAlign: "start" -> null',
+        '      table[0]/tableRow[0]/tableCell[2]  tableCell.textAlign: "end" -> "right"'
+      ])
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
+describe('workspaceIdsFromUuid', () => {
+  const uuid = '13680cd0-b84c-48df-bc0b-6d1d1f0ced45'
+
+  it('builds storage ids from the uuid and the optional legacy id', () => {
+    expect(workspaceIdsFromUuid(uuid)).toEqual({ uuid, dataId: undefined, url: '' })
+    expect(workspaceIdsFromUuid(uuid.toUpperCase(), 'w-legacy')).toEqual({ uuid, dataId: 'w-legacy', url: '' })
+  })
+
+  it('rejects anything that is not a uuid', () => {
+    for (const value of ['', 'test', uuid.slice(1), `${uuid}0`]) {
+      expect(() => workspaceIdsFromUuid(value)).toThrow('not a workspace UUID')
+    }
   })
 })
