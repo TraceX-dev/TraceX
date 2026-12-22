@@ -355,6 +355,81 @@ it('rejects invalid alignment values on updates and inserts without changing the
   }
 })
 
+it('accepts justify for table cells and still rejects unknown cell alignments', () => {
+  const doc = create()
+  try {
+    const cell = (textAlign: unknown): AgentOperation => ({
+      op: 'insert_node',
+      at: { ref: 'root', where: 'end' },
+      node: {
+        type: 'table',
+        content: [
+          { type: 'tableRow', content: [{ type: 'tableCell', attrs: { textAlign }, content: [{ type: 'paragraph' }] }] }
+        ]
+      }
+    })
+    const before = encodeStateAsUpdate(doc)
+    for (const textAlign of ['start', 'bogus', 3]) {
+      expect(editor.apply(doc, docName, [cell(textAlign)], {})).toMatchObject({
+        ok: false,
+        error: { code: 'SCHEMA_INVALID', outcome: 'not_applied', opIndex: 0 }
+      })
+    }
+    expect(encodeStateAsUpdate(doc)).toEqual(before)
+
+    success(editor.apply(doc, docName, [cell('justify')], {}))
+    const [ref] = editor.find(doc, docName, { type: 'tableCell' }).rows.map((row) => row.ref)
+    expect(editor.read(doc, docName, ref).node.attrs?.textAlign).toBe('justify')
+  } finally {
+    doc.destroy()
+  }
+})
+
+it('edits documents that already contain justified table cells', () => {
+  const doc = new Doc({ gc: false })
+  try {
+    const node = editor.awareness.schema.nodeFromJSON({
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableCell',
+                  attrs: { textAlign: 'justify' },
+                  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Justified' }] }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    })
+    prosemirrorToYXmlFragment(node, doc.getXmlFragment('content'))
+
+    success(
+      editor.apply(
+        doc,
+        docName,
+        [
+          {
+            op: 'insert_node',
+            at: { ref: 'root', where: 'end' },
+            node: { type: 'paragraph', content: [{ type: 'text', text: 'After' }] }
+          }
+        ],
+        {}
+      )
+    )
+    expect(editor.find(doc, docName, { type: 'paragraph', text: 'After' }).rows).toHaveLength(1)
+  } finally {
+    doc.destroy()
+  }
+})
+
 it('allows schema-defined nodes and marks without a separate type allowlist', () => {
   const doc = create()
   try {

@@ -133,6 +133,8 @@
         "ScheduledAt": "{time} {title}",
         "NotAvailable": "사용할 수 없음",
         "DeleteRoom": "룸 삭제",
-        "DeleteRoomConfirm": "'{name}' 룸을 삭제할까요? 지난 회의는 계속 볼 수 있습니다."
+        "DeleteRoomConfirm": "'{name}' 룸을 삭제할까요? 지난 회의는 계속 볼 수 있습니다.",
+        "ShowAll": "모두 보기",
+        "MoreInCalendar": "캘린더에 {count}개 더 있음"
     }
 }

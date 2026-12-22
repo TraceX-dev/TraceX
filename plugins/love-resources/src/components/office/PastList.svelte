@@ -26,11 +26,20 @@
   } from '@hcengineering/core'
   import { MeetingStatus, type MeetingMinutes } from '@hcengineering/love'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { Icon, InteractiveListView, Label, TimeSince, tooltip } from '@hcengineering/ui'
+  import {
+    getCurrentResolvedLocation,
+    Icon,
+    InteractiveListView,
+    Label,
+    navigate,
+    TimeSince,
+    tooltip
+  } from '@hcengineering/ui'
   import { openDoc } from '@hcengineering/view-resources'
 
   import { getShortMeetingTitle } from '../../office'
   import love from '../../plugin'
+  import { officeSpecials } from '../../types'
 
   export let limit: number = 3
 
@@ -80,6 +89,12 @@
       .filter(notEmpty)
   }
 
+  // The full history is the All meetings section of the navigator
+  function showAll (): void {
+    const loc = getCurrentResolvedLocation()
+    navigate({ path: [...loc.path.slice(0, 3), officeSpecials.meetings] })
+  }
+
   async function open (meeting: MeetingMinutes | undefined): Promise<void> {
     if (meeting === undefined) return
     await openDoc(client.getHierarchy(), meeting)
@@ -88,8 +103,14 @@
 
 {#if loaded && past.length > 0}
   <div class="flex-col flex-gap-2 min-w-0">
-    <div class="flex-row-center min-h-8"><span class="fs-title"><Label label={love.string.Past} /></span></div>
+    <div class="flex-row-center flex-between min-h-8">
+      <span class="fs-title"><Label label={love.string.Past} /></span>
+      <button class="show-all" on:click={showAll}><Label label={love.string.ShowAll} /></button>
+    </div>
+    <!-- Render rows from `value`, not `past[item]`: when the list shifts, keyed rows are reused
+         and the slot index lags behind, so a row would show one meeting and open another -->
     <InteractiveListView
+      items={past}
       count={past.length}
       kind={'card'}
       noScroll
@@ -97,8 +118,8 @@
       getKey={(index) => past[index]?._id ?? index.toString()}
       on:click={(e) => open(past[e.detail])}
     >
-      <svelte:fragment slot="item" let:item>
-        {@const meeting = past[item]}
+      <svelte:fragment slot="item" let:value>
+        {@const meeting = value}
         <div class="row flex-row-center flex-gap-3 cursor-pointer">
           <span class="title overflow-label">{getShortMeetingTitle(meeting.title)}</span>
           {#if (meeting.messages ?? 0) > 0}
@@ -140,6 +161,15 @@
   .row {
     padding: var(--spacing-1) var(--spacing-2);
     min-height: 2.75rem;
+  }
+  .show-all {
+    font-size: 0.8125rem;
+    color: var(--theme-link-color);
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
   }
   .count {
     font-size: 0.8125rem;

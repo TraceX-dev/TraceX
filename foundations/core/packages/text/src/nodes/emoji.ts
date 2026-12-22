@@ -15,7 +15,7 @@
 //
 
 import { Node, mergeAttributes } from '@tiptap/core'
-import { enumValidator } from './utils'
+import { coerceEnum, enumValidator } from './utils'
 import type { Blob, Ref } from '@hcengineering/core'
 
 declare module '@tiptap/core' {
@@ -29,6 +29,8 @@ declare module '@tiptap/core' {
 export interface EmojiNodeOptions {
   getBlobRef: (fileId: Ref<Blob>, filename?: string, size?: number) => Promise<{ src: string, srcset: string }>
 }
+
+const EMOJI_KINDS = ['unicode', 'image'] as const
 
 export const EmojiNode = Node.create<EmojiNodeOptions>({
   name: 'emoji',
@@ -57,7 +59,8 @@ export const EmojiNode = Node.create<EmojiNodeOptions>({
       },
       kind: {
         default: 'unicode',
-        validate: enumValidator(['unicode', 'image'])
+        validate: enumValidator(EMOJI_KINDS),
+        parseHTML: (element) => coerceEnum(element.getAttribute('kind'), EMOJI_KINDS, {}, 'unicode')
       },
       image: {
         default: null,

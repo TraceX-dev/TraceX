@@ -89,7 +89,7 @@ describe('shared extension schema awareness', () => {
 
   it('describes and validates text alignment from the extension configuration', () => {
     const awareness = new Awareness([ServerKit])
-    for (const type of ['paragraph', 'heading', 'tableCell']) {
+    for (const type of ['paragraph', 'heading']) {
       expect(context.nodes[type].attributes.textAlign).toMatchObject({
         type: 'string',
         nullable: true,
@@ -97,6 +97,12 @@ describe('shared extension schema awareness', () => {
         enum: ['left', 'center', 'right']
       })
     }
+    expect(context.nodes.tableCell.attributes.textAlign).toMatchObject({
+      type: 'string',
+      nullable: true,
+      default: null,
+      enum: ['left', 'center', 'right', 'justify']
+    })
     for (const textAlign of ['left', 'center', 'right', null]) {
       expect(() => {
         awareness.schema.nodeFromJSON({ type: 'paragraph', attrs: { textAlign } }).check()
@@ -105,6 +111,21 @@ describe('shared extension schema awareness', () => {
     for (const textAlign of ['justify', 'invalid', 1, false]) {
       expect(() => {
         awareness.schema.nodeFromJSON({ type: 'paragraph', attrs: { textAlign } }).check()
+      }).toThrow()
+    }
+    const checkCell = (textAlign: unknown): void => {
+      awareness.schema
+        .nodeFromJSON({ type: 'tableCell', attrs: { textAlign }, content: [{ type: 'paragraph' }] })
+        .check()
+    }
+    for (const textAlign of ['left', 'center', 'right', 'justify', null]) {
+      expect(() => {
+        checkCell(textAlign)
+      }).not.toThrow()
+    }
+    for (const textAlign of ['start', 'invalid', 1, false]) {
+      expect(() => {
+        checkCell(textAlign)
       }).toThrow()
     }
     const factory: ExtensionFactory = (extension, options) => ({ extension, options: options ?? true })

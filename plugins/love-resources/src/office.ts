@@ -194,7 +194,7 @@ export interface UpcomingItem {
 }
 
 /**
- * Upcoming meetings of the current user. Every participant has a copy of the event, the copies share the event id.
+ * Upcoming meetings of the current user, all of them without a limit. Every participant has a copy of the event, the copies share the event id.
  * A meeting that is already going on is listed in Live now instead. A meeting whose time has come but nobody
  * started it stays here until its end time; meetings about to start go first.
  */
@@ -202,7 +202,7 @@ export function getUpcomingItems (
   events: MeetingEventLink[],
   meetings: Map<Ref<MeetingMinutes>, MeetingMinutes>,
   now: number,
-  limit: number
+  limit: number = Infinity
 ): UpcomingItem[] {
   const seen = new Set<string>()
   const result: UpcomingItem[] = []

@@ -307,6 +307,12 @@ describe('getUpcomingItems', () => {
 
     expect(getUpcomingItems(events, byId(), NOON, 3)).toHaveLength(3)
   })
+
+  it('lists every meeting without a limit', () => {
+    const events = [1, 2, 3, 4, 5, 6].map((it) => event(NOON + it * 60 * MINUTE))
+
+    expect(getUpcomingItems(events, byId(), NOON)).toHaveLength(6)
+  })
 })
 
 describe('getUpcomingRange', () => {

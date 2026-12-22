@@ -167,6 +167,8 @@ export default mergeIds(loveId, love, {
     ScheduledAt: '' as IntlString,
     NotAvailable: '' as IntlString,
     DeleteRoom: '' as IntlString,
-    DeleteRoomConfirm: '' as IntlString
+    DeleteRoomConfirm: '' as IntlString,
+    ShowAll: '' as IntlString,
+    MoreInCalendar: '' as IntlString
   }
 })

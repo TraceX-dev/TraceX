@@ -13,13 +13,13 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import calendar, { type Calendar } from '@hcengineering/calendar'
+  import calendar, { calendarId, type Calendar } from '@hcengineering/calendar'
   import contact from '@hcengineering/contact'
   import { CombineAvatars } from '@hcengineering/contact-resources'
   import { getCurrentAccount, SortingOrder, type Ref } from '@hcengineering/core'
   import { type MeetingEventLink, type MeetingMinutes } from '@hcengineering/love'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { InteractiveListView, Label, ModernButton } from '@hcengineering/ui'
+  import { getCurrentResolvedLocation, InteractiveListView, Label, ModernButton, navigate } from '@hcengineering/ui'
   import { openDoc } from '@hcengineering/view-resources'
 
   import { joinMeeting } from '../../meetings'
@@ -28,7 +28,7 @@
   import { meetings } from '../../stores'
 
   export let now: number
-  export let limit: number = 3
+  export let limit: number = 5
 
   const client = getClient()
   const calendarsQuery = createQuery()
@@ -64,7 +64,15 @@
   )
 
   $: meetingById = new Map<Ref<MeetingMinutes>, MeetingMinutes>($meetings.map((it) => [it._id, it]))
-  $: items = getUpcomingItems(events, meetingById, now, limit)
+  $: all = getUpcomingItems(events, meetingById, now)
+  $: items = all.slice(0, limit)
+  // The rest of the week is in the calendar: the Office has no full list of scheduled meetings
+  $: hidden = all.length - items.length
+
+  function openCalendar (): void {
+    const loc = getCurrentResolvedLocation()
+    navigate({ path: [loc.path[0], loc.path[1], calendarId] })
+  }
 
   function formatTime (date: number, now: number): string {
     const time = new Date(date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -86,7 +94,9 @@
 {#if loaded && items.length > 0}
   <div class="flex-col flex-gap-2 min-w-0">
     <div class="flex-row-center min-h-8"><span class="fs-title"><Label label={love.string.Upcoming} /></span></div>
+    <!-- Render rows from `value`, not `items[index]`: see PastList -->
     <InteractiveListView
+      {items}
       count={items.length}
       kind={'card'}
       noScroll
@@ -94,8 +104,8 @@
       getKey={(index) => items[index]?.event._id ?? index.toString()}
       on:click={(e) => open(items[e.detail])}
     >
-      <svelte:fragment slot="item" let:item={index}>
-        {@const item = items[index]}
+      <svelte:fragment slot="item" let:value>
+        {@const item = value}
         <div class="row flex-row-center flex-gap-3 cursor-pointer">
           <span class="time flex-no-shrink">{formatTime(item.event.date, now)}</span>
           <div class="flex-col flex-grow min-w-0">
@@ -119,6 +129,11 @@
         </div>
       </svelte:fragment>
     </InteractiveListView>
+    {#if hidden > 0}
+      <button class="more" on:click={openCalendar}>
+        <Label label={love.string.MoreInCalendar} params={{ count: hidden }} />
+      </button>
+    {/if}
   </div>
 {/if}
 
@@ -130,6 +145,17 @@
   .time {
     font-weight: 500;
     color: var(--theme-caption-color);
+  }
+  .more {
+    align-self: flex-start;
+    padding: 0 var(--spacing-2);
+    font-size: 0.8125rem;
+    color: var(--theme-link-color);
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
   }
   .badge {
     font-size: 0.75rem;

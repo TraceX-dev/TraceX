@@ -17,42 +17,32 @@ import { MeasureContext, readOnlyGuestAccountUuid, Ref } from '@hcengineering/co
 import love, { MeetingMinutes, MeetingStatus, ParticipantMetadata, Room, RoomAccess } from '@hcengineering/love'
 import { RoomServiceClient } from 'livekit-server-sdk'
 import { WorkspaceClient } from './workspaceClient'
-import { isWorkspaceLoginInfo, WorkspaceLoginInfo } from '@hcengineering/account-client'
-import { decodeToken, generateToken, readToken, Token } from '@hcengineering/server-token'
+import { WorkspaceLoginInfo } from '@hcengineering/account-client'
+import { decodeToken, generateToken, Token } from '@hcengineering/server-token'
 import config from './config'
 import { Request, Response } from 'express'
-import { createToken, decodeMeetingToken, getRoomName } from './utils'
-import { getAccountClient } from '@hcengineering/server-client'
+import { createToken, getRoomName } from './utils'
 import { combineName } from '@hcengineering/contact'
+
+/** A guest link stays valid for this long after the meeting is scheduled to start. */
+export const GUEST_LINK_TTL_MS = 24 * 60 * 60 * 1000
+/**
+ * And not less than this long after it is issued: a link is put into a calendar event once and is not
+ * issued again when the event is moved, so it must outlive a reasonable reschedule.
+ */
+export const GUEST_LINK_MIN_TTL_MS = 30 * 24 * 60 * 60 * 1000
+
+/** Expiration of a guest link, in seconds since epoch as the token `exp` claim expects. */
+export function getGuestLinkExpiration (meeting: Pick<MeetingMinutes, 'meetingScheduledDate'>, now: number): number {
+  const expires = Math.max(now + GUEST_LINK_MIN_TTL_MS, (meeting.meetingScheduledDate ?? 0) + GUEST_LINK_TTL_MS)
+  return Math.floor(expires / 1000)
+}
 
 export class GuestManager {
   constructor (
     readonly ctx: MeasureContext,
     readonly roomClient: RoomServiceClient
   ) {}
-
-  async handleGuestToken (req: Request, res: Response): Promise<void> {
-    const { meetingId, workspaceId } = decodeMeetingToken(req, res)
-    if (meetingId == null || workspaceId == null) {
-      return
-    }
-
-    try {
-      // We also need workspace info to generate guest token with proper workspace claims, so validate token and workspace access first
-      const token = readToken(req.headers)
-      const wsLoginInfo = await getAccountClient(token).getLoginInfoByToken()
-      if (!isWorkspaceLoginInfo(wsLoginInfo)) {
-        res.status(401).send()
-        return
-      }
-      res.status(200).send({
-        token: await this.createGuestToken(meetingId, wsLoginInfo)
-      })
-    } catch (e) {
-      console.error(e)
-      res.status(500).send()
-    }
-  }
 
   async createGuestToken (meetingId: Ref<MeetingMinutes>, wsLoginInfo: WorkspaceLoginInfo): Promise<string> {
     const wsClient = await WorkspaceClient.create(wsLoginInfo.workspace, this.ctx)
@@ -70,7 +60,8 @@ export class GuestManager {
       readOnlyGuestAccountUuid,
       wsLoginInfo.workspace,
       { meetingId, workspaceUrl },
-      config.Secret
+      config.Secret,
+      { exp: getGuestLinkExpiration(meetingDoc, Date.now()) }
     )
 
     return guestToken

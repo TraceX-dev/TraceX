@@ -74,6 +74,47 @@ describe('CellAlign attributes', () => {
     expect(textAlign.parseHTML({ style: { textAlign: '' }, getAttribute: () => null })).toBe(null)
   })
 
+  it('supports justify, which tables pasted from Word / Google Docs carry', () => {
+    const { textAlign } = getAttributes()
+    expect(textAlign.renderHTML({ textAlign: 'justify' })).toEqual({
+      'data-text-align': 'justify',
+      style: 'text-align: justify'
+    })
+    expect(textAlign.parseHTML({ style: { textAlign: 'justify' }, getAttribute: () => null })).toBe('justify')
+    expect(textAlign.parseHTML({ style: { textAlign: '' }, getAttribute: () => 'justify' })).toBe('justify')
+    expect(() => textAlign.validate('justify')).not.toThrow()
+  })
+
+  it('maps other text-align spellings onto the supported values', () => {
+    const { textAlign } = getAttributes()
+    const parse = (value: string): unknown =>
+      textAlign.parseHTML({ style: { textAlign: value }, getAttribute: () => null })
+    expect(parse('end')).toBe('right')
+    expect(parse('-webkit-left')).toBe('left')
+    expect(parse('-webkit-center')).toBe('center')
+    expect(parse('-moz-center')).toBe('center')
+    expect(parse('-webkit-right')).toBe('right')
+  })
+
+  it('drops text-align values it cannot represent instead of failing the paste', () => {
+    const { textAlign } = getAttributes()
+    const parse = (value: string): unknown =>
+      textAlign.parseHTML({ style: { textAlign: value }, getAttribute: () => null })
+    expect(parse('start')).toBe(null)
+    expect(parse('inherit')).toBe(null)
+    expect(parse('initial')).toBe(null)
+    expect(parse('match-parent')).toBe(null)
+    expect(textAlign.parseHTML({ style: { textAlign: '' }, getAttribute: () => 'bogus' })).toBe(null)
+  })
+
+  it('keeps the schema validation strict', () => {
+    const { textAlign } = getAttributes()
+    expect(() => textAlign.validate(null)).not.toThrow()
+    for (const value of ['start', 'bogus', '', 1, false]) {
+      expect(() => textAlign.validate(value)).toThrow(RangeError)
+    }
+  })
+
   it('renders/parses verticalAlign the same way', () => {
     const { verticalAlign } = getAttributes()
     expect(verticalAlign.renderHTML({ verticalAlign: 'middle' })).toEqual({
@@ -128,6 +169,14 @@ describe('CellAlign commands', () => {
 
     expect(result).toBe(true)
     expect(stub.resetAttributes).toHaveBeenCalledWith('tableCell', 'textAlign')
+  })
+
+  it('setCellTextAlign accepts justify', () => {
+    const commands = getCommands(['tableCell'])
+    const stub = commandsStub()
+
+    expect(defined(commands.setCellTextAlign)('justify')({ commands: stub } as any)).toBe(true)
+    expect(stub.updateAttributes).toHaveBeenCalledWith('tableCell', { textAlign: 'justify' })
   })
 
   it('setCellVerticalAlign / unsetCellVerticalAlign mirror the horizontal ones', () => {
