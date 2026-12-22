@@ -4,7 +4,7 @@ settings:
   autoInstallPeers: false
   excludeLinksFromLockfile: false
 
-pnpmfileChecksum: sha256-E1T7OJ3DLTjpDqf4RdJzK9VDtAxgm4gDEQCLYdHD8nI=
+pnpmfileChecksum: sha256-FceiOBivXBfnQ6+mNFF4or5E/6NvJXB3oz3cjl5O7OM=
 
 patchedDependencies:
   kafkajs@2.2.4:
@@ -39640,6 +39640,9 @@ importers:
       express:
         specifier: ^4.21.2
         version: 4.22.3
+      express-rate-limit:
+        specifier: ^7.4.0
+        version: 7.5.1(express@4.22.3)
       jwt-simple:
         specifier: ^0.5.6
         version: 0.5.6
@@ -61229,14 +61232,6 @@ snapshots:
     optionalDependencies:
       postcss: 8.5.16
 
-  minimizer-webpack-plugin@5.13.1(webpack@5.112.2):
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      jest-worker: 27.5.1
-      schema-utils: 4.8.1(webpack@5.112.2)
-      terser: 5.51.2
-      webpack: 5.112.2
-
   minio@8.0.7:
     dependencies:
       async: 3.2.6
@@ -61410,7 +61405,7 @@ snapshots:
   node-loader@2.0.0(webpack@5.112.2):
     dependencies:
       loader-utils: 2.0.4
-      webpack: 5.112.2
+      webpack: 5.112.2(esbuild@0.25.12)(postcss@8.5.16)(webpack-cli@5.1.4)
 
   node-localstorage@2.2.1:
     dependencies:
@@ -62642,7 +62637,7 @@ snapshots:
       ajv-formats: 3.0.1
       ajv-keywords: 5.1.0(ajv@8.20.0)
     optionalDependencies:
-      webpack: 5.112.2
+      webpack: 5.112.2(esbuild@0.25.12)(postcss@8.5.16)(webpack-cli@5.1.4)
 
   scslre@0.3.0:
     dependencies:
@@ -64090,43 +64085,6 @@ snapshots:
       wildcard: 2.0.1
 
   webpack-sources@3.6.0: {}
-
-  webpack@5.112.2:
-    dependencies:
-      '@types/estree': 1.0.9
-      '@types/json-schema': 7.0.15
-      '@webassemblyjs/ast': 1.14.1
-      '@webassemblyjs/wasm-edit': 1.14.1
-      '@webassemblyjs/wasm-parser': 1.14.1
-      browserslist: 4.29.4
-      chrome-trace-event: 1.0.4
-      enhanced-resolve: 5.26.0
-      es-module-lexer: 2.3.2
-      events: 3.3.0
-      graceful-fs: 4.2.11
-      mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.13.1(webpack@5.112.2)
-      schema-utils: 4.8.1(webpack@5.112.2)
-      tapable: 2.3.3
-      watchpack: 2.6.3
-      webpack-sources: 3.6.0
-    transitivePeerDependencies:
-      - '@minify-html/node'
-      - '@napi-rs/image'
-      - '@swc/core'
-      - '@swc/css'
-      - '@swc/html'
-      - clean-css
-      - cssnano
-      - csso
-      - esbuild
-      - html-minifier-terser
-      - imagemin
-      - lightningcss
-      - postcss
-      - sharp
-      - svgo
-      - uglify-js
 
   webpack@5.112.2(esbuild@0.25.12)(postcss@8.5.16)(webpack-cli@5.1.4):
     dependencies:

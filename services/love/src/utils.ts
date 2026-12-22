@@ -1,22 +1,20 @@
-import { Ref, WorkspaceUuid } from '@hcengineering/core'
+import { docGuestAccountUuid, readOnlyGuestAccountUuid, Ref, WorkspaceUuid } from '@hcengineering/core'
 import { MeetingMinutes, ParticipantMetadata, RoomMetadata } from '@hcengineering/love'
-import { extractToken, Token } from '@hcengineering/server-token'
-import { Request, Response } from 'express'
+import { Token } from '@hcengineering/server-token'
 import { AccessToken } from 'livekit-server-sdk'
 import config from './config'
 
-export function getWorkspaceId (req: Request): WorkspaceUuid | undefined {
-  let decodedToken: Token | undefined
-  try {
-    decodedToken = extractToken(req.headers)
-  } catch (e) {
-    return undefined
-  }
-
-  if (decodedToken === undefined || decodedToken.extra?.readonly === 'true' || decodedToken.extra?.guest === 'true') {
-    return undefined
-  }
-  return decodedToken.workspace
+/**
+ * A token that does not belong to a workspace member: the shared read-only guest, the document guest,
+ * and read-only or guest derivatives of a member token.
+ */
+export function isAnonymousToken (token: Token): boolean {
+  return (
+    token.account === readOnlyGuestAccountUuid ||
+    token.account === docGuestAccountUuid ||
+    token.extra?.readonly === 'true' ||
+    token.extra?.guest === 'true'
+  )
 }
 
 export function parseMetadata (metadata?: string | null): RoomMetadata {
@@ -41,24 +39,6 @@ export function parseParticipantMetadata (metadata?: string | null): Participant
 
 export function getRoomName (workspaceId: WorkspaceUuid, meetingId: Ref<MeetingMinutes>): string {
   return `${workspaceId}_${meetingId}`
-}
-
-export function decodeMeetingToken (
-  req: Request<any>,
-  res: Response<any>
-): { workspaceId?: WorkspaceUuid, meetingId?: Ref<MeetingMinutes> } {
-  const meetingId: Ref<MeetingMinutes> = req.body.meetingId
-  if (typeof meetingId !== 'string') {
-    res.status(400).send()
-    return {}
-  }
-
-  const workspaceId = getWorkspaceId(req)
-  if (workspaceId === undefined) {
-    res.status(401).send()
-    return {}
-  }
-  return { meetingId, workspaceId }
 }
 
 export async function createToken (
