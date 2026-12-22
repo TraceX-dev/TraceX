@@ -75,6 +75,8 @@
     "DataTransferred": "ワークスペース間でデータを転送しました",
     "BackupDownloaded": "バックアップをダウンロードしました",
     "DocumentExported": "ドキュメントをエクスポートしました",
+    "MeetingGuestInviteCreated": "会議のゲスト招待を作成",
+    "MeetingGuestInviteRevoked": "会議のゲスト招待を取り消し",
     "ExportFormat": "形式",
     "ObjectType": "オブジェクトの種類",
     "TransferDirection": "方向",

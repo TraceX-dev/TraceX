@@ -35,6 +35,10 @@ import {
   type Floor,
   loveId,
   type MeetingEventLink,
+  type MeetingGuest,
+  type MeetingGuestInvite,
+  type MeetingGuestInviteKind,
+  type MeetingGuestStatus,
   type MeetingMinutes,
   type MeetingStatus,
   type MeetingSchedule,
@@ -91,6 +95,7 @@ export { loveId } from '@hcengineering/love'
 export * from './migration'
 export const DOMAIN_LOVE = 'love' as Domain
 export const DOMAIN_LOVE_PENDING = 'love-pending' as Domain
+export const DOMAIN_LOVE_GUEST = 'love-guest' as Domain
 export const DOMAIN_MEETING_MINUTES = 'meeting-minutes' as Domain
 
 @Model(love.class.Room, core.class.Doc, DOMAIN_LOVE)
@@ -280,6 +285,14 @@ export class TMeetingMinutes extends TAttachedDoc implements MeetingMinutes, Tod
   })
     recordings?: number
 
+  @Prop(Collection(love.class.MeetingGuestInvite), getEmbeddedLabel('Guest invites'))
+  @Hidden()
+    guestInvites?: number
+
+  @Prop(Collection(love.class.MeetingGuest), getEmbeddedLabel('Guests'))
+  @Hidden()
+    guests?: number
+
   @Prop(PropCollection(chunter.class.ChatMessage), love.string.Transcription)
     transcription?: number
 
@@ -346,10 +359,85 @@ export class TUserMeetingInvite extends TDoc implements UserMeetingInvite {
   toAccount?: AccountUuid
 }
 
+@Model(love.class.MeetingGuestInvite, core.class.AttachedDoc, DOMAIN_LOVE_GUEST)
+export class TMeetingGuestInvite extends TAttachedDoc implements MeetingGuestInvite {
+  @Prop(TypeRef(love.class.MeetingMinutes), love.string.Meeting)
+  @Index(IndexKind.Indexed)
+  declare attachedTo: Ref<MeetingMinutes>
+
+  declare collection: 'guestInvites'
+
+  @Prop(TypeString(), love.string.Kind)
+    kind!: MeetingGuestInviteKind
+
+  @Prop(TypeString(), getEmbeddedLabel('Secret hash'))
+  @Hidden()
+    secretHash!: string
+
+  @Prop(TypeTimestamp(), love.string.ExpiresAt)
+    expiresOn!: Timestamp
+
+  @Prop(TypeString(), getEmbeddedLabel('Issued by'))
+    issuedBy!: AccountUuid
+
+  @Prop(TypeTimestamp(), getEmbeddedLabel('Revoked on'))
+    revokedOn?: Timestamp
+
+  @Prop(TypeString(), getEmbeddedLabel('Revoked by'))
+    revokedBy?: AccountUuid
+}
+
+@Model(love.class.MeetingGuest, core.class.AttachedDoc, DOMAIN_LOVE_GUEST)
+export class TMeetingGuest extends TAttachedDoc implements MeetingGuest {
+  @Prop(TypeRef(love.class.MeetingMinutes), love.string.Meeting)
+  @Index(IndexKind.Indexed)
+  declare attachedTo: Ref<MeetingMinutes>
+
+  declare collection: 'guests'
+
+  @Prop(TypeString(), core.string.Name)
+    name!: string
+
+  @Prop(TypeRef(love.class.MeetingGuestInvite), getEmbeddedLabel('Invite'))
+  @Index(IndexKind.Indexed)
+    invite!: Ref<MeetingGuestInvite>
+
+  @Prop(TypeString(), love.string.Status)
+  @Index(IndexKind.Indexed)
+    status!: MeetingGuestStatus
+
+  @Prop(TypeString(), getEmbeddedLabel('Session hash'))
+  @Hidden()
+    sessionHash!: string
+
+  @Prop(TypeTimestamp(), getEmbeddedLabel('Requested on'))
+    requestedOn!: Timestamp
+
+  @Prop(TypeTimestamp(), getEmbeddedLabel('Consent on'))
+    consentOn!: Timestamp
+
+  @Prop(TypeString(), getEmbeddedLabel('Consent version'))
+    consentVersion!: string
+
+  @Prop(TypeTimestamp(), getEmbeddedLabel('Decided on'))
+    decidedOn?: Timestamp
+
+  @Prop(TypeString(), getEmbeddedLabel('Decided by'))
+    decidedBy?: AccountUuid
+
+  @Prop(TypeTimestamp(), getEmbeddedLabel('Joined on'))
+    joinedOn?: Timestamp
+
+  @Prop(TypeTimestamp(), getEmbeddedLabel('Left on'))
+    leftOn?: Timestamp
+}
+
 export default love
 
 export function createModel (builder: Builder): void {
   builder.createModel(
+    TMeetingGuestInvite,
+    TMeetingGuest,
     TRoom,
     TFloor,
     TOffice,
@@ -631,6 +719,10 @@ export function createModel (builder: Builder): void {
   // Exclude PendingRecording from Activity feed - it should only appear in the recordings collection
   builder.mixin(love.class.PendingRecording, core.class.Class, activity.mixin.IgnoreActivity, {})
 
+  builder.mixin(love.class.MeetingGuestInvite, core.class.Class, activity.mixin.IgnoreActivity, {})
+
+  builder.mixin(love.class.MeetingGuest, core.class.Class, activity.mixin.IgnoreActivity, {})
+
   builder.mixin(love.class.MeetingMinutes, core.class.Class, view.mixin.ObjectPresenter, {
     presenter: love.component.MeetingMinutesPresenter
   })
@@ -653,6 +745,14 @@ export function createModel (builder: Builder): void {
     ownerUpdateAttributes: ['status', 'meeting'],
     // The recipient removes an expired invite when the sender is gone
     ownerRemove: true
+  })
+
+  builder.mixin(love.class.MeetingGuestInvite, core.class.Class, core.mixin.TxAccessLevel, {
+    systemOnly: true
+  })
+
+  builder.mixin(love.class.MeetingGuest, core.class.Class, core.mixin.TxAccessLevel, {
+    systemOnly: true
   })
 
   builder.mixin(love.class.UserMeetingInvite, core.class.Class, view.mixin.ObjectTitle, {

@@ -745,6 +745,11 @@ export interface TxAccessLevel extends Class<Doc> {
   ownerAttribute?: string
   ownerUpdateAttributes?: string[]
   ownerRemove?: boolean
+  /**
+   * Only the system account may create, update or remove documents of the class, whatever the role
+   * of the caller. For documents that a service keeps and trusts, such as access decisions.
+   */
+  systemOnly?: boolean
 }
 
 /**

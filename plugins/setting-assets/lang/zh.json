@@ -75,6 +75,8 @@
     "DataTransferred": "已在工作区之间传输数据",
     "BackupDownloaded": "已下载备份",
     "DocumentExported": "已导出文档",
+    "MeetingGuestInviteCreated": "已创建会议访客邀请",
+    "MeetingGuestInviteRevoked": "已撤销会议访客邀请",
     "ExportFormat": "格式",
     "ObjectType": "对象类型",
     "TransferDirection": "方向",
