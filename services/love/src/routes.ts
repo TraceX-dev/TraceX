@@ -16,7 +16,9 @@
 import { AccountRole, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
 import { queueEvents, type QueueMeetingMessage } from '@hcengineering/love'
 import type { PlatformQueueProducer } from '@hcengineering/server-core'
-import type { Express } from 'express'
+import { decodeToken, readToken } from '@hcengineering/server-token'
+import type { Express, Request } from 'express'
+import rateLimit from 'express-rate-limit'
 import type { RoomServiceClient } from 'livekit-server-sdk'
 import { requireMember, type LoginInfoLoader } from './auth'
 import type { GuestManager } from './guests'
@@ -36,7 +38,25 @@ export interface MemberRoutesDeps {
   transcriptionEnabled: boolean
   projectKey: string
   agents: string[]
+  requestsPerMinute?: number
   getLoginInfo?: LoginInfoLoader
+}
+
+export const MEMBER_REQUESTS_PER_MINUTE = 120
+
+/**
+ * Rate limit key of a member request: the account of a validly signed token, so that people behind one
+ * address do not share a limit. Requests without a valid token share one key; they are refused anyway.
+ */
+export function getMemberRateLimitKey (req: Pick<Request, 'headers'>): string {
+  const token = readToken(req.headers)
+  if (token === undefined) return 'no-token'
+  try {
+    const decoded = decodeToken(token)
+    return `account:${decoded.sub ?? decoded.account}:${decoded.workspace ?? ''}`
+  } catch {
+    return 'invalid-token'
+  }
 }
 
 /**
@@ -46,9 +66,18 @@ export interface MemberRoutesDeps {
  */
 export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRoutesDeps): void {
   const { ctx, roomClient, recordingProcessor, eventProducer, guestManager, getLoginInfo } = deps
+  const limiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: deps.requestsPerMinute ?? MEMBER_REQUESTS_PER_MINUTE,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: getMemberRateLimitKey,
+    validate: false,
+    message: { error: 'Too many requests' }
+  })
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/getToken', async (req, res) => {
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/getToken', limiter, async (req, res) => {
     // Guests with an account of the workspace answer calls, so they get room tokens too
     const member = await requireMember(req, res, AccountRole.Guest, getLoginInfo)
     if (member === undefined) return
@@ -63,8 +92,8 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
     })
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/guestToken', async (req, res) => {
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/guestToken', limiter, async (req, res) => {
     // Only members who can start calls share guest links, as in the UI
     const member = await requireMember(req, res, AccountRole.User, getLoginInfo)
     if (member === undefined) return
@@ -79,8 +108,8 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
     }
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/startRecord', async (req, res) => {
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/startRecord', limiter, async (req, res) => {
     if (!deps.recordingEnabled) {
       res.status(403).send({ error: 'Recording is disabled on this server' })
       return
@@ -107,8 +136,8 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
     }
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/stopRecord', async (req, res) => {
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/stopRecord', limiter, async (req, res) => {
     const member = await requireMember(req, res, AccountRole.User, getLoginInfo)
     if (member === undefined) return
     const { meetingId, workspaceId } = member
@@ -124,8 +153,8 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
     }
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/transcription', async (req, res) => {
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/transcription', limiter, async (req, res) => {
     const member = await requireMember(req, res, AccountRole.User, getLoginInfo)
     if (member === undefined) return
     const { meetingId, workspaceId } = member
@@ -159,8 +188,8 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
     }
   })
 
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/language', async (req, res) => {
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/language', limiter, async (req, res) => {
     const member = await requireMember(req, res, AccountRole.User, getLoginInfo)
     if (member === undefined) return
     const { meetingId, workspaceId } = member

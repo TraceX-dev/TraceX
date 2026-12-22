@@ -23,7 +23,7 @@ import {
 import { setMetadata } from '@hcengineering/platform'
 import serverToken, { generateToken } from '@hcengineering/server-token'
 import type { Request, RequestHandler, Response } from 'express'
-import { registerMemberRoutes, type MemberRoutesDeps } from '../routes'
+import { getMemberRateLimitKey, registerMemberRoutes, type MemberRoutesDeps } from '../routes'
 
 jest.mock('../config', () => ({ __esModule: true, default: { Secret: 'secret', ApiKey: 'key', ApiSecret: 'lk' } }))
 jest.mock('../workspaceClient', () => ({ WorkspaceClient: { create: jest.fn() } }))
@@ -39,10 +39,16 @@ function response (): Response & { statusCode?: number } {
     return res
   })
   res.send = jest.fn(() => res)
+  res.setHeader = jest.fn(() => res)
+  res.headersSent = false
+  res.writableEnded = false
   return res
 }
 
-function setup (role: AccountRole): { routes: Map<string, RequestHandler>, deps: MemberRoutesDeps } {
+function setup (
+  role: AccountRole,
+  requestsPerMinute?: number
+): { routes: Map<string, RequestHandler[]>, deps: MemberRoutesDeps } {
   const deps: MemberRoutesDeps = {
     ctx: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } as unknown as MeasureContext,
     roomClient: { listRooms: jest.fn(async () => []), createRoom: jest.fn() },
@@ -54,6 +60,7 @@ function setup (role: AccountRole): { routes: Map<string, RequestHandler>, deps:
     transcriptionEnabled: true,
     projectKey: 'test',
     agents: [],
+    requestsPerMinute,
     getLoginInfo: jest.fn(async () => ({
       account: user,
       workspace,
@@ -63,20 +70,26 @@ function setup (role: AccountRole): { routes: Map<string, RequestHandler>, deps:
       role
     }))
   }
-  const routes = new Map<string, RequestHandler>()
+  const routes = new Map<string, RequestHandler[]>()
   const app = {
-    post: (path: string, handler: RequestHandler) => {
-      routes.set(path, handler)
+    post: (path: string, ...handlers: RequestHandler[]) => {
+      routes.set(path, handlers)
     }
   }
   registerMemberRoutes(app as any, deps)
   return { routes, deps }
 }
 
-async function call (handler: RequestHandler, token: string): Promise<Response & { statusCode?: number }> {
+async function call (handlers: RequestHandler[], token: string): Promise<Response & { statusCode?: number }> {
   const req = { headers: { authorization: `Bearer ${token}` }, body: { meetingId: 'meeting' } } as unknown as Request
   const res = response()
-  await (handler as any)(req, res, jest.fn())
+  for (const handler of handlers) {
+    let passed = false
+    await (handler as any)(req, res, () => {
+      passed = true
+    })
+    if (!passed) break
+  }
   return res
 }
 
@@ -114,7 +127,7 @@ describe('member routes', () => {
       ['a token signed with another secret', () => generateToken(user, workspace, undefined, 'other')]
     ])('refuses %s', async (_name, makeToken) => {
       const { routes, deps } = setup(AccountRole.Owner)
-      const res = await call(routes.get(path) as RequestHandler, makeToken())
+      const res = await call(routes.get(path) as RequestHandler[], makeToken())
       expect(res.statusCode).toBe(401)
       expectUntouched(deps)
     })
@@ -123,7 +136,7 @@ describe('member routes', () => {
   describe.each(paths.filter((it) => it !== '/getToken'))('%s', (path) => {
     it('refuses a workspace guest', async () => {
       const { routes, deps } = setup(AccountRole.Guest)
-      const res = await call(routes.get(path) as RequestHandler, generateToken(user, workspace))
+      const res = await call(routes.get(path) as RequestHandler[], generateToken(user, workspace))
       expect(res.statusCode).toBe(403)
       expectUntouched(deps)
     })
@@ -135,15 +148,57 @@ describe('member routes', () => {
       findMeetingById: async () => undefined,
       findPersonByUuid: async () => undefined
     })
-    await call(routes.get('/getToken') as RequestHandler, generateToken(user, workspace))
+    await call(routes.get('/getToken') as RequestHandler[], generateToken(user, workspace))
     // Authorized: the request went on to look for the meeting
     expect(deps.getWorkspaceClient).toHaveBeenCalledWith(workspace)
   }, 10000)
 
+  it('limits the requests of one account and leaves other accounts alone', async () => {
+    const { routes } = setup(AccountRole.User, 2)
+    const handlers = routes.get('/guestToken') as RequestHandler[]
+    const other = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e' as AccountUuid
+    expect((await call(handlers, generateToken(user, workspace))).statusCode).toBe(200)
+    expect((await call(handlers, generateToken(user, workspace))).statusCode).toBe(200)
+    expect((await call(handlers, generateToken(user, workspace))).statusCode).toBe(429)
+    expect((await call(handlers, generateToken(other, workspace))).statusCode).not.toBe(429)
+  })
+
+  it('puts a rate limit in front of every member endpoint', () => {
+    const { routes } = setup(AccountRole.User)
+    for (const path of paths) {
+      expect(routes.get(path)).toHaveLength(2)
+    }
+  })
+
   it('lets a member issue a guest link', async () => {
     const { routes, deps } = setup(AccountRole.User)
-    const res = await call(routes.get('/guestToken') as RequestHandler, generateToken(user, workspace))
+    const res = await call(routes.get('/guestToken') as RequestHandler[], generateToken(user, workspace))
     expect(res.statusCode).toBe(200)
     expect(deps.guestManager.createGuestToken).toHaveBeenCalledWith('meeting', expect.objectContaining({ workspace }))
+  })
+})
+
+describe('getMemberRateLimitKey', () => {
+  beforeAll(() => {
+    setMetadata(serverToken.metadata.Secret, 'secret')
+  })
+
+  const headers = (token?: string): Pick<Request, 'headers'> => ({
+    headers: token !== undefined ? { authorization: `Bearer ${token}` } : {}
+  })
+
+  it('keys a valid token by its account and workspace', () => {
+    expect(getMemberRateLimitKey(headers(generateToken(user, workspace)))).toBe(`account:${user}:${workspace}`)
+  })
+
+  it('keys a token on behalf of another account by that account', () => {
+    const issuer = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e' as AccountUuid
+    const token = generateToken(issuer, workspace, undefined, undefined, { sub: user })
+    expect(getMemberRateLimitKey(headers(token))).toBe(`account:${user}:${workspace}`)
+  })
+
+  it('puts requests without a valid token under shared keys', () => {
+    expect(getMemberRateLimitKey(headers())).toBe('no-token')
+    expect(getMemberRateLimitKey(headers(generateToken(user, workspace, undefined, 'other')))).toBe('invalid-token')
   })
 })
