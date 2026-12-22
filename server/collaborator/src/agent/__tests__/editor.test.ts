@@ -388,7 +388,6 @@ it('accepts justify for table cells and still rejects unknown cell alignments', 
 it('edits documents that already contain justified table cells', () => {
   const doc = new Doc({ gc: false })
   try {
-    // Documents saved before the attribute was validated carry `justify` from pasted Word tables.
     const node = editor.awareness.schema.nodeFromJSON({
       type: 'doc',
       content: [

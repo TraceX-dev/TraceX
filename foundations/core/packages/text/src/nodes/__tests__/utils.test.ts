@@ -85,6 +85,8 @@ describe('enumValidator', () => {
     const strict = enumValidator(VALUES)
     expect([nullable.values, nullable.nullable]).toEqual([VALUES, true])
     expect([strict.values, strict.nullable]).toEqual([VALUES, false])
+    expect(enumValidator(VALUES, true, { start: 'left' }).aliases).toEqual({ start: 'left' })
+    expect(strict.aliases).toEqual({})
   })
 })
 
@@ -103,6 +105,14 @@ describe('getEnumDataAttribute', () => {
     expect(attr.default).toBe('left')
     expect(attr.parseHTML?.(element({ 'data-kind': 'end' }))).toBe('right')
     expect(attr.parseHTML?.(element({ 'data-kind': 'weird' }))).toBe('left')
+  })
+
+  it('exposes its aliases on the validator for content repair', () => {
+    const attr = getEnumDataAttribute('kind', VALUES, { default: 'left', aliases: { end: 'right' } })
+    expect((attr.validate as any).aliases).toEqual({ end: 'right' })
+    expect(() => {
+      ;(attr.validate as (value: unknown) => void)('end')
+    }).toThrow(RangeError)
   })
 
   it('keeps the schema validation strict', () => {

@@ -126,6 +126,7 @@ import { parseIncludedWorkspaces } from './meeting-room-command'
 import { withAccountDatabaseCommand } from './account-database-command'
 import { recomputeSpaceMembers } from './space-members'
 import { cleanupSpaceCollaborators } from './space-collaborators'
+import { printContentAttrsReport, scanContentAttributes } from './content-attrs'
 import { parseDocumentCleanupSelection } from './document-cleanup'
 import { applyDocumentCleanupPlan, createDocumentCleanupPlan, parseDocumentCleanupPlan } from './document-cleanup-plan'
 import {
@@ -623,6 +624,28 @@ export function devTool (
         }
       }
       await storageAdapter.close()
+    })
+
+  program
+    .command('scan-content-attrs <workspace>')
+    .description(
+      'Read-only: find collaborative documents with attribute values the editor rejects (documents that open read-only)'
+    )
+    .option('--limit <limit>', 'Stop after this many documents (0 = all)', '0')
+    .option('--list <list>', 'Number of affected documents to print', '50')
+    .action(async (workspace: string, cmd: { limit: string, list: string }) => {
+      await withAccountDatabase(async (db) => {
+        const ws = await getWorkspace(db, workspace)
+        if (ws === null) {
+          throw new Error(`workspace ${workspace} not found`)
+        }
+        const wsIds = { uuid: ws.uuid, dataId: ws.dataId, url: ws.url ?? '' }
+        await withStorage(async (storage) => {
+          const report = await scanContentAttributes(toolCtx, storage, wsIds, { limit: parseInt(cmd.limit) })
+          console.log(`workspace ${ws.url ?? ws.uuid} (${ws.uuid})`)
+          printContentAttrsReport(report, parseInt(cmd.list))
+        })
+      })
     })
 
   program

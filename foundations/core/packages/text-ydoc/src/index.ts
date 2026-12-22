@@ -15,3 +15,4 @@
 //
 
 export * from './ydoc'
+export * from './sanitize'

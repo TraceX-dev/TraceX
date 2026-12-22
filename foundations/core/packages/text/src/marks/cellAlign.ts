@@ -29,15 +29,11 @@ function firstNonEmpty (...values: Array<string | null | undefined>): string | n
 }
 
 // Horizontal alignment of the cell content, mirrors CSS `text-align`.
-// `justify` is accepted because tables pasted from Word / Google Docs carried it long before the
-// attribute was validated, and documents with such cells must keep opening (and looking) the same.
+// `justify` is kept for tables pasted from Word / Google Docs before validation existed.
 export const CELL_TEXT_ALIGNMENTS = ['left', 'center', 'right', 'justify'] as const
 export type CellTextAlign = (typeof CELL_TEXT_ALIGNMENTS)[number]
 
-// Other `text-align` spellings found in pasted HTML, mapped onto the supported values.
-// `start` is deliberately absent: it is the default alignment, so it is dropped (stored as null) and
-// stays correct for any text direction. `end` has no direction-neutral counterpart here and is
-// mapped assuming left-to-right text.
+// `start` is omitted on purpose: it becomes null (default). `end` assumes left-to-right text.
 export const CELL_TEXT_ALIGN_ALIASES: Readonly<Record<string, CellTextAlign>> = {
   end: 'right',
   '-webkit-left': 'left',
@@ -95,7 +91,7 @@ export const CellAlign = Extension.create<CellAlignOptions>({
         attributes: {
           textAlign: {
             default: null,
-            validate: enumValidator(CELL_TEXT_ALIGNMENTS, true),
+            validate: enumValidator(CELL_TEXT_ALIGNMENTS, true, CELL_TEXT_ALIGN_ALIASES),
             parseHTML: (element) =>
               coerceEnum(
                 firstNonEmpty(element.style.textAlign, element.getAttribute('data-text-align')),

@@ -28,6 +28,9 @@ import {
   onStoreDocumentPayload
 } from '@hocuspocus/server'
 import { Transformer } from '@hocuspocus/transformer'
+import { decodeDocumentId } from '@hcengineering/collaborator-client'
+import { summarizeAttrFixes } from '@hcengineering/text'
+import { sanitizeYFragment } from '@hcengineering/text-ydoc'
 import { Doc as YDoc } from 'yjs'
 import { Context, withContext } from '../context'
 import { CollabStorageAdapter } from '../storage/adapter'
@@ -171,8 +174,9 @@ export class StorageExtension implements Extension {
   private async loadDocument (documentName: string, context: Context): Promise<YDoc | undefined> {
     const { ctx, adapter } = this.configuration
 
+    let document: YDoc | undefined
     try {
-      return await ctx.with(
+      document = await ctx.with(
         'load-document',
         {},
         (ctx) => {
@@ -187,6 +191,40 @@ export class StorageExtension implements Extension {
       Analytics.handleError(err)
       ctx.error('failed to load document', { documentName, error: err })
       throw new Error('Failed to load document')
+    }
+
+    if (document !== undefined) {
+      this.sanitizeDocument(documentName, document, context)
+    }
+    return document
+  }
+
+  /**
+   * Repairs enum attribute values the editor schema rejects, otherwise clients cannot open the
+   * document. Other mismatches are only logged (`unresolved`).
+   * The repair is only in memory and is persisted with the next real edit (loading does not count as
+   * a change), so documents nobody edits, such as approved versions, stay as stored - and are
+   * repaired and logged again on every load.
+   */
+  private sanitizeDocument (documentName: string, document: YDoc, context: Context): void {
+    const { ctx } = this.configuration
+    try {
+      const field = decodeDocumentId(documentName).documentId.objectAttr
+      if (field === undefined || field === '' || !document.share.has(field)) return
+
+      const fixes = sanitizeYFragment(document.getXmlFragment(field))
+      if (fixes.length === 0) return
+
+      ctx.info('sanitized document content', {
+        documentName,
+        workspace: context.wsIds.uuid,
+        fixes: summarizeAttrFixes(fixes),
+        unresolved: fixes.filter((fix) => !fix.resolved).length
+      })
+    } catch (err: any) {
+      // Never block loading: an unrepaired document still opens read-only on the client.
+      Analytics.handleError(err)
+      ctx.error('failed to sanitize document content', { documentName, error: err })
     }
   }
 

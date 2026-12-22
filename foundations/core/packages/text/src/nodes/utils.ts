@@ -20,29 +20,33 @@ export interface EnumValidator {
   (value: unknown): void
   values: readonly string[]
   nullable: boolean
+  /** Lowercase keys. Accepted when parsing or repairing content, never by the validator itself. */
+  aliases: Readonly<Record<string, string>>
 }
 
 /** A native ProseMirror validator with inspectable constraints from a single value list. */
-export function enumValidator (values: readonly string[], nullable = false): EnumValidator {
+export function enumValidator (
+  values: readonly string[],
+  nullable = false,
+  aliases: Readonly<Record<string, string>> = {}
+): EnumValidator {
   const validate = (value: unknown): void => {
     if (nullable && value === null) return
     if (typeof value !== 'string' || !values.includes(value)) {
       throw new RangeError(`Expected one of: ${values.join(', ')}${nullable ? ', null' : ''}.`)
     }
   }
-  return Object.assign(validate, { values, nullable })
+  return Object.assign(validate, { values, nullable, aliases })
+}
+
+/** @public */
+export function isEnumValidator (validate: unknown): validate is EnumValidator {
+  return typeof validate === 'function' && Array.isArray((validate as Partial<EnumValidator>).values)
 }
 
 /**
- * Maps a stored or parsed value onto one of the allowed enum values.
- *
- * Content pasted from other editors (Word, Google Docs, browsers) carries values the schema does not
- * accept, e.g. `text-align: start` or `data-align=""`. Passing such values to a node with a strict
- * `enumValidator` makes ProseMirror throw and the whole paste (or the whole document) is lost, so
- * parsers coerce them here instead:
- * - an allowed value is returned in its canonical spelling (case and surrounding whitespace are ignored);
- * - a known alias (keys are lowercase) is mapped onto its canonical value;
- * - anything else, including `''`, `null`, `undefined` and non-strings, gives `fallback`.
+ * Maps a value onto an allowed one (case-insensitive), then a lowercase alias, else `fallback`.
+ * Lets parsers accept foreign HTML instead of failing the strict `enumValidator`.
  *
  * @public
  */
@@ -61,17 +65,14 @@ export function coerceEnum<T extends string> (
 }
 
 export interface EnumDataAttributeOptions<T extends string> {
-  /** Value used when the attribute is absent or not recognized. */
   default?: T | null
-  /** Whether `null` is a valid stored value. */
   nullable?: boolean
-  /** Alternative spellings (lowercase keys) accepted when parsing HTML, mapped onto canonical values. */
+  /** Lowercase keys. */
   aliases?: Readonly<Record<string, T>>
 }
 
 /**
- * A `data-*` attribute restricted to a fixed set of values: strictly validated in the schema, but
- * coerced (instead of rejected) when parsed from HTML.
+ * `data-*` enum attribute: strict in the schema, coerced when parsed from HTML.
  *
  * @public
  */
@@ -84,7 +85,7 @@ export function getEnumDataAttribute<T extends string> (
   return {
     ...getDataAttribute(name, {
       default: fallback,
-      validate: enumValidator(values, options.nullable ?? fallback === null)
+      validate: enumValidator(values, options.nullable ?? fallback === null, options.aliases)
     }),
     parseHTML: (element) => coerceEnum(element.getAttribute(`data-${name}`), values, options.aliases, fallback)
   }

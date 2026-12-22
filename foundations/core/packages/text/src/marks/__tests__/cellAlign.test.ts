@@ -100,7 +100,6 @@ describe('CellAlign attributes', () => {
     const { textAlign } = getAttributes()
     const parse = (value: string): unknown =>
       textAlign.parseHTML({ style: { textAlign: value }, getAttribute: () => null })
-    // `start` is the default alignment, whatever the text direction
     expect(parse('start')).toBe(null)
     expect(parse('inherit')).toBe(null)
     expect(parse('initial')).toBe(null)
