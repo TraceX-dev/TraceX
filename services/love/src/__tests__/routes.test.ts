@@ -60,6 +60,13 @@ function setup (
     recordingProcessor: { startRecording: jest.fn(), stopRecording: jest.fn(async () => {}) },
     eventProducer: { send: jest.fn() },
     guestManager: { createGuestToken: jest.fn(async () => 'guest-link-token') },
+    guestLobby: {
+      admit: jest.fn(async () => ({ ok: true as const, value: { admitted: [] } })),
+      deny: jest.fn(),
+      mute: jest.fn(),
+      remove: jest.fn(),
+      inviteRevoked: jest.fn(async () => {})
+    },
     getWorkspaceClient: jest.fn(),
     recordingEnabled: true,
     transcriptionEnabled: true,
@@ -112,6 +119,9 @@ function expectUntouched (deps: MemberRoutesDeps): void {
   expect(deps.recordingProcessor.stopRecording).not.toHaveBeenCalled()
   expect(deps.eventProducer.send).not.toHaveBeenCalled()
   expect(deps.guestManager.createGuestToken).not.toHaveBeenCalled()
+  for (const action of Object.values(deps.guestLobby)) {
+    expect(action).not.toHaveBeenCalled()
+  }
   expect(deps.recordAudit).not.toHaveBeenCalled()
 }
 
@@ -123,7 +133,11 @@ const paths = [
   '/transcription',
   '/language',
   '/guestInvite/create',
-  '/guestInvite/revoke'
+  '/guestInvite/revoke',
+  '/guest/admit',
+  '/guest/deny',
+  '/guest/mute',
+  '/guest/remove'
 ]
 
 describe('member routes', () => {
@@ -307,6 +321,15 @@ describe('guest invites', () => {
       deps.ctx,
       expect.objectContaining({ event: 'meeting.guest.invite.revoke', inviteId })
     )
+  })
+
+  it('admits everybody only when it is asked to', async () => {
+    const { routes, deps } = setup(AccountRole.User)
+    const handlers = routes.get('/guest/admit') as RequestHandler[]
+    expect((await call(handlers, generateToken(user, workspace), { meetingId })).statusCode).toBe(400)
+    expect(deps.guestLobby.admit).not.toHaveBeenCalled()
+    await call(handlers, generateToken(user, workspace), { meetingId, all: true })
+    expect(deps.guestLobby.admit).toHaveBeenCalledWith({ workspace, meetingId, account: user }, undefined)
   })
 
   it('does not revoke an invite again', async () => {

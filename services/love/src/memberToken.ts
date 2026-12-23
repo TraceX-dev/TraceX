@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import type { MeasureContext, Ref, WorkspaceUuid } from '@hcengineering/core'
+import { AccountRole, roleOrder, type MeasureContext, type Ref, type WorkspaceUuid } from '@hcengineering/core'
 import { MeetingStatus, type MeetingMinutes, type ParticipantMetadata, type RoomMetadata } from '@hcengineering/love'
 import type { Request, Response } from 'express'
 import { RoomAgentDispatch, type RoomServiceClient } from 'livekit-server-sdk'
@@ -94,7 +94,11 @@ export async function handleMemberRoomToken (
       }
     }
 
-    const metadata: ParticipantMetadata = { x: coordinate(req.body?.x), y: coordinate(req.body?.y) }
+    const metadata: ParticipantMetadata = {
+      x: coordinate(req.body?.x),
+      y: coordinate(req.body?.y),
+      canModerate: roleOrder[loginInfo.role] >= roleOrder[AccountRole.User]
+    }
     res.send(await deps.createToken(roomName, person._id, person.name, JSON.stringify(metadata)))
   } catch (err: any) {
     ctx.error('Failed to issue a room token', { meetingId, workspaceId, error: err?.message ?? String(err) })
