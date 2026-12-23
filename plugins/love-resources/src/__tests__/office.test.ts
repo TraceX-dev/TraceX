@@ -32,6 +32,8 @@ import {
   getDurationMinutes,
   getLiveMeetingAction,
   getLiveMeetings,
+  getLiveRoomName,
+  getMeetingsQuery,
   getNextScheduled,
   getPersonState,
   getRoomAction,
@@ -40,7 +42,8 @@ import {
   getUpcomingItems,
   getUpcomingRange,
   isMeetingVisible,
-  matchesSearch
+  matchesSearch,
+  type LiveMeeting
 } from '../office'
 
 const me = generateId<Person>()
@@ -177,6 +180,40 @@ describe('getLiveMeetingAction', () => {
 
   it('returns to my current meeting', () => {
     expect(getLiveMeetingAction(live(sharedRoom(), {}, true), me)).toBe('return')
+  })
+})
+
+describe('getLiveRoomName', () => {
+  function live (room: Room, title: string): LiveMeeting {
+    return { meeting: meeting(room, { title }), room, participants: [], startedAt: 0, mine: false }
+  }
+
+  it('names the shared room when the title does not', () => {
+    expect(getLiveRoomName(live(sharedRoom(), 'Design review'))).toBe('Planning')
+  })
+
+  it('does not repeat a room named in the title', () => {
+    expect(getLiveRoomName(live(sharedRoom(), 'planning 22 December 2026'))).toBeUndefined()
+  })
+
+  it('does not name personal offices', () => {
+    expect(getLiveRoomName(live(office(other), 'Design review'))).toBeUndefined()
+  })
+})
+
+describe('getMeetingsQuery', () => {
+  it('finds my meetings in any room, private ones included', () => {
+    const ids = [generateId<MeetingMinutes>(), generateId<MeetingMinutes>()]
+    expect(getMeetingsQuery('my', ids, [sharedRoom()])).toEqual({ _id: { $in: ids } })
+  })
+
+  it('lists only open meetings of shared rooms', () => {
+    const room = sharedRoom()
+    expect(getMeetingsQuery('shared', [], [room])).toEqual({
+      attachedTo: { $in: [room._id] },
+      private: { $ne: true },
+      direct: { $ne: true }
+    })
   })
 })
 

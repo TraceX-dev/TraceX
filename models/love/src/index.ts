@@ -233,7 +233,7 @@ export class TMeeting extends TEvent implements MeetingEventLink {
   love.string.MeetingsMinutes
 )
 export class TMeetingMinutes extends TAttachedDoc implements MeetingMinutes, Todoable {
-  @Prop(TypeRef(core.class.Doc), love.string.Room, { editor: love.component.MeetingMinutesDocEditor })
+  @Prop(TypeRef(love.class.Room), love.string.Room, { editor: love.component.MeetingMinutesDocEditor })
   @Index(IndexKind.Indexed)
   @ReadOnly()
   declare attachedTo: Ref<Doc>
@@ -387,7 +387,7 @@ export function createModel (builder: Builder): void {
           },
           {
             id: 'meetings',
-            label: love.string.AllMeetings,
+            label: love.string.Meetings,
             icon: love.icon.MeetingMinutes,
             component: love.component.Main,
             position: 'top'
@@ -647,6 +647,25 @@ export function createModel (builder: Builder): void {
     titleProvider: love.function.MeetingMinutesTitleProvider
   })
 
+  builder.mixin(love.class.MeetingMinutes, core.class.Class, view.mixin.ClassFilters, {
+    filters: [
+      {
+        _class: love.class.MeetingMinutes,
+        key: 'attachedTo',
+        // The standard filter offers the rooms of all meetings, this one only the rooms of the listed meetings
+        component: love.component.MeetingRoomFilter
+      },
+      {
+        _class: love.class.MeetingMinutes,
+        key: 'status',
+        component: view.component.ValueFilter
+      },
+      'createdBy',
+      'createdOn'
+    ],
+    strict: true
+  })
+
   // Guests can not create invites or meetings, but they answer the invites addressed to them
   builder.mixin(love.class.UserMeetingInvite, core.class.Class, core.mixin.TxAccessLevel, {
     ownerAttribute: 'toAccount',
@@ -679,6 +698,11 @@ export function createModel (builder: Builder): void {
       descriptor: view.viewlet.Table,
       config: [
         '',
+        {
+          key: '$lookup.attachedTo',
+          label: love.string.Room,
+          sortingKey: '$lookup.attachedTo.name'
+        },
         { key: 'status', presenter: love.component.MeetingMinutesStatusPresenter, label: love.string.Status },
         { key: 'messages', displayProps: { key: 'messages', suffix: true } },
         { key: 'transcription', displayProps: { key: 'transcription', suffix: true } },
