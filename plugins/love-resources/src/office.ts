@@ -111,6 +111,13 @@ export function getLiveMeetingAction (live: LiveMeeting, me: Ref<Person>): LiveM
   return 'join'
 }
 
+/** The shared room of a live meeting, unless the title of the meeting already names it. */
+export function getLiveRoomName (live: LiveMeeting): string | undefined {
+  const { room, meeting } = live
+  if (room === undefined || isOffice(room) || room.name === '') return undefined
+  return meeting.title.toLowerCase().includes(room.name.toLowerCase()) ? undefined : room.name
+}
+
 /** Rooms listed on the Office home: shared rooms without personal offices and the reception. */
 export function getSharedRooms (rooms: Room[]): Room[] {
   return rooms

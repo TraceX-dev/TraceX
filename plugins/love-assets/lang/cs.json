@@ -186,7 +186,7 @@
     "ReturnToMeeting": "Vrátit se",
     "DurationMinutes": "{count} min",
     "Empty": "Prázdná",
-    "Alone": "Jedna osoba",
+    "RoomLiveNow": "Právě probíhá",
     "InCallCount": "Hovor · {count}",
     "YouAreHere": "Jste zde",
     "StartsInMinutes": "Začíná za {count} min",

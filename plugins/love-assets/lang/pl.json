@@ -122,7 +122,7 @@
     "ReturnToMeeting": "Wróć",
     "DurationMinutes": "{count} min",
     "Empty": "Pusty",
-    "Alone": "Jedna osoba",
+    "RoomLiveNow": "Trwa teraz",
     "InCallCount": "Rozmowa · {count}",
     "YouAreHere": "Jesteś tutaj",
     "StartsInMinutes": "Zaczyna się za {count} min",

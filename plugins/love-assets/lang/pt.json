@@ -186,7 +186,7 @@
     "ReturnToMeeting": "Voltar",
     "DurationMinutes": "{count} min",
     "Empty": "Vazia",
-    "Alone": "Uma pessoa",
+    "RoomLiveNow": "A decorrer",
     "InCallCount": "Em chamada · {count}",
     "YouAreHere": "Está aqui",
     "StartsInMinutes": "Começa dentro de {count} min",
