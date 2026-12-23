@@ -98,6 +98,8 @@ export interface RoomMetadata {
 
 export interface ParticipantMetadata {
   isGuest?: boolean
+  /** Set by the love service for members who may admit and remove guests; guests stay only while one is present. */
+  canModerate?: boolean
   x?: number
   y?: number
 }
@@ -304,7 +306,8 @@ export interface MeetingGuestInvite extends AttachedDoc<MeetingMinutes, 'guestIn
  * State of a guest: from the request in the lobby to the end of the visit.
  * @public
  */
-export type MeetingGuestStatus = 'waiting' | 'admitted' | 'joined' | 'left' | 'denied' | 'removed' | 'expired'
+export type MeetingGuestStatus =
+  'waiting' | 'cancelled' | 'admitted' | 'joined' | 'left' | 'denied' | 'removed' | 'expired'
 
 /**
  * A person without an account who asked to join a meeting by an invite.
@@ -323,4 +326,6 @@ export interface MeetingGuest extends AttachedDoc<MeetingMinutes, 'guests'> {
   decidedBy?: AccountUuid
   joinedOn?: Timestamp
   leftOn?: Timestamp
+  /** When the meeting finished: the admission does not count if the meeting is held again. */
+  closedOn?: Timestamp
 }

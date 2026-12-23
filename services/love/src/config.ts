@@ -55,6 +55,10 @@ interface Config {
 
   // Proxies in front of the service whose X-Forwarded-For is trusted, for the client address; none when empty
   TrustProxy: string[]
+
+  // Limits of guests in one meeting: admitted at a time and waiting for a decision
+  MaxGuests: number
+  MaxWaitingGuests: number
 }
 
 const envMap: { [key in keyof Config]: string } = {
@@ -87,7 +91,9 @@ const envMap: { [key in keyof Config]: string } = {
 
   PollingIntervalMs: 'POLLING_INTERVAL_MS',
   CorsOrigins: 'CORS_ORIGINS',
-  TrustProxy: 'TRUST_PROXY'
+  TrustProxy: 'TRUST_PROXY',
+  MaxGuests: 'MAX_MEETING_GUESTS',
+  MaxWaitingGuests: 'MAX_WAITING_GUESTS'
 }
 
 const parseNumber = (str: string | undefined): number | undefined => (str !== undefined ? Number(str) : undefined)
@@ -124,7 +130,9 @@ const config: Config = (() => {
     TrustProxy: (process.env[envMap.TrustProxy] ?? '')
       .split(',')
       .map((it) => it.trim())
-      .filter((it) => it !== '')
+      .filter((it) => it !== ''),
+    MaxGuests: parseNumber(process.env[envMap.MaxGuests]) ?? 50,
+    MaxWaitingGuests: parseNumber(process.env[envMap.MaxWaitingGuests]) ?? 20
   }
 
   const optional = ['StorageConfig', 'S3StorageConfig', 'StorageLocation', 'BillingUrl', 'PollingIntervalMs']

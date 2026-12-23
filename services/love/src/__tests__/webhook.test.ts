@@ -44,7 +44,8 @@ describe('webhook event filtering', () => {
       eventProducer as ConstructorParameters<typeof WebhookProcessor>[2],
       egressClient as ConstructorParameters<typeof WebhookProcessor>[3],
       undefined,
-      undefined
+      undefined,
+      { participantJoined: jest.fn(), participantLeft: jest.fn() }
     )
   }
 
