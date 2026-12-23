@@ -1,7 +1,7 @@
 import { aiBotSocialIdentityStore } from '@hcengineering/ai-bot-resources'
 import { getCurrentEmployee, type Person } from '@hcengineering/contact'
 import { getPersonRefByPersonId, getPersonsByPersonRefs } from '@hcengineering/contact-resources'
-import { type Ref } from '@hcengineering/core'
+import { type DocumentQuery, type Ref } from '@hcengineering/core'
 import { createQuery, onClient } from '@hcengineering/presentation'
 import {
   isOffice,
@@ -23,6 +23,8 @@ export const myConnectingSessionId = writable<string | null>(null)
 export const isLocalConnecting = derived(myConnectingSessionId, (v) => v !== null)
 
 export const rooms = writable<Room[]>([])
+/** The meetings listed on the Meetings page before the search and filters: the room filter offers their rooms. */
+export const listedMeetingsQuery = writable<DocumentQuery<MeetingMinutes>>({})
 export const meetings = writable<MeetingMinutes[]>([])
 export const pendingRecordings = writable<PendingRecording[]>([])
 
