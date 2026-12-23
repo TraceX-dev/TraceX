@@ -13,8 +13,6 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import contact from '@hcengineering/contact'
-  import { CombineAvatars } from '@hcengineering/contact-resources'
   import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
   import { MeetingStatus, RoomAccess, RoomType, type ParticipantInfo, type Room } from '@hcengineering/love'
   import { getEmbeddedLabel } from '@hcengineering/platform'
@@ -38,8 +36,8 @@
 
   import { lkSessionConnected } from '../../liveKitClient'
   import { canStartCalls } from '../../invites'
-  import { createMeeting, joinMeeting, leaveMeeting } from '../../meetings'
-  import { getDurationMinutes, getNextScheduled, getRoomAction } from '../../office'
+  import { createMeeting, joinMeeting } from '../../meetings'
+  import { getNextScheduled, getRoomAction, isMeetingVisible } from '../../office'
   import love from '../../plugin'
   import { meetings, myInfo } from '../../stores'
 
@@ -61,9 +59,14 @@
   $: mine = $lkSessionConnected && $myInfo !== undefined && participants.some((it) => it._id === $myInfo?._id)
   $: locked = room.access === RoomAccess.DND
   $: action = getRoomAction(locked, people, mine)
-  $: persons = participants.map((it) => it.person)
   $: names = participants.map((it) => it.name).join(', ')
-  $: startedAt = meeting?.meetingScheduledDate ?? meeting?.createdOn
+  // Participants, duration and Leave are in Live now; the card only tells that the room is taken
+  $: listed =
+    meeting !== undefined &&
+    participants.some((it) => it.kind !== 'agent') &&
+    isMeetingVisible(meeting, room, undefined)
+  $: showAction = people > 0 && !mine
+  $: hasActions = canManage || showAction || action === 'none' || (action === 'start' && canStart)
 
   function formatTime (date: number | undefined): string {
     if (date === undefined) return ''
@@ -122,11 +125,17 @@
 
 <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
 <!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="card flex-row-center flex-gap-2" tabindex="0" on:click={activate} on:keydown={onKey}>
+<div
+  class="card flex-row-center flex-gap-2"
+  class:occupied={showAction}
+  tabindex="0"
+  on:click={activate}
+  on:keydown={onKey}
+>
   <div class="type flex-center flex-no-shrink">
     <Icon icon={room.type === RoomType.Audio ? love.icon.Mic : love.icon.Cam} size={'small'} />
   </div>
-  <div class="flex-col flex-grow min-w-0">
+  <div class="info flex-col flex-grow min-w-0">
     <div class="flex-row-center flex-gap-1 min-w-0">
       <span class="title overflow-label">{room.name}</span>
       <div class="flex-row-center flex-gap-1 flex-no-shrink content-dark-color">
@@ -145,16 +154,19 @@
         {/if}
       </div>
     </div>
-    <div class="flex-row-center flex-gap-2 min-w-0 caption">
+    <div class="flex-row-center min-w-0 caption">
       {#if people > 0}
-        <span class="flex-no-shrink" use:tooltip={{ label: getEmbeddedLabel(names) }}>
-          <CombineAvatars _class={contact.class.Person} items={persons} size={'x-small'} limit={3} />
+        <span class="overflow-label live" use:tooltip={{ label: getEmbeddedLabel(names) }}>
+          {#if mine}
+            <Label label={love.string.YouAreHere} />
+          {:else if listed}
+            <Label label={love.string.RoomLiveNow} />
+          {:else}
+            <Label label={love.string.InCallCount} params={{ count: people }} />
+          {/if}
         </span>
-      {/if}
-      <span class="overflow-label" class:live={people > 0}>
-        {#if mine}
-          <Label label={love.string.YouAreHere} />{#if people === 1}&nbsp;· <Label label={love.string.Alone} />{/if}
-        {:else if people === 0}
+      {:else}
+        <span class="overflow-label">
           {#if scheduled !== undefined}
             <Label
               label={love.string.ScheduledAt}
@@ -163,31 +175,15 @@
           {:else}
             <Label label={love.string.Empty} />
           {/if}
-        {:else if people === 1}
-          <Label label={love.string.Alone} />
-        {:else}
-          <Label label={love.string.InCallCount} params={{ count: people }} />
-          {#if startedAt !== undefined}
-            · <Label label={love.string.DurationMinutes} params={{ count: getDurationMinutes(startedAt, now) }} />
-          {/if}
-        {/if}
-      </span>
+        </span>
+      {/if}
     </div>
   </div>
   <!-- svelte-ignore a11y-click-events-have-key-events -->
-  <div class="action flex-row-center flex-gap-1 flex-no-shrink" class:shown={people > 0} on:click|stopPropagation>
+  <div class="action flex-row-center flex-gap-1 flex-no-shrink" class:shown={showAction} on:click|stopPropagation>
     {#if action === 'none'}
       <span class="content-dark-color"><Label label={love.string.NotAvailable} /></span>
-    {:else if action === 'leave'}
-      <ModernButton
-        label={love.string.LeaveRoom}
-        kind={'negative'}
-        size={'small'}
-        on:click={() => {
-          void leaveMeeting()
-        }}
-      />
-    {:else if action === 'join' || canStart}
+    {:else if action === 'join' || (action === 'start' && canStart)}
       <ModernButton
         label={action === 'join' ? love.string.Join : love.string.Start}
         kind={action === 'join' ? 'primary' : 'secondary'}
@@ -200,7 +196,7 @@
       <ButtonIcon icon={IconMoreH} kind={'tertiary'} size={'extra-small'} on:click={showMenu} />
     {/if}
   </div>
-  <div class="chevron flex-no-shrink content-dark-color" class:shown={people > 0}>
+  <div class="chevron flex-no-shrink content-dark-color" class:hidden={showAction} class:keep={!hasActions}>
     <Icon icon={IconChevronRight} size={'small'} />
   </div>
 </div>
@@ -223,6 +219,18 @@
       box-shadow: 0 0 0 2px var(--primary-button-default);
     }
   }
+  // Join is always visible while other people are in the room: it moves to its own line when the name has no space left.
+  // Other cards keep one line, otherwise the card would change its height on hover
+  .occupied {
+    flex-wrap: wrap;
+
+    .info {
+      flex: 1 1 9rem;
+    }
+    .action {
+      margin-left: auto;
+    }
+  }
   .type {
     width: 2.25rem;
     height: 2.25rem;
@@ -242,12 +250,12 @@
   .live {
     color: var(--theme-state-positive-color);
   }
-  // An empty room shows a chevron: a click opens the room. Its action replaces the chevron on hover or keyboard
-  // focus; a room with people always shows the action
+  // An empty room and the room I am in show a chevron: a click opens the room. Actions replace the chevron on hover
+  // or keyboard focus; a room with other people always shows them
   .action:not(.shown) {
     display: none;
   }
-  .chevron.shown {
+  .chevron.hidden {
     display: none;
   }
   .card:hover,
@@ -255,7 +263,7 @@
     .action {
       display: flex;
     }
-    .chevron {
+    .chevron:not(.keep) {
       display: none;
     }
   }

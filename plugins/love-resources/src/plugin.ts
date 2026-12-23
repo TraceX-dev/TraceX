@@ -156,7 +156,7 @@ export default mergeIds(loveId, love, {
     ReturnToMeeting: '' as IntlString,
     DurationMinutes: '' as IntlString,
     Empty: '' as IntlString,
-    Alone: '' as IntlString,
+    RoomLiveNow: '' as IntlString,
     InCallCount: '' as IntlString,
     YouAreHere: '' as IntlString,
     StartsInMinutes: '' as IntlString,

@@ -186,7 +186,7 @@
     "ReturnToMeeting": "Return",
     "DurationMinutes": "{count} min",
     "Empty": "Empty",
-    "Alone": "Alone",
+    "RoomLiveNow": "Live now",
     "InCallCount": "In call · {count}",
     "YouAreHere": "You’re here",
     "StartsInMinutes": "Starts in {count} min",

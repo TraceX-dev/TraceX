@@ -186,7 +186,7 @@
     "ReturnToMeeting": "Вернуться",
     "DurationMinutes": "{count} мин",
     "Empty": "Пусто",
-    "Alone": "Один участник",
+    "RoomLiveNow": "Идёт встреча",
     "InCallCount": "Звонок · {count}",
     "YouAreHere": "Вы здесь",
     "StartsInMinutes": "Начнётся через {count} мин",

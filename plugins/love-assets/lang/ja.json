@@ -186,7 +186,7 @@
     "ReturnToMeeting": "戻る",
     "DurationMinutes": "{count} 分",
     "Empty": "空室",
-    "Alone": "1 人",
+    "RoomLiveNow": "進行中",
     "InCallCount": "通話中 · {count}",
     "YouAreHere": "参加中",
     "StartsInMinutes": "{count} 分後に開始",
