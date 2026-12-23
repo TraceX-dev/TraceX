@@ -89,7 +89,7 @@
       .filter(notEmpty)
   }
 
-  // The full history is the All meetings section of the navigator
+  // The full history is the Meetings section of the navigator
   function showAll (): void {
     const loc = getCurrentResolvedLocation()
     navigate({ path: [...loc.path.slice(0, 3), officeSpecials.meetings] })

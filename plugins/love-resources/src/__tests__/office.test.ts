@@ -33,6 +33,7 @@ import {
   getLiveMeetingAction,
   getLiveMeetings,
   getLiveRoomName,
+  getMeetingsQuery,
   getNextScheduled,
   getPersonState,
   getRoomAction,
@@ -197,6 +198,22 @@ describe('getLiveRoomName', () => {
 
   it('does not name personal offices', () => {
     expect(getLiveRoomName(live(office(other), 'Design review'))).toBeUndefined()
+  })
+})
+
+describe('getMeetingsQuery', () => {
+  it('finds my meetings in any room, private ones included', () => {
+    const ids = [generateId<MeetingMinutes>(), generateId<MeetingMinutes>()]
+    expect(getMeetingsQuery('my', ids, [sharedRoom()])).toEqual({ _id: { $in: ids } })
+  })
+
+  it('lists only open meetings of shared rooms', () => {
+    const room = sharedRoom()
+    expect(getMeetingsQuery('shared', [], [room])).toEqual({
+      attachedTo: { $in: [room._id] },
+      private: { $ne: true },
+      direct: { $ne: true }
+    })
   })
 })
 

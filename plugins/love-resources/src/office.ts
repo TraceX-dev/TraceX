@@ -14,7 +14,7 @@
 //
 
 import { type Person } from '@hcengineering/contact'
-import { type Ref } from '@hcengineering/core'
+import { type DocumentQuery, type Ref } from '@hcengineering/core'
 import love, {
   isOffice,
   MeetingStatus,
@@ -25,6 +25,8 @@ import love, {
   type ParticipantInfo,
   type Room
 } from '@hcengineering/love'
+
+import { type MeetingsMode } from './types'
 
 /** Join is offered this long before a scheduled meeting starts. */
 export const JOIN_BEFORE_START_MS = 15 * 60 * 1000
@@ -123,6 +125,24 @@ export function getSharedRooms (rooms: Room[]): Room[] {
   return rooms
     .filter((it) => !isOffice(it) && it._id !== love.ids.Reception && it.type !== RoomType.Reception)
     .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * The query of the Meetings page.
+ * My meetings are found by participation, whatever the room is, so private meetings and direct calls are included.
+ * Shared rooms list the meetings open to everyone; a private meeting stays in My meetings of its participants.
+ */
+export function getMeetingsQuery (
+  mode: MeetingsMode,
+  mine: Array<Ref<MeetingMinutes>>,
+  sharedRooms: Room[]
+): DocumentQuery<MeetingMinutes> {
+  if (mode === 'my') return { _id: { $in: mine } }
+  return {
+    attachedTo: { $in: sharedRooms.map((it) => it._id) },
+    private: { $ne: true },
+    direct: { $ne: true }
+  }
 }
 
 const GENERATED_TITLE_DATE = /\s+\d{1,2} [A-Z][a-z]+ \d{4}$/
