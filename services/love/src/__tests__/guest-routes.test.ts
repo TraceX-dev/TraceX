@@ -16,12 +16,7 @@ import type { MeasureContext, Ref, WorkspaceUuid } from '@hcengineering/core'
 import { MeetingStatus, type MeetingGuestInvite, type MeetingMinutes } from '@hcengineering/love'
 import type { Express, Request, Response } from 'express'
 import { createInviteSecret, formatInviteToken, hashInviteSecret } from '../guest-invites'
-import {
-  cacheWorkspaceNames,
-  registerGuestRoutes,
-  WORKSPACE_NAME_TTL_MS,
-  type GuestRoutesDeps
-} from '../guest-routes'
+import { cacheWorkspaceNames, registerGuestRoutes, WORKSPACE_NAME_TTL_MS, type GuestRoutesDeps } from '../guest-routes'
 import { RateLimiter } from '../rateLimit'
 
 jest.mock('../workspaceClient', () => ({ WorkspaceClient: { create: jest.fn() } }))
@@ -220,4 +215,3 @@ describe('cacheWorkspaceNames', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 })
-

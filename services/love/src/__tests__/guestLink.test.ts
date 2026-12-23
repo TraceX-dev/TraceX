@@ -70,21 +70,26 @@ describe('RateLimiter', () => {
 })
 
 describe('limitByGuestToken', () => {
+  // The limiter works asynchronously, though it is typed as a plain handler: wait until it either
+  // passes the request on or answers it.
   async function run (middleware: ReturnType<typeof limitByGuestToken>, token: unknown): Promise<number | undefined> {
-    let passed = false
-    let statusCode: number | undefined
-    const res: Partial<Response> = { headersSent: false, writableEnded: false }
-    res.setHeader = jest.fn(() => res as Response)
-    res.send = jest.fn(() => res as Response)
-    res.status = jest.fn((code: number) => {
-      statusCode = code
-      return res as Response
+    return await new Promise<number | undefined>((resolve) => {
+      let statusCode: number | undefined
+      const res: Partial<Response> = { headersSent: false, writableEnded: false }
+      res.setHeader = jest.fn(() => res as Response)
+      res.send = jest.fn(() => {
+        resolve(statusCode)
+        return res as Response
+      })
+      res.status = jest.fn((code: number) => {
+        statusCode = code
+        return res as Response
+      })
+      const req: Partial<Request> = { body: { token }, headers: {} }
+      middleware(req as Request, res as Response, () => {
+        resolve(undefined)
+      })
     })
-    const req: Partial<Request> = { body: { token }, headers: {} }
-    await middleware(req as Request, res as Response, () => {
-      passed = true
-    })
-    return passed ? undefined : statusCode
   }
 
   it('refuses a valid link over its limit and counts links separately', async () => {

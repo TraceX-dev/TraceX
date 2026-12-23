@@ -31,7 +31,9 @@ export interface GuestMeetingInfo {
 
 export interface GuestRoutesDeps {
   ctx: MeasureContext
-  getWorkspaceClient: (workspace: WorkspaceUuid) => Promise<Pick<WorkspaceClient, 'findGuestInvite' | 'findMeetingById'>>
+  getWorkspaceClient: (
+    workspace: WorkspaceUuid
+  ) => Promise<Pick<WorkspaceClient, 'findGuestInvite' | 'findMeetingById'>>
   getWorkspaceName: (workspace: WorkspaceUuid) => Promise<string>
   openLimiter: RateLimiter
   requestsPerMinutePerAddress?: number

@@ -239,8 +239,8 @@ describe('guest invites', () => {
     activeInvites = 0
   ): Pick<WorkspaceClient, 'createGuestInvite' | 'revokeGuestInvite' | 'countActiveGuestInvites'> {
     const wsClient: Pick<
-    WorkspaceClient,
-    'findMeetingById' | 'createGuestInvite' | 'findGuestInvite' | 'revokeGuestInvite' | 'countActiveGuestInvites'
+      WorkspaceClient,
+      'findMeetingById' | 'createGuestInvite' | 'findGuestInvite' | 'revokeGuestInvite' | 'countActiveGuestInvites'
     > = {
       findMeetingById: jest.fn(async () => meeting as MeetingMinutes | undefined),
       countActiveGuestInvites: jest.fn(async () => activeInvites),
@@ -342,4 +342,3 @@ describe('guest invites', () => {
     expect(res.statusCode).toBe(400)
   })
 })
-
