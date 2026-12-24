@@ -286,7 +286,7 @@ services:
       - ACCOUNTS_URL=http://tracex.local:3000
       - SERVER_SECRET=${SECRET}
       - OPENAUTH_DATABASE_URL=${DB_URL_PG}
-      - OPENAUTH_PUBLIC_URL=http://tracex.local:3001
+      - OPENAUTH_PUBLIC_URL=http://localhost:3001
       - OPENAUTH_MCP_RESOURCE_URL=http://tracex.local:4020/mcp
       - OPENAUTH_LOGIN_URL=http://tracex.local:8087/login/oauth
       - OPENAUTH_ALLOW_HTTP=true
@@ -313,7 +313,7 @@ services:
       - MARKETPLACE_URL=http://marketplace:4008
       - WORKSPACE_CLIENT_CACHE_MS=0
       - STORAGE_CONFIG=${STORAGE_CONFIG}
-      - OPENAUTH_ISSUER_URL=http://tracex.local:3001
+      - OPENAUTH_ISSUER_URL=http://localhost:3001
       - OPENAUTH_INTERNAL_URL=http://openauth:3001
       - OPENAUTH_MCP_RESOURCE_URL=http://tracex.local:4020/mcp
       - OPENAUTH_ALLOW_HTTP=true
@@ -332,7 +332,7 @@ services:
       - SERVER_PORT=8080
       - SERVER_SECRET=${SECRET}
       - ACCOUNTS_URL=http://tracex.local:3000
-      - OPENAUTH_PUBLIC_URL=http://tracex.local:3001
+      - OPENAUTH_PUBLIC_URL=http://localhost:3001
       - STATS_URL=http://tracex.local:4900
       - FILES_URL=http://tracex.local:4030/blob/:workspace/:blobId/:filename
       - UPLOAD_URL=/files

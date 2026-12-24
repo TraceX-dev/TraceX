@@ -15,6 +15,7 @@
 
 import { type CollaboratorClient } from '@hcengineering/collaborator-client'
 import {
+  type AccountRole,
   type Hierarchy,
   type ModelDb,
   type TxOperations,
@@ -30,6 +31,7 @@ export interface PlatformContext extends ToolExecutorContext {
   token: Token
   rawToken: string
   workspace: WorkspaceUuid
+  role?: AccountRole
   workspaceIds?: WorkspaceIds
   client: TxOperations
   hierarchy: Hierarchy
