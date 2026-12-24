@@ -19,8 +19,14 @@ function check (schema, value) {
     return value === null
   }
 
-  if (schema?.type === 'number') {
+  if (schema?.type === 'number' || schema?.type === 'integer') {
     if (typeof value !== 'number') {
+      return false
+    }
+    if (schema?.type === 'integer' && !Number.isInteger(value)) {
+      return false
+    }
+    if (schema.minimum !== undefined && value < schema.minimum) {
       return false
     }
     if (schema.maximum !== undefined && value > schema.maximum) {
@@ -35,8 +41,23 @@ function check (schema, value) {
     }
 
     const required = schema.required ?? []
-    return required.every((key) => Object.prototype.hasOwnProperty.call(value, key)) &&
-      Object.entries(schema.properties ?? {}).every(([key, propertySchema]) => check(propertySchema, value[key]))
+    if (!required.every((key) => Object.prototype.hasOwnProperty.call(value, key))) {
+      return false
+    }
+    const properties = schema.properties ?? {}
+    if (!Object.entries(properties).every(([key, propertySchema]) => check(propertySchema, value[key]))) {
+      return false
+    }
+    const extraKeys = Object.keys(value).filter((key) => !(key in properties))
+    if (schema.additionalProperties === false && extraKeys.length > 0) {
+      return false
+    }
+    if (typeof schema.additionalProperties === 'object' && schema.additionalProperties !== null) {
+      if (!extraKeys.every((key) => check(schema.additionalProperties, value[key]))) {
+        return false
+      }
+    }
+    return true
   }
 
   if (schema?.type === 'string') {

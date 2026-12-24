@@ -47,6 +47,7 @@
     "@hcengineering/core": "workspace:^0.7.26",
     "@hcengineering/notification": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.20",
+    "@hcengineering/process": "workspace:^0.7.0",
     "@hcengineering/server-client": "workspace:^0.7.16",
     "@hcengineering/server-notification": "workspace:^0.7.0",
     "@hcengineering/server-token": "workspace:^0.7.18",
@@ -54,6 +55,7 @@
     "@hcengineering/text-agent": "workspace:^0.7.19",
     "@hcengineering/text-core": "workspace:^0.7.19",
     "@hcengineering/text-markdown": "workspace:^0.7.21",
+    "@hcengineering/view": "workspace:^0.7.0",
     "@hcengineering/ai-core": "workspace:^0.7.0",
     "typebox": "^1.3.6"
   }
