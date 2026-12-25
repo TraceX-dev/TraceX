@@ -75,6 +75,8 @@
     "DataTransferred": "Veriler çalışma alanları arasında aktarıldı",
     "BackupDownloaded": "Yedek indirildi",
     "DocumentExported": "Belge dışa aktarıldı",
+    "MeetingGuestInviteCreated": "Toplantı misafir daveti oluşturuldu",
+    "MeetingGuestInviteRevoked": "Toplantı misafir daveti iptal edildi",
     "ExportFormat": "Biçim",
     "ObjectType": "Nesne türü",
     "TransferDirection": "Yön",

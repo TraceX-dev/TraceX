@@ -75,6 +75,8 @@
     "DataTransferred": "워크스페이스 간 데이터 전송됨",
     "BackupDownloaded": "백업 다운로드됨",
     "DocumentExported": "문서를 내보냄",
+    "MeetingGuestInviteCreated": "회의 게스트 초대 생성됨",
+    "MeetingGuestInviteRevoked": "회의 게스트 초대 취소됨",
     "ExportFormat": "형식",
     "ObjectType": "객체 유형",
     "TransferDirection": "방향",

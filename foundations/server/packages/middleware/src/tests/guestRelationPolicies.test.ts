@@ -130,6 +130,7 @@ function makeMiddleware (groups: Doc[] = [group]): GuestPermissionsMiddleware {
       (a === core.class.ClassPermission && b === core.class.Permission),
     findClass: (_class: Ref<Class<Doc>>) => associations[_class],
     getAncestors: (_class: Ref<Class<Doc>>) => [_class],
+    hasClass: () => true,
     classHierarchyMixin: () => undefined
   }
   const modelDb = { findAllSync: () => [] }
