@@ -21,7 +21,8 @@ import {
   getProductVersionCardAssociation,
   getProductVersionCardAssociations,
   getProductVersionRelationQuery,
-  getRelatedCard
+  getRelatedCard,
+  isSingleVersionCard
 } from '../change-control'
 
 const forward = {
@@ -118,5 +119,18 @@ describe('change control relation of a product version', () => {
     })
     expect(getRelatedCard({ association: forward, direction: 'B' }, relation)).toBe('card')
     expect(getRelatedCard({ association: reverse, direction: 'A' }, reversed)).toBe('card')
+  })
+})
+
+describe('isSingleVersionCard', () => {
+  it.each([
+    ['1:1', 'A', true],
+    ['1:1', 'B', true],
+    ['1:N', 'A', false],
+    ['1:N', 'B', true],
+    ['N:N', 'A', false],
+    ['N:N', 'B', false]
+  ] as const)('%s, card on side %s -> %p', (type, direction, expected) => {
+    expect(isSingleVersionCard({ association: { ...forward, type }, direction })).toBe(expected)
   })
 })

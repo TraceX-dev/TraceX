@@ -9,6 +9,7 @@
         "ProductVersions": "제품 버전",
         "ProductVersionDescriptionPlaceholder": "설명 추가...",
         "ProductVersionParent": "상위 버전",
+        "ProductVersionParentOutdated": "제품 버전이 변경되었습니다. 상위 버전이 업데이트되었습니다. 새 번호를 확인하고 다시 시도하세요.",
         "ProductVersionState": "상태",
         "SearchProduct": "제품 검색...",
         "CreateProduct": "제품 만들기",
