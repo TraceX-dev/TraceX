@@ -210,6 +210,9 @@
     "GuestPageCameraOff": "카메라가 꺼져 있습니다",
     "GuestPageEnableSound": "소리 켜기",
     "GuestPageRecordingNow": "회의가 녹화되고 있습니다",
-    "GuestPageTranscribingNow": "회의가 텍스트로 변환되고 있습니다"
+    "GuestPageTranscribingNow": "회의가 텍스트로 변환되고 있습니다",
+    "GuestsAndWaitingRoom": "게스트 및 대기실",
+    "GuestInviteCreatedBy": "만든 사람: {name}",
+    "GuestPageOrganization": "조직: {name}"
     }
 }

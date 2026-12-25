@@ -18,6 +18,7 @@ import { getGuestIdentity, type MeetingGuest, type MeetingGuestInvite } from '@h
 
 import {
   buildGuestInviteLink,
+  getGuestAvatarName,
   countInviteVisits,
   formatWaitingTime,
   getGuestInviteState,
@@ -92,5 +93,17 @@ describe('guest invites', () => {
     const link = new URL(buildGuestInviteLink('https://front.test/', 'ws.id.secret'))
     expect(link.pathname + link.search).toBe('/meetings')
     expect(link.hash).toBe('#i=ws.id.secret')
+  })
+})
+
+describe('getGuestAvatarName', () => {
+  it.each([
+    ['Test Guest', 'Guest,Test'],
+    ['  Anna Maria  Weber ', 'Weber,Anna'],
+    ['Weber, Anna', 'Anna,Weber'],
+    ['Anna', 'Anna'],
+    ['', '']
+  ])('gives both initials of "%s"', (name, expected) => {
+    expect(getGuestAvatarName(name)).toBe(expected)
   })
 })

@@ -38,6 +38,7 @@
   } from 'livekit-client'
   import BadConnection from '../icons/BadConnection.svelte'
   import { lk } from '../../utils'
+  import { getGuestAvatarName } from '../../guest-list'
   import GuestBadge from './guests/GuestBadge.svelte'
   import Reaction from './Reaction.svelte'
 
@@ -221,7 +222,7 @@
 <div id={_id} class="parent" class:speach={isSpeaking}>
   <div bind:this={parent} class="cover" class:active={!videoMuted} class:mirror={mirror && !videoMuted} />
   <div class="ava">
-    <Avatar size={'full'} name={userName} person={user} showStatus={false} />
+    <Avatar size={'full'} name={isGuest ? getGuestAvatarName(userName) : userName} person={user} showStatus={false} />
   </div>
   {#if mirror && microphoneMuted && $speakingWhileMuted}
     <div class="speaking-muted-badge">

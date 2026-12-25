@@ -273,6 +273,9 @@
     "GuestPageCameraOff": "Kamera kapalı",
     "GuestPageEnableSound": "Sesi aç",
     "GuestPageRecordingNow": "Toplantı kaydediliyor",
-    "GuestPageTranscribingNow": "Toplantı metne dökülüyor"
+    "GuestPageTranscribingNow": "Toplantı metne dökülüyor",
+    "GuestsAndWaitingRoom": "Misafirler ve bekleme odası",
+    "GuestInviteCreatedBy": "oluşturan: {name}",
+    "GuestPageOrganization": "Kuruluş: {name}"
   }
 }

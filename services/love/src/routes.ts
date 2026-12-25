@@ -246,7 +246,7 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
       const wsClient = await deps.getWorkspaceClient(workspaceId)
       const meeting = await wsClient.findMeetingById(meetingId)
       if (meeting === undefined || meeting.status === MeetingStatus.Finished) {
-        res.status(404).send()
+        res.status(404).send({ error: 'meeting-not-available' })
         return
       }
 

@@ -16,12 +16,13 @@
 -->
 <script lang="ts">
   import type { IntlString } from '@hcengineering/platform'
-  import { Label, Loading, ModernButton, themeStore, ticker1 } from '@hcengineering/ui'
+  import { Label, ModernButton, themeStore, ticker1 } from '@hcengineering/ui'
 
   import { formatStartTime, getMinutesLeft } from '../../guest-list'
   import { ASK_AGAIN_MS, type GuestFlow, type GuestProblem, type GuestStep, type GuestView } from '../../guest-flow'
   import love from '../../plugin'
   import GuestProblemLabel from './GuestProblemLabel.svelte'
+  import GuestStepIcon from './GuestStepIcon.svelte'
 
   export let flow: GuestFlow
   export let view: GuestView
@@ -32,14 +33,12 @@
     button?: IntlString
     action?: () => Promise<void>
     primary?: boolean
-    loading?: boolean
   }
 
   const notices: Record<Exclude<GuestStep, 'form' | 'meeting'>, Notice> = {
-    loading: { loading: true },
+    loading: {},
     connecting: {
       title: love.string.GuestPageConnecting,
-      loading: true,
       button: love.string.LeaveRoom,
       action: async () => {
         await flow.leave()
@@ -64,7 +63,6 @@
     waiting: {
       title: love.string.GuestPageWaiting,
       text: love.string.GuestPageWaitingInfo,
-      loading: true,
       button: love.string.GuestPageCancelRequest,
       action: async () => {
         await flow.cancel()
@@ -112,9 +110,7 @@
 </script>
 
 <div class="notice" data-id="guest-page-{view.step}" role="status">
-  {#if notice.loading === true}
-    <div class="flex-row-center"><Loading size={'small'} shrink /></div>
-  {/if}
+  <GuestStepIcon step={view.step} />
   {#if notice.title !== undefined}
     <h1><Label label={notice.title} /></h1>
   {/if}
@@ -132,9 +128,6 @@
   {#if problem !== undefined}
     <GuestProblemLabel {problem} />
   {/if}
-  {#if view.meeting !== undefined && view.step !== 'invalid'}
-    <div class="organization">{view.meeting.organization}</div>
-  {/if}
   {#if secondsLeft > 0}
     <p><Label label={love.string.GuestPageAskAgainIn} params={{ count: secondsLeft }} /></p>
   {:else if notice.button !== undefined}
@@ -147,6 +140,11 @@
         void notice.action?.()
       }}
     />
+  {/if}
+  {#if view.meeting !== undefined && view.step !== 'invalid' && view.step !== 'loading'}
+    <div class="organization">
+      <Label label={love.string.GuestPageOrganization} params={{ name: view.meeting.organization }} />
+    </div>
   {/if}
 </div>
 
@@ -179,7 +177,11 @@
     color: var(--theme-caption-color);
   }
   .organization {
+    width: 100%;
+    padding-top: 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--theme-dark-color);
+    border-top: 1px solid var(--theme-divider-color);
     overflow-wrap: anywhere;
-    color: var(--theme-content-color);
   }
 </style>

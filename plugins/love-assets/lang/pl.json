@@ -210,6 +210,9 @@
     "GuestPageCameraOff": "Kamera jest wyłączona",
     "GuestPageEnableSound": "Włącz dźwięk",
     "GuestPageRecordingNow": "Spotkanie jest nagrywane",
-    "GuestPageTranscribingNow": "Spotkanie jest transkrybowane"
+    "GuestPageTranscribingNow": "Spotkanie jest transkrybowane",
+    "GuestsAndWaitingRoom": "Goście i poczekalnia",
+    "GuestInviteCreatedBy": "utworzone przez: {name}",
+    "GuestPageOrganization": "Organizacja: {name}"
   }
 }

@@ -87,3 +87,10 @@ export function getMinutesLeft (start: Timestamp | undefined, now: Timestamp): n
   const minutes = Math.ceil((start - now) / (60 * 1000))
   return minutes > 0 && minutes <= 60 ? minutes : undefined
 }
+
+/** The name of a guest in the form that avatars take initials from: a guest writes it in one line. */
+export function getGuestAvatarName (name: string): string {
+  const [first = '', ...rest] = name.replace(/,/g, ' ').trim().split(/\s+/)
+  const last = rest.pop()
+  return last === undefined ? first : `${last},${first}`
+}

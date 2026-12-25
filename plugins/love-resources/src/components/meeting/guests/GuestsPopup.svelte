@@ -32,7 +32,7 @@
   import { getGuestIdentity } from '@hcengineering/love'
   import { createEventDispatcher, onDestroy, onMount } from 'svelte'
 
-  import { formatWaitingTime, type RoomGuest } from '../../../guest-list'
+  import { formatWaitingTime, getGuestAvatarName, type RoomGuest } from '../../../guest-list'
   import {
     admitAllGuests,
     canModerateGuests,
@@ -40,7 +40,8 @@
     guestsPopupOpen,
     muteGuest,
     removeGuest,
-    roomGuests
+    roomGuests,
+    showGuestInvites
   } from '../../../guests'
   import love from '../../../plugin'
   import { currentMeetingMinutes } from '../../../stores'
@@ -61,6 +62,13 @@
   onDestroy(() => {
     $guestsPopupOpen = false
   })
+
+  function invite (): void {
+    const meeting = $currentMeetingMinutes
+    if (meeting === undefined) return
+    dispatch('close')
+    showGuestInvites(meeting)
+  }
 
   async function admitAll (): Promise<void> {
     const meeting = $currentMeetingMinutes?._id
@@ -105,7 +113,12 @@
 
 <div class="antiPopup guests-popup">
   <div class="header">
-    <span class="overflow-label"><Label label={love.string.WaitingRoom} /></span>
+    <div class="flex-row-center flex-gap-2 min-w-0">
+      <span class="overflow-label"><Label label={love.string.WaitingRoom} /></span>
+      {#if $guestRequests.length > 0}
+        <span class="counter">{$guestRequests.length}</span>
+      {/if}
+    </div>
     {#if $guestRequests.length > 1}
       <ModernButton
         label={love.string.AdmitAllGuests}
@@ -120,7 +133,7 @@
     {#each $guestRequests as guest (guest._id)}
       <div class="request">
         <div class="guest">
-          <Avatar name={guest.name} size={'small'} />
+          <Avatar name={getGuestAvatarName(guest.name)} size={'small'} />
           <div class="flex-col min-w-0">
             <div class="flex-row-center flex-gap-2 min-w-0">
               <span class="overflow-label caption-color">{guest.name}</span>
@@ -146,7 +159,7 @@
       </div>
       {#each $roomGuests as guest (guest._id)}
         <div class="guest inside">
-          <Avatar name={guest.name} size={'small'} />
+          <Avatar name={getGuestAvatarName(guest.name)} size={'small'} />
           <span class="overflow-label flex-grow caption-color">{guest.name}</span>
           <ButtonIcon
             icon={IconMoreH}
@@ -161,13 +174,24 @@
       {/each}
     {/if}
   </Scroller>
+  {#if $currentMeetingMinutes !== undefined}
+    <div class="footer">
+      <ModernButton
+        icon={love.icon.Invite}
+        label={love.string.InviteExternalParticipants}
+        kind={'secondary'}
+        size={'medium'}
+        on:click={invite}
+      />
+    </div>
+  {/if}
 </div>
 
 <style lang="scss">
   .guests-popup {
     display: flex;
     flex-direction: column;
-    padding: 1rem 0;
+    padding: 1rem 0 0;
     width: 22rem;
     max-height: 30rem;
   }
@@ -180,6 +204,23 @@
     min-height: 2rem;
     font-weight: 500;
     color: var(--theme-caption-color);
+  }
+  .counter {
+    flex-shrink: 0;
+    padding: 0 0.375rem;
+    font-size: 0.6875rem;
+    line-height: 1.125rem;
+    color: var(--primary-button-color);
+    background-color: var(--primary-button-default);
+    border-radius: 0.5625rem;
+  }
+  .footer {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--theme-divider-color);
   }
   .request {
     display: flex;

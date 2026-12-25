@@ -15,26 +15,24 @@
 //
 -->
 <script lang="ts">
-  import IconMembers from '@hcengineering/contact-resources/src/components/icons/Members.svelte'
   import { eventToHTMLElement, ModernButton, showPopup } from '@hcengineering/ui'
 
-  import { canModerateGuests, guestRequests, roomGuests } from '../../../guests'
+  import { canModerateGuests, guestRequests } from '../../../guests'
   import love from '../../../plugin'
   import GuestsPopup from './GuestsPopup.svelte'
 
   $: waiting = $guestRequests.length
-  $: visible = $canModerateGuests && (waiting > 0 || $roomGuests.length > 0)
 
   function open (e: MouseEvent): void {
     showPopup(GuestsPopup, {}, eventToHTMLElement(e))
   }
 </script>
 
-{#if visible}
+{#if $canModerateGuests}
   <div class="guests-button">
     <ModernButton
-      icon={IconMembers}
-      tooltip={{ label: love.string.WaitingRoom, direction: 'top' }}
+      icon={love.icon.Knock}
+      tooltip={{ label: love.string.GuestsAndWaitingRoom, direction: 'top' }}
       kind={'secondary'}
       size={'large'}
       on:click={open}

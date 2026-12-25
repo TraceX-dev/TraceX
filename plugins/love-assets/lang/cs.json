@@ -273,6 +273,9 @@
     "GuestPageCameraOff": "Kamera je vypnutá",
     "GuestPageEnableSound": "Zapnout zvuk",
     "GuestPageRecordingNow": "Schůzka se nahrává",
-    "GuestPageTranscribingNow": "Schůzka se přepisuje"
+    "GuestPageTranscribingNow": "Schůzka se přepisuje",
+    "GuestsAndWaitingRoom": "Hosté a čekárna",
+    "GuestInviteCreatedBy": "vytvořil(a) {name}",
+    "GuestPageOrganization": "Organizace: {name}"
   }
 }

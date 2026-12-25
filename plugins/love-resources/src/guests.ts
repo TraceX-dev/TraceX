@@ -159,7 +159,8 @@ const failureMessages: Record<string, IntlString> = {
   'meeting-full': love.string.GuestLimitReached,
   'not-in-meeting': love.string.GuestActionNotInMeeting,
   'already-decided': love.string.GuestAlreadyDecided,
-  'too-many-invites': love.string.TooManyGuestInvites
+  'too-many-invites': love.string.TooManyGuestInvites,
+  'meeting-not-available': love.string.GuestPageFinished
 }
 
 /** Run an action of the love service and tell the member when it fails. */

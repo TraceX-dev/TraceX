@@ -39,6 +39,7 @@
   import { lk, liveKitClient } from '../../utils'
   import { formatName } from '@hcengineering/contact'
   import { parseGuestIdentity } from '@hcengineering/love'
+  import { getGuestAvatarName } from '../../guest-list'
   import GuestBadge from '../meeting/guests/GuestBadge.svelte'
 
   export let _id: string
@@ -249,7 +250,7 @@
   <div bind:this={parent} class="cover" class:active={!videoMuted} class:mirror={mirror && !videoMuted} />
   <div class="ava">
     <!-- Avatar uses only name (no person lookup) -->
-    <Avatar size={'full'} name={userName} showStatus={false} />
+    <Avatar size={'full'} name={isGuest ? getGuestAvatarName(userName) : userName} showStatus={false} />
   </div>
   <div class="label" class:withIcon={microphoneMuted || isBadConnection || participant === undefined}>
     {#if participant === undefined}

@@ -24,8 +24,12 @@
 <style lang="scss">
   .guest-badge {
     flex-shrink: 0;
+    padding: 0 0.375rem;
     font-weight: 500;
-    font-size: 0.75rem;
-    color: var(--theme-warning-color);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    color: #2b1600;
+    background-color: var(--theme-warning-color);
+    border-radius: 0.25rem;
   }
 </style>

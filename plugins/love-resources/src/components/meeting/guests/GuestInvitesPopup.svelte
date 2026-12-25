@@ -18,28 +18,33 @@
   import { formatName } from '@hcengineering/contact'
   import { employeeByAccountStore } from '@hcengineering/contact-resources'
   import { SortingOrder } from '@hcengineering/core'
-  import type { MeetingGuest, MeetingGuestInvite, MeetingMinutes } from '@hcengineering/love'
+  import { MeetingStatus, type MeetingGuest, type MeetingGuestInvite, type MeetingMinutes } from '@hcengineering/love'
   import presentation, { copyTextToClipboard, createQuery } from '@hcengineering/presentation'
-  import { getCurrentLanguage } from '@hcengineering/theme'
+  import { getCurrentLanguage, themeStore } from '@hcengineering/theme'
   import { Label, Modal, ModernButton, ticker } from '@hcengineering/ui'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
 
-  import { countInviteVisits, getGuestInviteState, type GuestInviteState } from '../../../guest-list'
+  import { countInviteVisits, formatStartTime, getGuestInviteState, type GuestInviteState } from '../../../guest-list'
   import { createGuestInviteLink, runGuestAction, type CreatedGuestInvite } from '../../../guests'
   import { getLoveClient } from '../../../loveClient'
   import love from '../../../plugin'
 
   export let meeting: MeetingMinutes
 
+  const COPIED_LABEL_MS = 3000
+
   const dispatch = createEventDispatcher<{ close: undefined }>()
   const invitesQuery = createQuery()
   const guestsQuery = createQuery()
+  const meetingQuery = createQuery()
 
   let invites: MeetingGuestInvite[] = []
   let guests: MeetingGuest[] = []
   let created: CreatedGuestInvite | undefined
   let copied = false
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined
   let creating = false
+  let finished = meeting.status === MeetingStatus.Finished
 
   $: invitesQuery.query(
     love.class.MeetingGuestInvite,
@@ -51,6 +56,10 @@
   )
   $: guestsQuery.query(love.class.MeetingGuest, { attachedTo: meeting._id }, (res) => {
     guests = res
+  })
+
+  $: meetingQuery.query(love.class.MeetingMinutes, { _id: meeting._id }, (res) => {
+    finished = res[0]?.status === MeetingStatus.Finished
   })
 
   $: if (isRevoked(created, invites)) created = undefined
@@ -86,7 +95,15 @@
     if (created === undefined) return
     await copyTextToClipboard(created.link)
     copied = true
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copied = false
+    }, COPIED_LABEL_MS)
   }
+
+  onDestroy(() => {
+    clearTimeout(copiedTimer)
+  })
 
   async function revoke (invite: MeetingGuestInvite): Promise<void> {
     await runGuestAction(async () => {
@@ -95,20 +112,19 @@
   }
 </script>
 
-<Modal
-  label={love.string.InviteExternalParticipants}
-  type={'type-popup'}
-  width={'medium'}
-  okLabel={presentation.string.Close}
-  okAction={() => {
-    dispatch('close')
-  }}
-  canSave
-  showCancelButton={false}
-  on:close
->
+<Modal label={love.string.InviteExternalParticipants} type={'type-popup'} width={'medium'} hideFooter on:close>
   <div class="content">
-    <div class="details"><Label label={love.string.GuestInvitesDescription} /></div>
+    <div class="details">
+      {#if meeting.title !== undefined}
+        <div class="meeting">
+          {meeting.title}
+          {#if meeting.meetingScheduledDate !== undefined}
+            · {formatStartTime(meeting.meetingScheduledDate, $ticker, $themeStore.language)}
+          {/if}
+        </div>
+      {/if}
+      <Label label={love.string.GuestInvitesDescription} />
+    </div>
 
     {#if created !== undefined}
       <div class="link">
@@ -122,15 +138,19 @@
       </div>
       <div class="details"><Label label={love.string.GuestLinkShownOnce} /></div>
     {/if}
-    <div>
-      <ModernButton
-        label={love.string.CreateGuestInvite}
-        kind={created === undefined ? 'primary' : 'secondary'}
-        size={'medium'}
-        disabled={creating}
-        on:click={create}
-      />
-    </div>
+    {#if finished}
+      <div class="title"><Label label={love.string.GuestPageFinished} /></div>
+    {:else}
+      <div>
+        <ModernButton
+          label={love.string.CreateGuestInvite}
+          kind={created === undefined ? 'primary' : 'secondary'}
+          size={'medium'}
+          disabled={creating}
+          on:click={create}
+        />
+      </div>
+    {/if}
 
     {#if invites.length > 0}
       <div class="title"><Label label={love.string.GuestInvites} /></div>
@@ -139,14 +159,18 @@
         {@const author = $employeeByAccountStore.get(invite.issuedBy)}
         <div class="invite">
           <div class="flex-col flex-grow min-w-0">
-            <span class:active={state === 'active'}><Label label={stateLabels[state]} /></span>
+            <div class="flex-row-center">
+              <span class="state" class:active={state === 'active'}><Label label={stateLabels[state]} /></span>
+            </div>
             <span class="details overflow-label">
               <Label label={love.string.GuestInviteUntil} params={{ date: formatDate(invite.expiresOn) }} />
               · <Label
                 label={love.string.GuestInviteVisits}
                 params={{ count: countInviteVisits(guests, invite._id) }}
               />
-              {#if author !== undefined}· {formatName(author.name)}{/if}
+              {#if author !== undefined}
+                · <Label label={love.string.GuestInviteCreatedBy} params={{ name: formatName(author.name) }} />
+              {/if}
             </span>
           </div>
           {#if state === 'active'}
@@ -159,8 +183,18 @@
           {/if}
         </div>
       {/each}
-      <div class="details"><Label label={love.string.GuestInvitesNotice} /></div>
+      <div class="notice"><Label label={love.string.GuestInvitesNotice} /></div>
     {/if}
+  </div>
+  <div slot="afterContent" class="hulyModal-footer">
+    <ModernButton
+      label={presentation.string.Close}
+      kind={'secondary'}
+      size={'medium'}
+      on:click={() => {
+        dispatch('close')
+      }}
+    />
   </div>
 </Modal>
 
@@ -188,7 +222,33 @@
     border: 1px solid var(--theme-divider-color);
     border-radius: 0.5rem;
   }
-  .active {
+  .meeting {
+    margin-bottom: 0.25rem;
+    font-weight: 500;
     color: var(--theme-caption-color);
+    overflow-wrap: anywhere;
+  }
+  .state {
+    margin-bottom: 0.25rem;
+    padding: 0 0.375rem;
+    font-weight: 500;
+    font-size: 0.6875rem;
+    line-height: 1.125rem;
+    color: var(--theme-content-color);
+    background-color: rgba(120, 130, 150, 0.16);
+    border-radius: 0.25rem;
+
+    &.active {
+      color: var(--theme-caption-color);
+      background-color: var(--theme-state-positive-background-hover);
+    }
+  }
+  .notice {
+    padding: 0.625rem 0.75rem;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+    color: var(--theme-content-color);
+    background-color: rgba(242, 153, 74, 0.12);
+    border-radius: 0.5rem;
   }
 </style>

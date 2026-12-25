@@ -273,6 +273,9 @@
     "GuestPageCameraOff": "カメラはオフです",
     "GuestPageEnableSound": "音声をオンにする",
     "GuestPageRecordingNow": "会議は録画されています",
-    "GuestPageTranscribingNow": "会議は文字起こしされています"
+    "GuestPageTranscribingNow": "会議は文字起こしされています",
+    "GuestsAndWaitingRoom": "ゲストと待機室",
+    "GuestInviteCreatedBy": "作成者: {name}",
+    "GuestPageOrganization": "組織: {name}"
   }
 }

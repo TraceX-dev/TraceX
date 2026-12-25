@@ -306,6 +306,7 @@ describe('guest invites', () => {
     const wsClient = withWorkspace(deps, meeting)
     const res = await call(routes.get('/guestInvite/create') as RequestHandler[], generateToken(user, workspace))
     expect(res.statusCode).toBe(404)
+    expect(res.send).toHaveBeenCalledWith({ error: 'meeting-not-available' })
     expect(wsClient.createGuestInvite).not.toHaveBeenCalled()
     expect(deps.recordAudit).not.toHaveBeenCalled()
   })

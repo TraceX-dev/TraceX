@@ -273,6 +273,9 @@
     "GuestPageCameraOff": "Камера выключена",
     "GuestPageEnableSound": "Включить звук",
     "GuestPageRecordingNow": "Идёт запись встречи",
-    "GuestPageTranscribingNow": "Идёт расшифровка встречи"
+    "GuestPageTranscribingNow": "Идёт расшифровка встречи",
+    "GuestsAndWaitingRoom": "Гости и зал ожидания",
+    "GuestInviteCreatedBy": "создал(а) {name}",
+    "GuestPageOrganization": "Организация: {name}"
   }
 }

@@ -21,6 +21,7 @@
   import { createEventDispatcher, onDestroy, onMount } from 'svelte'
 
   import type { GuestMedia } from '../../guest-flow'
+  import { getGuestAvatarName } from '../../guest-list'
   import love from '../../plugin'
   import GuestDevicePopup from './GuestDevicePopup.svelte'
 
@@ -111,7 +112,7 @@
   {#if stream !== null}
     <video bind:this={video} autoplay muted playsinline disablepictureinpicture />
   {:else}
-    <div class="avatar"><Avatar size={'full'} {name} showStatus={false} /></div>
+    <div class="avatar"><Avatar size={'full'} name={getGuestAvatarName(name)} showStatus={false} /></div>
   {/if}
   <div class="states">
     {#if cameraMissing}
@@ -123,7 +124,7 @@
       <span><Label label={love.string.MicPermission} /></span>
     {/if}
   </div>
-  <div class="controls">
+  <div class="controls theme-dark">
     <SplitButton
       size={'large'}
       icon={microphoneOn ? love.icon.MicEnabled : love.icon.MicDisabled}

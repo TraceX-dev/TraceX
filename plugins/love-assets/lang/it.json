@@ -273,6 +273,9 @@
     "GuestPageCameraOff": "La fotocamera è spenta",
     "GuestPageEnableSound": "Attiva audio",
     "GuestPageRecordingNow": "La riunione è in fase di registrazione",
-    "GuestPageTranscribingNow": "La riunione è in fase di trascrizione"
+    "GuestPageTranscribingNow": "La riunione è in fase di trascrizione",
+    "GuestsAndWaitingRoom": "Ospiti e sala d’attesa",
+    "GuestInviteCreatedBy": "creato da {name}",
+    "GuestPageOrganization": "Organizzazione: {name}"
   }
 }

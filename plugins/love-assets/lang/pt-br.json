@@ -275,6 +275,9 @@
     "GuestPageCameraOff": "A câmera está desligada",
     "GuestPageEnableSound": "Ativar som",
     "GuestPageRecordingNow": "A reunião está sendo gravada",
-    "GuestPageTranscribingNow": "A reunião está sendo transcrita"
+    "GuestPageTranscribingNow": "A reunião está sendo transcrita",
+    "GuestsAndWaitingRoom": "Convidados e sala de espera",
+    "GuestInviteCreatedBy": "criado por {name}",
+    "GuestPageOrganization": "Organização: {name}"
   }
 }

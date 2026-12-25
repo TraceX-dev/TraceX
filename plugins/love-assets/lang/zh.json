@@ -273,6 +273,9 @@
     "GuestPageCameraOff": "摄像头已关闭",
     "GuestPageEnableSound": "开启声音",
     "GuestPageRecordingNow": "会议正在录制",
-    "GuestPageTranscribingNow": "会议正在转录"
+    "GuestPageTranscribingNow": "会议正在转录",
+    "GuestsAndWaitingRoom": "访客和等候室",
+    "GuestInviteCreatedBy": "创建者：{name}",
+    "GuestPageOrganization": "组织：{name}"
   }
 }
