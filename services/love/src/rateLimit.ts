@@ -14,7 +14,7 @@
 //
 
 import { createHash } from 'crypto'
-import type { NextFunction, Request, Response } from 'express'
+import rateLimit, { type RateLimitRequestHandler } from 'express-rate-limit'
 
 /** Fixed-window request counter per key, kept in memory of one service instance. */
 export class RateLimiter {
@@ -52,18 +52,22 @@ export class RateLimiter {
  * token is left to the handler to refuse, so it neither takes a place in memory nor spends the limit
  * of a real link. The key is a hash of the token, so the token itself is not kept.
  */
-export function limitByGuestToken (limiter: RateLimiter, isValid: (token: string) => boolean) {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    const token = req.body?.token
-    if (typeof token !== 'string' || !isValid(token)) {
-      next()
-      return
-    }
-    const key = createHash('sha256').update(token).digest('hex')
-    if (!limiter.take(key)) {
-      res.status(429).send({ error: 'Too many requests' })
-      return
-    }
-    next()
-  }
+export function limitByGuestToken (
+  limit: number,
+  windowMs: number,
+  isValid: (token: string) => boolean
+): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    validate: false,
+    skip: (req) => {
+      const token = req.body?.token
+      return typeof token !== 'string' || !isValid(token)
+    },
+    keyGenerator: (req) => createHash('sha256').update(String(req.body?.token)).digest('hex'),
+    message: { error: 'Too many requests' }
+  })
 }

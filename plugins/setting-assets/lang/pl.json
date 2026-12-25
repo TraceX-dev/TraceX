@@ -75,6 +75,8 @@
     "DataTransferred": "Przeniesiono dane między obszarami roboczymi",
     "BackupDownloaded": "Pobrano kopię zapasową",
     "DocumentExported": "Wyeksportowano dokument",
+    "MeetingGuestInviteCreated": "Utworzono zaproszenie gościa na spotkanie",
+    "MeetingGuestInviteRevoked": "Wycofano zaproszenie gościa na spotkanie",
     "ExportFormat": "Format",
     "ObjectType": "Typ obiektu",
     "TransferDirection": "Kierunek",

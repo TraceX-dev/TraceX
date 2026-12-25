@@ -75,6 +75,8 @@
     "DataTransferred": "Данные перенесены между рабочими пространствами",
     "BackupDownloaded": "Резервная копия скачана",
     "DocumentExported": "Документ экспортирован",
+    "MeetingGuestInviteCreated": "Создано гостевое приглашение во встречу",
+    "MeetingGuestInviteRevoked": "Отозвано гостевое приглашение во встречу",
     "ExportFormat": "Формат",
     "ObjectType": "Тип объекта",
     "TransferDirection": "Направление",

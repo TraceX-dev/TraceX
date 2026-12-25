@@ -75,6 +75,8 @@
     "DataTransferred": "Data přenesena mezi pracovními prostory",
     "BackupDownloaded": "Záloha stažena",
     "DocumentExported": "Dokument exportován",
+    "MeetingGuestInviteCreated": "Vytvořena pozvánka hosta na schůzku",
+    "MeetingGuestInviteRevoked": "Odvolána pozvánka hosta na schůzku",
     "ExportFormat": "Formát",
     "ObjectType": "Typ objektu",
     "TransferDirection": "Směr",

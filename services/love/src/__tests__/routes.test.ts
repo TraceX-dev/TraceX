@@ -18,12 +18,16 @@ import {
   readOnlyGuestAccountUuid,
   type AccountUuid,
   type MeasureContext,
+  type Ref,
   type WorkspaceUuid
 } from '@hcengineering/core'
+import { MeetingStatus, type MeetingGuestInvite, type MeetingMinutes } from '@hcengineering/love'
 import { setMetadata } from '@hcengineering/platform'
 import serverToken, { generateToken } from '@hcengineering/server-token'
 import type { Request, RequestHandler, Response } from 'express'
+import { hashInviteSecret, parseInviteToken } from '../guest-invites'
 import { getMemberRateLimitKey, registerMemberRoutes, type MemberRoutesDeps } from '../routes'
+import type { WorkspaceClient } from '../workspaceClient'
 
 jest.mock('../config', () => ({ __esModule: true, default: { Secret: 'secret', ApiKey: 'key', ApiSecret: 'lk' } }))
 jest.mock('../workspaceClient', () => ({ WorkspaceClient: { create: jest.fn() } }))
@@ -31,6 +35,7 @@ jest.mock('../recordings', () => ({}))
 
 const workspace = '6f1e9b2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b' as WorkspaceUuid
 const user = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d' as AccountUuid
+const NOW = Date.UTC(2026, 11, 21, 10)
 
 function response (): Response & { statusCode?: number } {
   const res: any = {}
@@ -60,6 +65,8 @@ function setup (
     transcriptionEnabled: true,
     projectKey: 'test',
     agents: [],
+    recordAudit: jest.fn(async () => {}),
+    now: () => NOW,
     requestsPerMinute,
     getLoginInfo: jest.fn(async () => ({
       account: user,
@@ -80,8 +87,12 @@ function setup (
   return { routes, deps }
 }
 
-async function call (handlers: RequestHandler[], token: string): Promise<Response & { statusCode?: number }> {
-  const req = { headers: { authorization: `Bearer ${token}` }, body: { meetingId: 'meeting' } } as unknown as Request
+async function call (
+  handlers: RequestHandler[],
+  token: string,
+  body: Record<string, unknown> = { meetingId: 'meeting' }
+): Promise<Response & { statusCode?: number }> {
+  const req = { headers: { authorization: `Bearer ${token}` }, body } as unknown as Request
   const res = response()
   for (const handler of handlers) {
     let passed = false
@@ -101,9 +112,19 @@ function expectUntouched (deps: MemberRoutesDeps): void {
   expect(deps.recordingProcessor.stopRecording).not.toHaveBeenCalled()
   expect(deps.eventProducer.send).not.toHaveBeenCalled()
   expect(deps.guestManager.createGuestToken).not.toHaveBeenCalled()
+  expect(deps.recordAudit).not.toHaveBeenCalled()
 }
 
-const paths = ['/getToken', '/guestToken', '/startRecord', '/stopRecord', '/transcription', '/language']
+const paths = [
+  '/getToken',
+  '/guestToken',
+  '/startRecord',
+  '/stopRecord',
+  '/transcription',
+  '/language',
+  '/guestInvite/create',
+  '/guestInvite/revoke'
+]
 
 describe('member routes', () => {
   beforeAll(() => {
@@ -200,5 +221,124 @@ describe('getMemberRateLimitKey', () => {
   it('puts requests without a valid token under shared keys', () => {
     expect(getMemberRateLimitKey(headers())).toBe('no-token')
     expect(getMemberRateLimitKey(headers(generateToken(user, workspace, undefined, 'other')))).toBe('invalid-token')
+  })
+})
+
+describe('guest invites', () => {
+  const meetingId = 'meeting' as Ref<MeetingMinutes>
+  const inviteId = '0123456789abcdef01234567' as Ref<MeetingGuestInvite>
+
+  beforeAll(() => {
+    setMetadata(serverToken.metadata.Secret, 'secret')
+  })
+
+  function withWorkspace (
+    deps: MemberRoutesDeps,
+    meeting: Partial<MeetingMinutes> | undefined,
+    invite?: Partial<MeetingGuestInvite>,
+    activeInvites = 0
+  ): Pick<WorkspaceClient, 'createGuestInvite' | 'revokeGuestInvite' | 'countActiveGuestInvites'> {
+    const wsClient: Pick<
+      WorkspaceClient,
+      'findMeetingById' | 'createGuestInvite' | 'findGuestInvite' | 'revokeGuestInvite' | 'countActiveGuestInvites'
+    > = {
+      findMeetingById: jest.fn(async () => meeting as MeetingMinutes | undefined),
+      countActiveGuestInvites: jest.fn(async () => activeInvites),
+      createGuestInvite: jest.fn(async () => inviteId),
+      findGuestInvite: jest.fn(async () => invite as MeetingGuestInvite | undefined),
+      revokeGuestInvite: jest.fn(async () => {})
+    }
+    ;(deps.getWorkspaceClient as jest.Mock).mockResolvedValue(wsClient)
+    return wsClient
+  }
+
+  it('creates an invite, keeps only the hash of its secret and returns the token once', async () => {
+    const { routes, deps } = setup(AccountRole.User)
+    const wsClient = withWorkspace(deps, { _id: meetingId, status: MeetingStatus.Active })
+    const res = await call(routes.get('/guestInvite/create') as RequestHandler[], generateToken(user, workspace))
+
+    const sent = (res.send as jest.Mock).mock.calls[0][0]
+    const token = parseInviteToken(sent.token)
+    expect(token).toEqual({ workspace, inviteId, secret: expect.any(String) })
+    const stored = (wsClient.createGuestInvite as jest.Mock).mock.calls[0][1]
+    expect(stored).toEqual({
+      kind: 'shared',
+      secretHash: hashInviteSecret(token?.secret ?? ''),
+      expiresOn: sent.expiresOn,
+      issuedBy: user
+    })
+    expect(JSON.stringify(stored)).not.toContain(token?.secret)
+    expect(deps.recordAudit).toHaveBeenCalledWith(
+      deps.ctx,
+      expect.objectContaining({ event: 'meeting.guest.invite.create', actorAccountUuid: user, targetId: meetingId })
+    )
+  })
+
+  it('refuses a new invite when the meeting has the most active invites', async () => {
+    const { routes, deps } = setup(AccountRole.User)
+    const wsClient = withWorkspace(deps, { _id: meetingId, status: MeetingStatus.Active }, undefined, 20)
+    const res = await call(routes.get('/guestInvite/create') as RequestHandler[], generateToken(user, workspace))
+    expect(res.statusCode).toBe(409)
+    expect(wsClient.countActiveGuestInvites).toHaveBeenCalledWith(meetingId, NOW)
+    expect(wsClient.createGuestInvite).not.toHaveBeenCalled()
+    expect(deps.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a finished meeting', { _id: meetingId, status: MeetingStatus.Finished }],
+    ['an unknown meeting', undefined]
+  ])('refuses to create an invite for %s', async (_name, meeting) => {
+    const { routes, deps } = setup(AccountRole.User)
+    const wsClient = withWorkspace(deps, meeting)
+    const res = await call(routes.get('/guestInvite/create') as RequestHandler[], generateToken(user, workspace))
+    expect(res.statusCode).toBe(404)
+    expect(wsClient.createGuestInvite).not.toHaveBeenCalled()
+    expect(deps.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('revokes an invite of the meeting once', async () => {
+    const { routes, deps } = setup(AccountRole.User)
+    const wsClient = withWorkspace(deps, undefined, { _id: inviteId, attachedTo: meetingId })
+    const handler = routes.get('/guestInvite/revoke') as RequestHandler[]
+    const res = await call(handler, generateToken(user, workspace), { meetingId, inviteId })
+    expect(res.statusCode).toBeUndefined()
+    expect(wsClient.revokeGuestInvite).toHaveBeenCalledWith(expect.objectContaining({ _id: inviteId }), user, NOW)
+    expect(deps.recordAudit).toHaveBeenCalledWith(
+      deps.ctx,
+      expect.objectContaining({ event: 'meeting.guest.invite.revoke', inviteId })
+    )
+  })
+
+  it('does not revoke an invite again', async () => {
+    const { routes, deps } = setup(AccountRole.User)
+    const wsClient = withWorkspace(deps, undefined, { _id: inviteId, attachedTo: meetingId, revokedOn: NOW - 1 })
+    const res = await call(routes.get('/guestInvite/revoke') as RequestHandler[], generateToken(user, workspace), {
+      meetingId,
+      inviteId
+    })
+    expect(res.statusCode).toBeUndefined()
+    expect(wsClient.revokeGuestInvite).not.toHaveBeenCalled()
+    expect(deps.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an invite of another meeting', { _id: inviteId, attachedTo: 'other' as Ref<MeetingMinutes> }, 404],
+    ['an unknown invite', undefined, 404]
+  ])('refuses to revoke %s', async (_name, invite, status) => {
+    const { routes, deps } = setup(AccountRole.User)
+    const wsClient = withWorkspace(deps, undefined, invite)
+    const res = await call(routes.get('/guestInvite/revoke') as RequestHandler[], generateToken(user, workspace), {
+      meetingId,
+      inviteId
+    })
+    expect(res.statusCode).toBe(status)
+    expect(wsClient.revokeGuestInvite).not.toHaveBeenCalled()
+  })
+
+  it('needs the invite to revoke', async () => {
+    const { routes, deps } = setup(AccountRole.User)
+    withWorkspace(deps, undefined)
+    const res = await call(routes.get('/guestInvite/revoke') as RequestHandler[], generateToken(user, workspace))
+    expect(res.statusCode).toBe(400)
   })
 })

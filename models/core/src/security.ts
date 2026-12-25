@@ -277,6 +277,7 @@ export class TTxAccessLevel extends TClass implements TxAccessLevel {
   ownerUpdateAttributes?: string[]
   ownerRemove?: boolean
   guestReaderUpdateAttributes?: string[]
+  systemOnly?: boolean
 }
 
 @Model(core.class.ModulePermissionGroup, core.class.Doc, DOMAIN_MODEL)

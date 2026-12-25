@@ -41,6 +41,7 @@ import core, {
   type Relation,
   type SessionData,
   type Space,
+  systemAccountUuid,
   type Tx,
   type TxApplyIf,
   type TxCreateDoc,
@@ -125,6 +126,7 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
 
   async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
     const account = ctx.contextData.account
+    this.checkSystemOnly(ctx, account, txes)
     if (hasAccountRole(account, AccountRole.User)) {
       this.invalidateCacheIfNeeded(txes)
       return await this.provideTx(ctx, txes)
@@ -143,6 +145,24 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
     }
 
     return await this.provideTx(ctx, txes)
+  }
+
+  private checkSystemOnly (ctx: MeasureContext, account: Account, txes: Tx[]): void {
+    if (account.uuid === systemAccountUuid) return
+    const h = this.context.hierarchy
+    for (const tx of txes) {
+      if (tx._class === core.class.TxApplyIf) {
+        this.checkSystemOnly(ctx, account, (tx as TxApplyIf).txes)
+        continue
+      }
+      if (!TxProcessor.isExtendsCUD(tx._class)) continue
+      const objectClass = (tx as TxCUD<Doc>).objectClass
+      if (!h.hasClass(objectClass)) continue
+      if (h.classHierarchyMixin(objectClass, core.mixin.TxAccessLevel)?.systemOnly === true) {
+        this.logForbiddenTx(ctx, account, tx, 'system-only-class')
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      }
+    }
   }
 
   private async processTx (ctx: MeasureContext<SessionData>, tx: Tx, scope: GuestTxScope): Promise<void> {

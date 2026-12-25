@@ -91,14 +91,18 @@ export class VacanciesPage extends CommonRecruitingPage {
     await this.vacancyRow(vacancyId).click()
   }
 
-  async createApplicationVacencies (assigneeName: string): Promise<void> {
+  async createApplicationVacencies (talentName: string): Promise<void> {
+    const search = talentName.split(' ').pop() ?? talentName
     await this.applicationButton().click()
     await this.talentSelector().click()
-    await this.selectAssignee(this.page, assigneeName)
+    await this.selectPopupInput().fill(search)
+    // Other tests add people with random names to sanity-ws, so wait for the filtering, not for a single result
+    await expect(this.selectPopupListItemFirst().filter({ hasNotText: search })).toHaveCount(0)
+    await this.selectPopupListItem(talentName).click()
     await this.createButton().click()
     await this.page.waitForSelector('form.antiCard', { state: 'detached' })
     await expect(this.page.locator('text=APP-').first()).toBeVisible()
-    await expect(this.page.locator(`text=P. ${assigneeName}`).first()).toBeVisible()
+    await expect(this.page.locator(`text=${talentName}`).first()).toBeVisible()
   }
 
   async navigateToSoftwareEngineerVacancies (): Promise<void> {
