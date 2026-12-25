@@ -308,7 +308,7 @@
     "AccessControl": "アクセス管理",
     "SpaceRoles": "スペースのロール",
     "AccessControlSpacesHint": "アクティブなスペース、メンバーシップ、自動参加を一か所で管理します。",
-    "UserGroupsHint": "グループは、紐付けられたすべてのスペースへのアクセスをメンバーに付与します。グループとスペースの紐付けは「スペース」タブで行います。",
+    "UserGroupsHint": "グループは、紐付けられたすべてのスペースへのアクセスをメンバーに付与します。グループとスペースの紐付けは、ここまたは「スペース」タブで行います。",
     "NewUserGroup": "新しいグループ名",
     "CreateUserGroupTitle": "新しいユーザーグループ",
     "CreateUserGroupDescription": "グループのメンバーは、紐付けたすべてのスペースにアクセスできます。",
