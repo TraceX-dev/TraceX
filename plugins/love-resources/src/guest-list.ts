@@ -14,11 +14,7 @@
 //
 
 import { concatLink, type Ref, type Timestamp } from '@hcengineering/core'
-import {
-  parseGuestIdentity,
-  type MeetingGuest,
-  type MeetingGuestInvite
-} from '@hcengineering/love'
+import { parseGuestIdentity, type MeetingGuest, type MeetingGuestInvite } from '@hcengineering/love'
 
 /** A guest without an account who is in the room now. */
 export interface RoomGuest {
@@ -75,4 +71,19 @@ export function countInviteVisits (
 /** The token goes to the fragment of the link, which browsers do not send to servers. */
 export function buildGuestInviteLink (front: string, token: string): string {
   return concatLink(front, `/meetings#i=${token}`)
+}
+
+/** Local time of the start of a meeting, with the date when it is not today. */
+export function formatStartTime (start: Timestamp, now: Timestamp, language: string): string {
+  const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
+  const isToday = new Date(start).toDateString() === new Date(now).toDateString()
+  const options: Intl.DateTimeFormatOptions = isToday ? time : { day: 'numeric', month: 'long', ...time }
+  return new Intl.DateTimeFormat(language, options).format(start)
+}
+
+/** Minutes until a meeting that starts within an hour, undefined otherwise. */
+export function getMinutesLeft (start: Timestamp | undefined, now: Timestamp): number | undefined {
+  if (start === undefined) return undefined
+  const minutes = Math.ceil((start - now) / (60 * 1000))
+  return minutes > 0 && minutes <= 60 ? minutes : undefined
 }

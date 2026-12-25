@@ -94,7 +94,13 @@ export class LiveKitClient {
     await this.liveKitRoom.prepareConnection(wsUrl, token)
   }
 
-  async connect (wsURL: string, token: string, withVideo: boolean): Promise<void> {
+  /** Connect to a room; `devices` says what to turn on at once instead of the preferences of the user. */
+  async connect (
+    wsURL: string,
+    token: string,
+    withVideo: boolean,
+    devices?: { camera: boolean, microphone: boolean }
+  ): Promise<void> {
     console.log('[LiveKitClient.connect] Starting connection', {
       wsURL,
       withVideo,
@@ -123,8 +129,13 @@ export class LiveKitClient {
       const setupMediaSession = async (): Promise<void> => {
         this.currentMediaSession = await useMedia({
           state: {
-            camera: this.currentSessionSupportsVideo ? { enabled: $myPreferences?.camEnabled ?? true } : undefined,
-            microphone: { enabled: $myPreferences?.micEnabled ?? this.liveKitRoom.remoteParticipants.size < 16 }
+            camera: this.currentSessionSupportsVideo
+              ? { enabled: devices?.camera ?? $myPreferences?.camEnabled ?? true }
+              : undefined,
+            microphone: {
+              enabled:
+                devices?.microphone ?? $myPreferences?.micEnabled ?? this.liveKitRoom.remoteParticipants.size < 16
+            }
           },
           autoDestroy: false
         })

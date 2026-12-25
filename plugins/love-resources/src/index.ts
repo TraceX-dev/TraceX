@@ -1,6 +1,7 @@
 import { getMetadata, type Resources } from '@hcengineering/platform'
 import aiBot from '@hcengineering/ai-bot'
 import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
+import type { MeetingMinutes } from '@hcengineering/love'
 
 import ControlExt from './components/meeting/ControlExt.svelte'
 import InvitesExt from './components/meeting/invites/InvitesExt.svelte'
@@ -33,10 +34,9 @@ import MeetingScheduleData from './components/MeetingScheduleData.svelte'
 import EditMeetingScheduleData from './components/EditMeetingScheduleData.svelte'
 import InviteEmployeeButton from './components/meeting/invites/InviteEmployeeButton.svelte'
 import PendingRecordingPresenter from './components/PendingRecordingPresenter.svelte'
-import GuestMeetingApp from './components/guest/GuestMeetingApp.svelte'
+import GuestPage from './components/guest/GuestPage.svelte'
 
 import {
-  copyGuestLink,
   createMeeting,
   createMeetingSchedule,
   showRoomSettings,
@@ -46,6 +46,7 @@ import {
   queryMeetingMinutes,
   getUserMeetingInviteTitle
 } from './utils'
+import { showGuestInvites } from './guests'
 import { toggleMicState, toggleCamState } from '@hcengineering/media-resources'
 
 function canShowRoomSettings (): boolean | undefined {
@@ -57,8 +58,12 @@ function canShowRoomSettings (): boolean | undefined {
   return url !== ''
 }
 
-function canCopyGuestLink (): boolean {
+function canInviteExternalParticipants (): boolean {
   return hasAccountRole(getCurrentAccount(), AccountRole.User)
+}
+
+async function showInvites (meeting: MeetingMinutes): Promise<void> {
+  showGuestInvites(meeting)
 }
 
 export { setCustomCreateScreenTracks } from './utils'
@@ -96,13 +101,13 @@ export default async (): Promise<Resources> => ({
     EditMeetingScheduleData,
     InviteEmployeeButton,
     PendingRecordingPresenter,
-    GuestMeetingApp
+    GuestMeetingApp: GuestPage
   },
   function: {
     CreateMeeting: createMeeting,
     CreateMeetingSchedule: createMeetingSchedule,
     CanShowRoomSettings: canShowRoomSettings,
-    CanCopyGuestLink: canCopyGuestLink,
+    CanInviteExternalParticipants: canInviteExternalParticipants,
     MeetingMinutesTitleProvider: getMeetingMinutesTitle,
     UserMeetingInviteTitleProvider: getUserMeetingInviteTitle
   },
@@ -112,7 +117,7 @@ export default async (): Promise<Resources> => ({
     StartTranscribing: startTranscription,
     StopTranscribing: stopTranscription,
     ShowRoomSettings: showRoomSettings,
-    CopyGuestLink: copyGuestLink
+    InviteExternalParticipants: showInvites
   },
   completion: {
     MeetingMinutesQuery: queryMeetingMinutes

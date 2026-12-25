@@ -161,9 +161,7 @@ export class LoveClient {
   }
 
   /** Create an invite for guests; the token is returned only here. */
-  async createGuestInvite (
-    meeting: Ref<MeetingMinutes>
-  ): Promise<{ inviteId: Ref<MeetingGuestInvite>, token: string }> {
+  async createGuestInvite (meeting: Ref<MeetingMinutes>): Promise<{ inviteId: Ref<MeetingGuestInvite>, token: string }> {
     return await this.post('/guestInvite/create', meeting)
   }
 

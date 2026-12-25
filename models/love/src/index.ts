@@ -675,13 +675,13 @@ export function createModel (builder: Builder): void {
   )
 
   createAction(builder, {
-    action: love.actionImpl.CopyGuestLink,
-    label: love.string.CopyGuestLink,
-    icon: view.icon.Copy,
+    action: love.actionImpl.InviteExternalParticipants,
+    label: love.string.InviteExternalParticipants,
+    icon: love.icon.Invite,
     category: love.category.Office,
     input: 'focus',
     target: love.class.MeetingMinutes,
-    visibilityTester: love.function.CanCopyGuestLink,
+    visibilityTester: love.function.CanInviteExternalParticipants,
     context: {
       mode: 'context'
     }

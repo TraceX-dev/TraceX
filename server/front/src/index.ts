@@ -40,6 +40,7 @@ import sharp, { type Sharp } from 'sharp'
 import { getClient as getAccountClient } from '@hcengineering/account-client'
 import { preConditions } from './utils'
 import { registerFormsRoutes } from './forms'
+import { getSecurityHeaders } from './security-headers'
 
 import fs, { createReadStream, mkdtempSync } from 'fs'
 import { rm, writeFile } from 'fs/promises'
@@ -347,11 +348,8 @@ export function start (
 
   app.use(morgan(safeHttpLogFormat, { stream: myStream }))
 
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff')
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN')
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-    res.setHeader('Permissions-Policy', 'accelerometer=(), geolocation=(), gyroscope=(), payment=(), usb=()')
+  app.use((req, res, next) => {
+    res.set(getSecurityHeaders(req.path, req.query))
     next()
   })
 

@@ -35,12 +35,7 @@ import {
   type UserMeetingInvite
 } from '@hcengineering/love'
 import { getEmbeddedLabel, getMetadata, translate, type IntlString } from '@hcengineering/platform'
-import presentation, {
-  copyTextToClipboard,
-  type DocCreatePhase,
-  getClient,
-  type ObjectSearchResult
-} from '@hcengineering/presentation'
+import presentation, { type DocCreatePhase, getClient, type ObjectSearchResult } from '@hcengineering/presentation'
 import { closePanel, getCurrentLocation, navigate, panelstore, showPopup } from '@hcengineering/ui'
 import { getCurrentLanguage } from '@hcengineering/theme'
 import view from '@hcengineering/view'
@@ -518,13 +513,6 @@ export async function showRoomSettings (room?: Room): Promise<void> {
   if (room === undefined) return
 
   showPopup(RoomSettingsPopup, { room }, 'top')
-}
-
-export async function copyGuestLink (mm: MeetingMinutes): Promise<void> {
-  if (mm === undefined) return
-
-  // Pass a Promise so ClipboardItem is created synchronously within the user gesture (Safari)
-  await copyTextToClipboard(getMeetingGuestLink(mm))
 }
 
 async function getMeetingGuestLink (mm: MeetingMinutes): Promise<string> {

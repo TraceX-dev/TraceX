@@ -38,6 +38,8 @@
 
   import { lk, liveKitClient } from '../../utils'
   import { formatName } from '@hcengineering/contact'
+  import { parseGuestIdentity } from '@hcengineering/love'
+  import GuestBadge from '../meeting/guests/GuestBadge.svelte'
 
   export let _id: string
   export let participant: Participant | undefined = undefined
@@ -240,6 +242,7 @@
   })
 
   $: userName = participant?.name ?? participant?.identity ?? ''
+  $: isGuest = parseGuestIdentity(_id) !== undefined
 </script>
 
 <div id={_id} class="parent" class:speach={isSpeaking}>
@@ -258,7 +261,10 @@
     {#if microphoneMuted}
       <MicDisabled fill={'var(--bg-negative-default)'} size={'small'} />
     {/if}
-    <span class="overflow-label">{formatName(userName)}</span>
+    <span class="overflow-label">{isGuest ? userName : formatName(userName)}</span>
+    {#if isGuest}
+      <GuestBadge />
+    {/if}
   </div>
 
   {#each reactions as reaction (reaction.id)}
@@ -345,6 +351,7 @@
       background: rgba(0, 0, 0, 0.45);
       border-radius: 0.375rem;
       .overflow-label {
+        min-width: 0;
         max-width: 10rem;
         white-space: nowrap;
         overflow: hidden;
