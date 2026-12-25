@@ -156,7 +156,8 @@ export function startHttpServer (
     })
     res.end(
       JSON.stringify({
-        version: process.env.MODEL_VERSION
+        version: process.env.MODEL_VERSION,
+        serverVersion: process.env.VERSION
       })
     )
   })

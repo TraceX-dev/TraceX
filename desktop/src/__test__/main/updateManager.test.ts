@@ -123,6 +123,52 @@ describe('updateManager', () => {
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
   })
 
+  it('does not reconfigure the same feed when the renderer is loaded again', async () => {
+    manager.start({ url: 'u', channel: 'c' })
+    await flush()
+    manager.start({ url: 'u', channel: 'c' })
+    expect(autoUpdater.setFeedURL).toHaveBeenCalledTimes(1)
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2)
+
+    await flush()
+    manager.start({ url: 'u', channel: 'other' })
+    expect(autoUpdater.setFeedURL).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a parallel check', async () => {
+    manager.start({ url: 'u', channel: 'c' })
+    manager.start({ url: 'u', channel: 'c' })
+    manager.requestCheck()
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks again on request until the update is published', async () => {
+    manager.requestCheck()
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+
+    manager.start({ url: 'u', channel: 'c' })
+    autoUpdater.emit('update-not-available', {})
+    await flush()
+    manager.requestCheck()
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2)
+
+    available()
+    await flush()
+    manager.requestCheck()
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not bypass the retry backoff on request', async () => {
+    manager.start({ url: 'u', channel: 'c' })
+    await flush()
+    autoUpdater.emit('error', new Error('network'))
+    manager.requestCheck()
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
+
+    jest.advanceTimersByTime(10_000)
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(2)
+  })
+
   it('starts the download, resets progress to 0 and shows the dialog once', () => {
     available()
     available()

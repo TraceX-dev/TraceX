@@ -19,6 +19,8 @@ import presentation, {
   refreshClient,
   setClient,
   setPresentationCookie,
+  startVersionSync,
+  getUpdateCheckHandler,
   upgradeDownloadProgress
 } from '@hcengineering/presentation'
 import { desktopPlatform, getCurrentLocation } from '@hcengineering/ui'
@@ -30,6 +32,7 @@ export const invalidError = writable<boolean>(false)
 const versionStorageKey = 'last_server_version'
 
 let _token: string | undefined
+let stopVersionSync: (() => void) | undefined
 let _client: Client | undefined
 let _clientSet: boolean = false
 
@@ -89,6 +92,7 @@ export async function connect (title: string): Promise<Client | undefined> {
     return _client
   }
   _token = exchangedToken
+  stopVersionSync?.()
 
   let version: Version | undefined
   const clientFactory = await getResource(client.function.GetClient)
@@ -101,6 +105,22 @@ export async function connect (title: string): Promise<Client | undefined> {
         frontVersion !== undefined &&
         frontVersion !== serverVersion
       ) {
+        const requestUpdateCheck = getUpdateCheckHandler()
+        if (requestUpdateCheck !== undefined) {
+          versionError.set(`Front version ${frontVersion} is not in sync with server version ${serverVersion}`)
+          stopVersionSync?.()
+          stopVersionSync = startVersionSync({
+            endpoint: workspaceLoginInfo.endpoint,
+            frontUrl: getMetadata(presentation.metadata.FrontUrl) ?? '',
+            frontVersion,
+            requestUpdateCheck,
+            onMatch: () => {
+              location.reload()
+            }
+          })
+          return false
+        }
+
         const reloaded = localStorage.getItem(`versionUpgrade:s${serverVersion}:f${frontVersion}`)
         const isUpgrading = get(upgradeDownloadProgress) >= 0
 

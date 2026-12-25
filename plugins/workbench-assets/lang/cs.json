@@ -24,6 +24,7 @@
     "OpenInNewTab": "Otevřít na nové kartě",
     "NewVersionAvailable": "Je k dispozici nová verze",
     "PleaseUpdate": "Aktualizujte prosím",
+    "WaitingForUpdate": "Verze serveru je {serverVersion}, verze aplikace je {frontVersion}. Čekáme na aktualizaci...",
     "ServerUnderMaintenance": "Příprava pracovního prostoru na novou verzi...",
     "WorkspaceCreating": "Vytváření probíhá...",
     "AccessDenied": "Objekt neexistuje nebo k němu nemáte oprávnění.",
