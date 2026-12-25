@@ -745,6 +745,8 @@ export interface TxAccessLevel extends Class<Doc> {
   ownerAttribute?: string
   ownerUpdateAttributes?: string[]
   ownerRemove?: boolean
+  /** Attributes a guest may update on any document it can read, whoever created it. */
+  guestReaderUpdateAttributes?: string[]
 }
 
 /**

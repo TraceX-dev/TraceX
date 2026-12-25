@@ -761,11 +761,31 @@ export class GuestPermissionsMiddleware extends BaseMiddleware implements Middle
     return (doc as unknown as Record<string, unknown>)[ownerAttribute] === account.uuid
   }
 
+  /**
+   * An update of attributes open to every guest who can read the document. Reading is checked here:
+   * neither the space security nor this middleware verifies access to the space of an updated document.
+   */
+  private async isGuestReaderUpdate (
+    ctx: MeasureContext,
+    tx: TxCUD<Doc>,
+    account: Account,
+    accessLevel: TxAccessLevel
+  ): Promise<boolean> {
+    const allowed = accessLevel.guestReaderUpdateAttributes
+    if (allowed === undefined || tx._class !== core.class.TxUpdateDoc) return false
+    const updated = getUpdatedAttributes((tx as TxUpdateDoc<Doc>).operations as Record<string, unknown>)
+    if (updated === undefined || !Array.from(updated).every((attribute) => allowed.includes(attribute))) return false
+    const doc = await this.findDoc(ctx, tx.objectClass, tx.objectId)
+    if (doc === undefined || doc.space !== tx.objectSpace) return false
+    return await this.canGuestRead(ctx, doc, account)
+  }
+
   private async hasMixinAccessLevel (ctx: MeasureContext, tx: TxCUD<Doc>, account: Account): Promise<boolean> {
     const h = this.context.hierarchy
     const accessLevelMixin = h.classHierarchyMixin(tx.objectClass, core.mixin.TxAccessLevel)
     if (accessLevelMixin === undefined) return false
     if (await this.isOwnerAccessTx(ctx, tx, account, accessLevelMixin)) return true
+    if (await this.isGuestReaderUpdate(ctx, tx, account, accessLevelMixin)) return true
     if (tx._class === core.class.TxCreateDoc) {
       return (
         accessLevelMixin.createAccessLevel !== undefined && hasAccountRole(account, accessLevelMixin.createAccessLevel)
