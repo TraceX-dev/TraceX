@@ -10,6 +10,7 @@
     TrackPublication
   } from 'livekit-client'
   import { onDestroy, onMount } from 'svelte'
+  import { subscribeToGuestRequests } from '../guests'
   import { subscribeToIncomingInvites, unsubscribeFromIncomingInvites } from '../invites'
   import { lkIsConnecting, lkReconnected, lkSessionConnected } from '../liveKitClient'
   import love from '../plugin'
@@ -621,6 +622,7 @@
   }
 
   let unsubReconnect: (() => void) | undefined
+  let unsubGuestRequests: (() => void) | undefined
 
   onMount(async () => {
     console.log('[WorkbenchExtension.onMount] Mounting WorkbenchExtension', {
@@ -638,6 +640,7 @@
 
     // Subscribe to incoming meeting invites
     subscribeToIncomingInvites()
+    unsubGuestRequests = subscribeToGuestRequests()
 
     // Attach existing audio tracks
     attachExistingAudioTracks()
@@ -674,6 +677,7 @@
     lk.off(RoomEvent.TrackUnmuted, handleTrackUnmuted)
     lk.off(RoomEvent.AudioPlaybackStatusChanged, handleAudioPlaybackStatusChanged)
     unsubReconnect?.()
+    unsubGuestRequests?.()
     stopSafariAudioHealthCheck()
     // Cleanup all audio analysers
     for (const trackSid of [...audioAnalysers.keys()]) {

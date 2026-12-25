@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -28,8 +29,10 @@
     infos,
     currentMeetingMinutes
   } from '../stores'
+  import { roomGuests } from '../guests'
   import { isFullScreen, lk } from '../utils'
   import ControlBar from './meeting/ControlBar.svelte'
+  import ExternalParticipants from './meeting/guests/ExternalParticipants.svelte'
   import ParticipantsListView from './meeting/ParticipantsListView.svelte'
   import ScreenSharingView from './meeting/ScreenSharingView.svelte'
   import SpeakingWhileMutedIndicator from './meeting/SpeakingWhileMutedIndicator.svelte'
@@ -163,7 +166,7 @@
 
   $: if (((document.fullscreenElement && !$isFullScreen) || $isFullScreen) && roomEl) checkFullscreen()
   $: updateStyle(
-    $infos.filter((it) => it.meeting === $currentMeetingMinutes?._id).length ?? lk.numParticipants,
+    $infos.filter((it) => it.meeting === $currentMeetingMinutes?._id).length + $roomGuests.length,
     withScreenSharing
   )
 </script>
@@ -177,6 +180,7 @@
   {:else if loading}
     <Loading />
   {/if}
+  <ExternalParticipants />
   <div
     class="room-container"
     class:sharing={withScreenSharing}

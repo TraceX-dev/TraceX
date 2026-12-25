@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -37,10 +38,12 @@
   } from 'livekit-client'
   import BadConnection from '../icons/BadConnection.svelte'
   import { lk } from '../../utils'
+  import GuestBadge from './guests/GuestBadge.svelte'
   import Reaction from './Reaction.svelte'
 
   export let _id: string
   export let participant: Participant | undefined = undefined
+  export let isGuest: boolean = false
 
   let parent: HTMLDivElement
   let mirror: boolean
@@ -53,7 +56,7 @@
   let isSpeaking: boolean = false
   let isBadConnection: boolean = false
 
-  $: personByRefStore = getPersonByPersonRefStore([_id as Ref<Person>])
+  $: personByRefStore = getPersonByPersonRefStore(isGuest ? [] : [_id as Ref<Person>])
   $: user = $personByRefStore?.get(_id as Ref<Person>)
   $: userName = (user !== undefined ? user.name : activeParticipant?.name) ?? ''
 
@@ -230,7 +233,8 @@
     {#if participant === undefined}<Loading size={'small'} shrink />{/if}
     {#if isBadConnection}<BadConnection fill={'var(--bg-negative-default)'} size={'small'} />{/if}
     {#if microphoneMuted}<MicDisabled fill={'var(--bg-negative-default)'} size={'small'} />{/if}
-    <span class="overflow-label">{formatName(userName)}</span>
+    <span class="overflow-label">{isGuest ? userName : formatName(userName)}</span>
+    {#if isGuest}<GuestBadge />{/if}
   </div>
   {#each reactions as reaction (reaction.id)}
     <Reaction

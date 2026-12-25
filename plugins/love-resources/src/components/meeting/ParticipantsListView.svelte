@@ -8,7 +8,9 @@
   import { Ref } from '@hcengineering/core'
   import { Person } from '@hcengineering/contact'
   import { getPersonRefByPersonIdCb } from '@hcengineering/contact-resources'
-  import { Room as TypeRoom, MeetingMinutes, ParticipantInfo, Room } from '@hcengineering/love'
+  import { getGuestIdentity, Room as TypeRoom, MeetingMinutes, ParticipantInfo, Room } from '@hcengineering/love'
+  import { roomGuests } from '../../guests'
+  import type { RoomGuest } from '../../guest-list'
 
   export let room: Ref<TypeRoom>
 
@@ -16,6 +18,7 @@
     _id: string
     participant: Participant
     isAgent: boolean
+    isGuest: boolean
   }
 
   let aiPersonRef: Ref<Person> | undefined
@@ -60,7 +63,8 @@
     const value: ParticipantData = {
       _id: participant.identity,
       participant,
-      isAgent: participant.isAgent
+      isAgent: participant.isAgent,
+      isGuest: false
     }
     lkitParticipants.set(participant.identity as Ref<Person>, value)
     lkitParticipants = lkitParticipants
@@ -75,7 +79,8 @@
     data: ParticipantInfo[],
     currentMeeting: MeetingMinutes | undefined,
     room: Ref<Room>,
-    participantData: Map<Ref<Person>, ParticipantData>
+    participantData: Map<Ref<Person>, ParticipantData>,
+    guests: RoomGuest[]
   ): void {
     const _participants: ParticipantData[] = []
     for (const info of data.filter((it) => it.meeting === currentMeeting?._id)) {
@@ -86,14 +91,21 @@
       const value: ParticipantData = {
         _id: info.person,
         participant: participant.participant,
-        isAgent: info.person === aiPersonRef
+        isAgent: info.person === aiPersonRef,
+        isGuest: false
       }
       _participants.push(value)
+    }
+    for (const guest of guests) {
+      const _id = getGuestIdentity(guest._id)
+      const participant = lk.remoteParticipants.get(_id)
+      if (participant === undefined) continue
+      _participants.push({ _id, participant, isAgent: false, isGuest: true })
     }
     participants = _participants
   }
 
-  $: updateParticipants($infos, $currentMeetingMinutes, room, lkitParticipants)
+  $: updateParticipants($infos, $currentMeetingMinutes, room, lkitParticipants, $roomGuests)
 </script>
 
 {#each participants as participant (participant._id)}

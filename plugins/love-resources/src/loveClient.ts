@@ -1,5 +1,11 @@
-import { concatLink } from '@hcengineering/core'
-import love, { RecordingState, type MeetingMinutes, type Room } from '@hcengineering/love'
+import { concatLink, type Ref } from '@hcengineering/core'
+import love, {
+  RecordingState,
+  type MeetingGuest,
+  type MeetingGuestInvite,
+  type MeetingMinutes,
+  type Room
+} from '@hcengineering/love'
 import { getMetadata } from '@hcengineering/platform'
 import { getPlatformToken } from './utils'
 import { getCurrentEmployee } from '@hcengineering/contact'
@@ -10,6 +16,16 @@ import { get } from 'svelte/store'
 
 export function getLoveClient (): LoveClient {
   return new LoveClient()
+}
+
+/** A refusal of the love service; `code` tells the reason when the service gives one. */
+export class LoveServiceError extends Error {
+  constructor (
+    readonly status: number,
+    readonly code?: string
+  ) {
+    super(`Love service refused: ${status} ${code ?? ''}`)
+  }
 }
 
 export class LoveClient {
@@ -142,5 +158,63 @@ export class LoveClient {
 
     const data = await res.json()
     return data?.token ?? data
+  }
+
+  /** Create an invite for guests; the token is returned only here. */
+  async createGuestInvite (
+    meeting: Ref<MeetingMinutes>
+  ): Promise<{ inviteId: Ref<MeetingGuestInvite>, token: string }> {
+    return await this.post('/guestInvite/create', meeting)
+  }
+
+  async revokeGuestInvite (meeting: Ref<MeetingMinutes>, inviteId: Ref<MeetingGuestInvite>): Promise<void> {
+    await this.post('/guestInvite/revoke', meeting, { inviteId })
+  }
+
+  async admitGuest (meeting: Ref<MeetingMinutes>, guestId: Ref<MeetingGuest>): Promise<void> {
+    await this.post('/guest/admit', meeting, { guestId })
+  }
+
+  /** Admit everybody who waits, while there are free places. */
+  async admitAllGuests (meeting: Ref<MeetingMinutes>): Promise<void> {
+    await this.post('/guest/admit', meeting, { all: true })
+  }
+
+  async denyGuest (meeting: Ref<MeetingMinutes>, guestId: Ref<MeetingGuest>): Promise<void> {
+    await this.post('/guest/deny', meeting, { guestId })
+  }
+
+  async muteGuest (
+    meeting: Ref<MeetingMinutes>,
+    guestId: Ref<MeetingGuest>,
+    track: 'microphone' | 'camera'
+  ): Promise<void> {
+    await this.post('/guest/mute', meeting, { guestId, track })
+  }
+
+  async removeGuest (meeting: Ref<MeetingMinutes>, guestId: Ref<MeetingGuest>): Promise<void> {
+    await this.post('/guest/remove', meeting, { guestId })
+  }
+
+  private async post (path: string, meetingId: Ref<MeetingMinutes>, body: Record<string, unknown> = {}): Promise<any> {
+    const res = await fetch(concatLink(this.getLoveEndpoint(), path), {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + getPlatformToken(),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ ...body, meetingId })
+    })
+    const text = await res.text()
+    let result: any
+    try {
+      result = text !== '' ? JSON.parse(text) : undefined
+    } catch {
+      result = undefined
+    }
+    if (!res.ok) {
+      throw new LoveServiceError(res.status, typeof result?.error === 'string' ? result.error : undefined)
+    }
+    return result
   }
 }

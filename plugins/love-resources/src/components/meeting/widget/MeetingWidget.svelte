@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -27,6 +28,8 @@
   import ControlBarContainer from '../ControlBarContainer.svelte'
   import SendReactionButton from '../controls/SendReactionButton.svelte'
   import MeetingWidgetHeader from './MeetingWidgetHeader.svelte'
+  import ExternalParticipants from '../guests/ExternalParticipants.svelte'
+  import GuestsButton from '../guests/GuestsButton.svelte'
   import InviteEmployeeButton from '../invites/InviteEmployeeButton.svelte'
   import MicrophoneButton from '../controls/MicrophoneButton.svelte'
   import CameraButton from '../controls/CameraButton.svelte'
@@ -62,6 +65,7 @@
 {#if widgetState !== undefined && room}
   <div>
     <MeetingWidgetHeader doc={meetingMinutes} {room} on:close={handleClose} />
+    <ExternalParticipants />
   </div>
   <div style="height: 100%; overflow: scroll" bind:clientHeight={contentHeight}>
     {#if widgetState.tab === 'video'}
@@ -89,6 +93,7 @@
         iconSize="medium"
         withBackground={false}
       />
+      <GuestsButton />
     </svelte:fragment>
     <svelte:fragment slot="center">
       <SendReactionButton />

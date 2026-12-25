@@ -19,9 +19,11 @@ import love, { type MeetingMinutes, type UserMeetingInvite } from '@hcengineerin
 import { createQuery, getClient, playSound } from '@hcengineering/presentation'
 import { type PopupResult } from '@hcengineering/ui'
 import { derived, get, writable, type Writable } from 'svelte/store'
+import { getRoomGuests } from './guest-list'
 import { lkIsConnecting } from './liveKitClient'
 import { createMeeting, currentMeeting, joinOrCreateMeetingByInvite, leaveMeeting } from './meetings'
 import { currentMeetingMinutes, infos } from './stores'
+import { lk } from './utils'
 
 export const inviteRequestSecondsToLive = 30
 
@@ -108,7 +110,9 @@ async function leaveUnansweredCall (meeting: Ref<MeetingMinutes>): Promise<void>
   // A new call may reuse the meeting while we wait
   if (currentMeeting !== meeting || callMeeting === meeting) return
   const me = getCurrentEmployee()
-  const hasOthers = get(infos).some((it) => it.meeting === meeting && it.person !== me && it.kind !== 'agent')
+  const hasOthers =
+    get(infos).some((it) => it.meeting === meeting && it.person !== me && it.kind !== 'agent') ||
+    getRoomGuests(lk.remoteParticipants.values()).length > 0
   if (!hasOthers) {
     await leaveMeeting()
   }

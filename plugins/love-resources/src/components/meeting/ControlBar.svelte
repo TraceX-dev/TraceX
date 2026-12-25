@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -32,6 +33,7 @@
   import CameraButton from './controls/CameraButton.svelte'
   import ShareScreenButton from './controls/ShareScreenButton.svelte'
   import InviteEmployeeButton from './invites/InviteEmployeeButton.svelte'
+  import GuestsButton from './guests/GuestsButton.svelte'
   import ToggleParticipantsButton from './controls/ToggleParticipantsButton.svelte'
 
   export let room: Room
@@ -63,6 +65,7 @@
           iconSize={'medium'}
           withBackground={false}
         />
+        <GuestsButton />
       {/if}
     </svelte:fragment>
     <svelte:fragment slot="center">
