@@ -308,7 +308,7 @@
     "AccessControl": "Správa přístupu",
     "SpaceRoles": "Role v prostorech",
     "AccessControlSpacesHint": "Spravujte aktivní prostory, členství a automatické připojování na jednom místě.",
-    "UserGroupsHint": "Skupina dává svým členům přístup ke všem prostorům, ke kterým je připojena. Skupiny připojíte k prostorům na kartě Prostory.",
+    "UserGroupsHint": "Skupina dává svým členům přístup ke všem prostorům, ke kterým je připojena. Skupiny připojíte k prostorům zde nebo na kartě Prostory.",
     "NewUserGroup": "Název nové skupiny",
     "CreateUserGroupTitle": "Nová skupina uživatelů",
     "CreateUserGroupDescription": "Členové skupiny získají přístup ke všem prostorům, ke kterým ji připojíte.",
