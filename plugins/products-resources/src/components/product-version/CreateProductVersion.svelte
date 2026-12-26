@@ -27,7 +27,7 @@
     deleteProjectDrafts
   } from '@hcengineering/controlled-documents'
   import { Product, ProductVersion, ProductVersionState } from '@hcengineering/products'
-  import {
+  import core, {
     SortingOrder,
     generateId,
     type Association,
@@ -46,9 +46,19 @@
     getRelationCandidatesClass
   } from '@hcengineering/view-resources'
 
-  import { getProductVersionCardAssociation, type ProductVersionCardAssociation } from '../../change-control'
+  import {
+    getProductVersionCardAssociation,
+    getRelatedCard,
+    isSingleVersionCard,
+    type ProductVersionCardAssociation
+  } from '../../change-control'
   import products from '../../plugin'
-  import { getNextProductVersionNumber, type ProductVersionSeverity } from '../../product-version'
+  import {
+    getNextProductVersionNumber,
+    getProductVersionScope,
+    requireLatestParent,
+    type ProductVersionSeverity
+  } from '../../product-version'
 
   type Severity = ProductVersionSeverity
   type ProductVersionDraft = Omit<Data<ProductVersion>, 'parent' | 'name'>
@@ -69,6 +79,7 @@
   let parent: ProductVersion | null | undefined
   let product: Product | undefined
   let severity: Severity = 'minor'
+  let outdatedParent = false
 
   let changeControlCard: Ref<Doc> | undefined
   let changeControlCardQuery: DocumentQuery<Doc> = {}
@@ -81,6 +92,7 @@
     product = undefined
     object.changeControl = undefined
     changeControlCard = undefined
+    outdatedParent = false
   }
 
   $: if (space !== undefined) {
@@ -131,7 +143,14 @@
     }
 
     try {
-      const query = await buildRelationCandidatesQuery(association.association, association.direction)
+      const used = isSingleVersionCard(association)
+        ? await client.findAll(core.class.Relation, { association: association.association._id })
+        : []
+      const query = await buildRelationCandidatesQuery(
+        association.association,
+        association.direction,
+        used.map((it) => getRelatedCard(association, it))
+      )
       if (request === changeControlQueryRequest) {
         changeControlCardQuery = query
       }
@@ -157,12 +176,14 @@
     return `${formatProductVersion(object)}` + (object.codename != null ? ` ${object.codename}` : '')
   }
 
-  async function handleOkAction (): Promise<void> {
+  async function handleOkAction (): Promise<boolean> {
     if (space === undefined || product === undefined) {
-      return
+      return false
     }
 
-    const ops = client.apply()
+    outdatedParent = false
+    const ops = client.apply(getProductVersionScope(space))
+    requireLatestParent(ops, space, parent)
 
     const version = {
       ...object,
@@ -193,11 +214,25 @@
         : []
     await commitPendingRelations(ops, id, changeControlRelations)
 
-    await ops.commit()
+    const { result } = await ops.commit()
+    if (result === false) {
+      // The client has already refreshed the versions, so the dialog shows the actual parent and number.
+      outdatedParent = true
+      if (object.changeControl !== undefined && excludedChangeControl.includes(object.changeControl)) {
+        object.changeControl = undefined
+      }
+      if (changeControlAssociation !== undefined && isSingleVersionCard(changeControlAssociation)) {
+        // The card could have been linked to the version created meanwhile.
+        changeControlCard = undefined
+        await updateChangeControlCardOptions(changeControlAssociation)
+      }
+      return false
+    }
 
     object = createDefaultObject()
     changeControlCard = undefined
     dispatch('close', id)
+    return true
   }
 
   async function handleClose (): Promise<void> {
@@ -303,6 +338,14 @@
       />
     </div>
   </div>
+
+  <svelte:fragment slot="error">
+    {#if outdatedParent}
+      <span class="error-color text-sm">
+        <Label label={products.string.ProductVersionParentOutdated} />
+      </span>
+    {/if}
+  </svelte:fragment>
 
   <svelte:fragment slot="pool">
     {#if parent}

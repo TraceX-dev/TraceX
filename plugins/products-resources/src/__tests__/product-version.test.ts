@@ -13,7 +13,15 @@
 // limitations under the License.
 //
 
-import { getNextProductVersionNumber, type ProductVersionNumber } from '../product-version'
+import { type ApplyOperations, type Ref } from '@hcengineering/core'
+import products, { type Product, type ProductVersion } from '@hcengineering/products'
+
+import {
+  getNextProductVersionNumber,
+  getProductVersionScope,
+  requireLatestParent,
+  type ProductVersionNumber
+} from '../product-version'
 
 function v (major: number, minor: number, patch: number): ProductVersionNumber {
   return { major, minor, patch }
@@ -67,5 +75,43 @@ describe('getNextProductVersionNumber', () => {
     const parent = v(1, 1, 0)
     getNextProductVersionNumber(parent, 'patch')
     expect(parent).toEqual(v(1, 1, 0))
+  })
+})
+
+describe('requireLatestParent', () => {
+  const product = 'product' as Ref<Product>
+  const parent = { _id: 'parent' as Ref<ProductVersion>, createdOn: 100 }
+
+  function mockOps (): { ops: ApplyOperations, match: jest.Mock, notMatch: jest.Mock } {
+    const match = jest.fn()
+    const notMatch = jest.fn()
+    return { ops: { match, notMatch } as unknown as ApplyOperations, match, notMatch }
+  }
+
+  it('rejects the version when the parent already has a child version', () => {
+    const { ops, match, notMatch } = mockOps()
+    requireLatestParent(ops, product, parent)
+    expect(match).toHaveBeenCalledWith(products.class.ProductVersion, { _id: parent._id, space: product })
+    expect(notMatch).toHaveBeenCalledWith(products.class.ProductVersion, { space: product, parent: parent._id })
+  })
+
+  it('rejects the version when the product has a version created after the parent', () => {
+    const { ops, notMatch } = mockOps()
+    requireLatestParent(ops, product, parent)
+    expect(notMatch).toHaveBeenCalledWith(products.class.ProductVersion, {
+      space: product,
+      createdOn: { $gt: parent.createdOn }
+    })
+  })
+
+  it.each([null, undefined])('rejects the first version when the product already has versions (%p)', (noParent) => {
+    const { ops, match, notMatch } = mockOps()
+    requireLatestParent(ops, product, noParent)
+    expect(match).not.toHaveBeenCalled()
+    expect(notMatch).toHaveBeenCalledWith(products.class.ProductVersion, { space: product })
+  })
+
+  it('uses a separate scope for every product', () => {
+    expect(getProductVersionScope(product)).not.toBe(getProductVersionScope('other' as Ref<Product>))
   })
 })

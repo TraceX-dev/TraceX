@@ -9,6 +9,7 @@
     "ProductVersions": "Wersje produktów",
     "ProductVersionDescriptionPlaceholder": "Dodaj opis...",
     "ProductVersionParent": "Wersja nadrzędna",
+    "ProductVersionParentOutdated": "Wersje produktu uległy zmianie. Wersja nadrzędna została zaktualizowana, sprawdź nowy numer i spróbuj ponownie.",
     "ProductVersionState": "Stan",
     "SearchProduct": "Znajdź produkt...",
     "CreateProduct": "Utwórz produkt",
