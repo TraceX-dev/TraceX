@@ -474,7 +474,12 @@ test.describe('Space members', () => {
 
       expect(await invite(channelOwner)).toMatchObject({ ok: true })
     })
-    await expectAccess(playwright, channel.id, [channelOwnerAccount], [channelOwnerAccount, memberAccount, guestAccount])
+    await expectAccess(
+      playwright,
+      channel.id,
+      [channelOwnerAccount],
+      [channelOwnerAccount, memberAccount, guestAccount]
+    )
   })
 
   test('An owner hands a private channel over in the channel aside', async ({ browser, playwright }) => {
