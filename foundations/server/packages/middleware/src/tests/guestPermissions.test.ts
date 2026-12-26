@@ -641,12 +641,7 @@ describe('GuestPermissionsMiddleware', () => {
     }
 
     function update (account: Account, objectId: Ref<Doc>, operations: Record<string, unknown>): Tx {
-      return new TxFactory(account.primarySocialId).createTxUpdateDoc(
-        SHARED_CLASS,
-        ALLOWED_SPACE,
-        objectId,
-        operations
-      )
+      return new TxFactory(account.primarySocialId).createTxUpdateDoc(SHARED_CLASS, ALLOWED_SPACE, objectId, operations)
     }
 
     it('allows a guest to update the attribute of a document created by someone else', async () => {
