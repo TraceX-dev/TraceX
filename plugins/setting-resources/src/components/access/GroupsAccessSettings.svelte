@@ -20,6 +20,7 @@
     Button,
     ButtonIcon,
     DropdownLabels,
+    type DropdownTextItemGroup,
     EditBox,
     IconAdd,
     IconDelete,
@@ -32,6 +33,7 @@
     SettingsCard,
     showPopup
   } from '@hcengineering/ui'
+  import type { SpaceApplicationResolver } from '@hcengineering/workbench'
 
   import setting from '../../plugin'
   import CreateUserGroup from './CreateUserGroup.svelte'
@@ -40,18 +42,28 @@
 
   /** All spaces of the access page: used to show and warn about the spaces a group is bound to. */
   export let spaces: Space[]
+  export let spaceApplicationResolver: SpaceApplicationResolver
   export let groups: UserGroup[]
   export let groupsLoading: boolean
   export let pendingSpaceOperations: Set<string>
   export let updateGroupSpaces: (group: UserGroup, spaces: Array<Ref<Space>>) => Promise<void>
   export let handleError: (error: unknown) => void
 
+  const OTHER_APPLICATIONS = 'other'
   const client = getClient()
   const hierarchy = client.getHierarchy()
 
   // Only spaces whose class supports groups can be bound (the same ones the Spaces tab lets you edit).
   $: bindableSpaces = spaces.filter((space) => supportsUserGroups(hierarchy, space._class))
-  $: spaceItems = bindableSpaces.map((space) => ({ id: space._id, label: space.name }))
+  $: spaceGroups = spaceApplicationResolver.group(bindableSpaces)
+  $: spaceItems = spaceGroups.flatMap(({ application, spaces: applicationSpaces }) => {
+    const group: DropdownTextItemGroup = {
+      id: application?._id ?? OTHER_APPLICATIONS,
+      label: application?.label ?? setting.string.OtherSpaces,
+      icon: application?.icon
+    }
+    return applicationSpaces.map((space) => ({ id: space._id, label: space.name, group }))
+  })
   $: groupsPending = [...pendingSpaceOperations].some((key) => key.endsWith(':groups'))
   // The anonymous guest can not be a group member (the server rejects it).
   $: anonymousRefs = getAnonymousRefs($employeeRefByAccountUuidStore)
@@ -164,6 +176,8 @@
                     justify={'left'}
                     items={spaceItems}
                     multiselect
+                    selectedFirst
+                    syncSelected
                     selected={bound.map((space) => space._id)}
                     label={setting.string.Spaces}
                     placeholder={setting.string.SearchSpaces}

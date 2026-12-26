@@ -94,6 +94,8 @@ export const AUDIT_STRINGS = {
   DataTransferred: '' as IntlString,
   BackupDownloaded: '' as IntlString,
   DocumentExported: '' as IntlString,
+  MeetingGuestInviteCreated: '' as IntlString,
+  MeetingGuestInviteRevoked: '' as IntlString,
   ExportFormat: '' as IntlString,
   ObjectType: '' as IntlString,
   TransferDirection: '' as IntlString,

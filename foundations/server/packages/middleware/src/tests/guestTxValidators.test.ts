@@ -116,6 +116,7 @@ function makeMiddleware ({ enabled = true, application = APP } = {}): GuestPermi
   const hierarchy = {
     isDerived: (a: Ref<Class<Doc>>, b: Ref<Class<Doc>>) =>
       a === b || (a === DERIVED && b === TARGET) || (a === core.class.ClassPermission && b === core.class.Permission),
+    hasClass: () => true,
     classHierarchyMixin: () => undefined
   }
   const modelDb = {

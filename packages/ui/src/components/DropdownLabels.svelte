@@ -18,7 +18,7 @@
   import type { AnySvelteComponent, DropdownTextItem, TooltipAlignment, ButtonKind, ButtonSize } from '../types'
   import { createEventDispatcher } from 'svelte'
   import ui from '../plugin'
-  import { showPopup } from '../popups'
+  import { type PopupResult, showPopup } from '../popups'
   import { getFocusManager } from '../focus'
   import Button from './Button.svelte'
   import DropdownLabelsPopup from './DropdownLabelsPopup.svelte'
@@ -48,9 +48,14 @@
   export let loading: boolean = false
 
   export let enableSearch: boolean = true
+  /** Lists the items selected on opening in a separate section at the top of the popup. */
+  export let selectedFirst: boolean = false
+  /** Passes changes of `selected` to the open popup, for owners which can reject or correct a choice. */
+  export let syncSelected: boolean = false
 
   let container: HTMLElement
   let opened: boolean = false
+  let popup: PopupResult | undefined
 
   $: selectedItem = multiselect
     ? (items ?? []).filter((p) => selected?.includes(p.id))
@@ -58,6 +63,8 @@
   $: if (autoSelect && selected === undefined && items?.[0] !== undefined) {
     selected = multiselect ? [items?.[0]?.id] : items?.[0]?.id
   }
+
+  $: if (syncSelected) popup?.update({ selected })
 
   const dispatch = createEventDispatcher()
   const mgr = getFocusManager()
@@ -79,9 +86,9 @@
     on:click={() => {
       if (!opened) {
         opened = true
-        showPopup(
+        popup = showPopup(
           DropdownLabelsPopup,
-          { placeholder, items, multiselect, selected, enableSearch },
+          { placeholder, items, multiselect, selected, enableSearch, selectedFirst },
           container,
           (result) => {
             if (result != null) {
@@ -94,6 +101,7 @@
               }
             }
             opened = false
+            popup = undefined
             mgr?.setFocusPos(focusIndex)
           },
           (result) => {

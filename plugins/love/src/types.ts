@@ -198,6 +198,8 @@ export interface MeetingMinutes extends AttachedDoc {
   attachments?: number
   /** Number of active recordings (PendingRecording collection) */
   recordings?: number
+  guestInvites?: number
+  guests?: number
 
   access: RoomAccess
   language: RoomLanguage
@@ -276,4 +278,49 @@ export interface UserMeetingInvite extends Doc {
    * The recipient may answer the invite even when the role does not allow other changes (guests).
    */
   toAccount?: AccountUuid
+}
+
+/**
+ * Kind of a guest invite: `shared` is a link for anyone who has it.
+ * @public
+ */
+export type MeetingGuestInviteKind = 'shared'
+
+/**
+ * An invite to a meeting for people without an account in the workspace.
+ * Only the love service writes it; the invite token is never stored, only a hash of its secret.
+ * @public
+ */
+export interface MeetingGuestInvite extends AttachedDoc<MeetingMinutes, 'guestInvites'> {
+  kind: MeetingGuestInviteKind
+  secretHash: string
+  expiresOn: Timestamp
+  issuedBy: AccountUuid
+  revokedOn?: Timestamp
+  revokedBy?: AccountUuid
+}
+
+/**
+ * State of a guest: from the request in the lobby to the end of the visit.
+ * @public
+ */
+export type MeetingGuestStatus = 'waiting' | 'admitted' | 'joined' | 'left' | 'denied' | 'removed' | 'expired'
+
+/**
+ * A person without an account who asked to join a meeting by an invite.
+ * The same record is the lobby request and the line of the meeting record. Only the love service writes it.
+ * @public
+ */
+export interface MeetingGuest extends AttachedDoc<MeetingMinutes, 'guests'> {
+  name: string
+  invite: Ref<MeetingGuestInvite>
+  status: MeetingGuestStatus
+  sessionHash: string
+  requestedOn: Timestamp
+  consentOn: Timestamp
+  consentVersion: string
+  decidedOn?: Timestamp
+  decidedBy?: AccountUuid
+  joinedOn?: Timestamp
+  leftOn?: Timestamp
 }

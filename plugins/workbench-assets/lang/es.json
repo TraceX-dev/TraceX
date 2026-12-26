@@ -24,6 +24,7 @@
     "OpenInNewTab": "Abrir en una nueva pestaña",
     "NewVersionAvailable": "Nueva versión disponible",
     "PleaseUpdate": "Por favor, actualice",
+    "WaitingForUpdate": "Versión del servidor: {serverVersion}, versión de la aplicación: {frontVersion}. Esperando la actualización...",
     "ServerUnderMaintenance": "Preparando el espacio de trabajo para la nueva versión...",
     "WorkspaceCreating": "Creation in progress...",
     "AccessDenied": "El objeto no existe o no tienes permiso para acceder a él.",

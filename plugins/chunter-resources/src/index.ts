@@ -105,7 +105,7 @@ import {
 import {
   canDeleteDiscussionAction,
   canManageDiscussionAction,
-  canSetDiscussionWaitingAction,
+  canSetDiscussionStatusAction,
   hideResolvedDiscussions,
   setDiscussionStatusAction
 } from './discussion-actions'
@@ -228,7 +228,7 @@ export default async (): Promise<Resources> => ({
     HideResolvedDiscussions: hideResolvedDiscussions,
     CanDeleteDiscussion: canDeleteDiscussionAction,
     CanManageDiscussion: canManageDiscussionAction,
-    CanSetDiscussionWaiting: canSetDiscussionWaitingAction,
+    CanSetDiscussionStatus: canSetDiscussionStatusAction,
     GetChunterNotificationStore: getChunterNotificationStore,
     GetDmName: getDmName,
     GetFragment: getTitle,
