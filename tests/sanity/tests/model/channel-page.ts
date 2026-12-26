@@ -89,6 +89,7 @@ export class ChannelPage extends CommonPage {
   readonly privateOrPublicPopupButton = (change: string): Locator =>
     this.page.locator('div.popup div.menu-item', { hasText: change })
 
+  readonly channelOwners = (): Locator => this.page.locator('button[data-id="channel-owners"]')
   readonly userAdded = (user: string): Locator => this.page.locator('.members').getByText(user)
   private readonly addMemberPreview = (): Locator => this.page.getByRole('button', { name: 'Add members' })
   private readonly removeMemberPreview = (): Locator => this.page.locator('.members .item__action button')
@@ -169,6 +170,21 @@ export class ChannelPage extends CommonPage {
     await this.addMemberToChannelButton(user).click()
     await this.addButtonPreview().click()
     await expect(this.userAdded(user)).toBeVisible()
+  }
+
+  /** Selects or deselects an owner in the channel aside; the change is saved in 500 ms after the click. */
+  async toggleChannelOwner (search: string, user: string, selected: boolean): Promise<void> {
+    await this.channelOwners().click()
+    await this.selectPopupInput().fill(search)
+    const item = this.selectPopupListItem(user)
+    await item.click()
+    if (selected) {
+      await expect(item.locator('.check svg')).toBeVisible()
+    } else {
+      await expect(item.locator('.check svg')).toBeHidden()
+    }
+    await this.page.keyboard.press('Escape')
+    await expect(this.selectPopupInput()).toBeHidden()
   }
 
   async checkIfUserIsAdded (user: string, added: boolean): Promise<void> {

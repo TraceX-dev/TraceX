@@ -36,6 +36,7 @@ import {
   connectOwnerRest,
   connectRest,
   createWorkspaceMember,
+  FORBIDDEN,
   loginAs,
   markup,
   openAsOwner,
@@ -65,21 +66,27 @@ test.describe('Space members', () => {
 
   const member = generateUser()
   const memberName = `${member.lastName} ${member.firstName}`
+  // Owns channels as a regular user: the server checks nothing for the owner of the workspace.
+  const channelOwner = generateUser()
+  const channelOwnerName = `${channelOwner.lastName} ${channelOwner.firstName}`
   const guest = generateUser()
   const guestName = `${guest.lastName} ${guest.firstName}`
 
   let memberAccount: AccountUuid
+  let channelOwnerAccount: AccountUuid
   let guestAccount: AccountUuid
 
   test.beforeAll(async ({ browser, playwright }) => {
-    // Two members through sign-up and the first workbench connect: more than a single test budget.
+    // Three members through sign-up and the first workbench connect: more than a single test budget.
     test.setTimeout(300_000)
 
     await createWorkspaceMember(playwright, browser, member, AccountRole.User)
+    await createWorkspaceMember(playwright, browser, channelOwner, AccountRole.User)
     await createWorkspaceMember(playwright, browser, guest, AccountRole.Guest)
 
     await withRequest(playwright, async (request) => {
       memberAccount = (await connectRest(request, member)).account.uuid
+      channelOwnerAccount = (await connectRest(request, channelOwner)).account.uuid
       guestAccount = (await connectRest(request, guest)).account.uuid
     })
   })
@@ -140,6 +147,30 @@ test.describe('Space members', () => {
     space: Ref<Space>
   ): Promise<AccountUuid[]> {
     return (await owner.findOne(_class, { _id: space }))?.members ?? []
+  }
+
+  /** Owners and members of the channel as stored, in a stable order. */
+  async function storedAccess (
+    client: WorkspaceRestClient,
+    channel: Ref<Space>
+  ): Promise<{ owners: AccountUuid[], members: AccountUuid[] }> {
+    const space = await client.findOne(CHANNEL, { _id: channel })
+    return { owners: [...(space?.owners ?? [])].sort(), members: [...(space?.members ?? [])].sort() }
+  }
+
+  /** Waits until the channel has exactly the given owners and members; read by the owner of the workspace. */
+  async function expectAccess (
+    playwright: PlaywrightWorkerArgs['playwright'],
+    channel: Ref<Space>,
+    owners: AccountUuid[],
+    members: AccountUuid[]
+  ): Promise<void> {
+    await withRequest(playwright, async (request) => {
+      const ownerRest = await connectOwnerRest(request)
+      await expect
+        .poll(async () => await storedAccess(ownerRest, channel), { timeout: REVOKE_TIMEOUT })
+        .toEqual({ owners: [...owners].sort(), members: [...members].sort() })
+    })
   }
 
   /** Whether the client reads the space and the messages in it; both must agree. */
@@ -405,5 +436,132 @@ test.describe('Space members', () => {
     } finally {
       await owner.context.close()
     }
+  })
+
+  // ------------------------------------------------------------------ owners of a private channel
+
+  test('Only owners add members to a private channel', async ({ browser, playwright }) => {
+    const channel = await withRequest(
+      playwright,
+      async (request) => await createChannel(await connectRest(request, channelOwner), [memberAccount])
+    )
+
+    const opened = await loginAs(browser, member)
+    try {
+      const channelPage = await openChannel(opened, channel)
+      await channelPage.clickOnOpenChannelDetails()
+      await expect(memberRow(opened.page, channelOwnerName)).toBeVisible()
+      await expect(channelPage.channelOwners()).toContainText(channelOwnerName)
+      await expect(channelPage.channelOwners()).toBeDisabled()
+      await channelPage.checkChannelMembersPermissions(false, false)
+    } finally {
+      await opened.context.close()
+    }
+
+    await withRequest(playwright, async (request) => {
+      const invite = async (user: SignUpData): Promise<{ ok: boolean, error?: string }> => {
+        const client = await connectRest(request, user)
+        return await client.tx(
+          client.factory.createTxUpdateDoc(CHANNEL, core.space.Space, channel.id, {
+            $push: { members: guestAccount }
+          })
+        )
+      }
+      const rejected = await invite(member)
+      expect(rejected.ok).toBe(false)
+      expect(rejected.error).toContain(FORBIDDEN)
+      await expectAccess(playwright, channel.id, [channelOwnerAccount], [channelOwnerAccount, memberAccount])
+
+      expect(await invite(channelOwner)).toMatchObject({ ok: true })
+    })
+    await expectAccess(playwright, channel.id, [channelOwnerAccount], [channelOwnerAccount, memberAccount, guestAccount])
+  })
+
+  test('An owner hands a private channel over in the channel aside', async ({ browser, playwright }) => {
+    const channel = await withRequest(
+      playwright,
+      async (request) => await createChannel(await connectRest(request, channelOwner), [])
+    )
+    await expectReads(playwright, channel.id, [[member, false]])
+
+    const opened = await loginAs(browser, channelOwner)
+    try {
+      const channelPage = await openChannel(opened, channel)
+      await channelPage.clickOnOpenChannelDetails()
+      await channelPage.checkChannelMembersPermissions(true, false)
+
+      // A new owner becomes a member at once.
+      await channelPage.toggleChannelOwner(member.lastName, memberName, true)
+      await expectAccess(
+        playwright,
+        channel.id,
+        [channelOwnerAccount, memberAccount],
+        [channelOwnerAccount, memberAccount]
+      )
+      await expect(memberRow(opened.page, memberName)).toBeVisible()
+
+      // The former owner stays a member, but does not manage the channel any more, though it created it.
+      await channelPage.toggleChannelOwner(channelOwner.lastName, channelOwnerName, false)
+      await expectAccess(playwright, channel.id, [memberAccount], [channelOwnerAccount, memberAccount])
+      await expect(channelPage.channelOwners()).toContainText(memberName)
+      await expect(channelPage.channelOwners()).toBeDisabled()
+      await channelPage.checkChannelMembersPermissions(false, false)
+    } finally {
+      await opened.context.close()
+    }
+    await expectReads(playwright, channel.id, [[member, true]])
+  })
+
+  test('The last owner leaves a private channel only after assigning another one', async ({ browser, playwright }) => {
+    const channel = await withRequest(
+      playwright,
+      async (request) => await createChannel(await connectRest(request, channelOwner), [memberAccount])
+    )
+
+    const opened = await loginAs(browser, channelOwner)
+    try {
+      const channelPage = await openChannel(opened, channel)
+
+      await channelPage.makeActionWithChannelInMenu(channel.name, 'Leave channel')
+      const dialog = opened.page.locator('.msgbox-container')
+      await expect(dialog).toContainText(`You are the only owner of ${channel.name}`)
+      await dialog.getByRole('button', { name: 'Ok' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(channelPage.chooseChannel(channel.name)).toBeVisible()
+      await expectAccess(playwright, channel.id, [channelOwnerAccount], [channelOwnerAccount, memberAccount])
+
+      // The server keeps the last owner as well.
+      await withRequest(playwright, async (request) => {
+        const client = await connectRest(request, channelOwner)
+        const leave = await client.tx(
+          client.factory.createTxUpdateDoc(CHANNEL, core.space.Space, channel.id, {
+            $pull: { members: channelOwnerAccount }
+          })
+        )
+        expect(leave.ok).toBe(false)
+        expect(leave.error).toContain(FORBIDDEN)
+      })
+
+      await channelPage.clickOnOpenChannelDetails()
+      await channelPage.toggleChannelOwner(member.lastName, memberName, true)
+      await expectAccess(
+        playwright,
+        channel.id,
+        [channelOwnerAccount, memberAccount],
+        [channelOwnerAccount, memberAccount]
+      )
+      // The open session has to know the second owner before leaving.
+      await expect(channelPage.channelOwners()).toContainText('2 members')
+
+      await channelPage.makeActionWithChannelInMenu(channel.name, 'Leave channel')
+      await expect(channelPage.chooseChannel(channel.name)).toBeHidden()
+      await expectAccess(playwright, channel.id, [memberAccount], [memberAccount])
+    } finally {
+      await opened.context.close()
+    }
+    await expectReads(playwright, channel.id, [
+      [channelOwner, false],
+      [member, true]
+    ])
   })
 })
