@@ -36,9 +36,10 @@
     getPersonRefByPersonIdCb
   } from '@hcengineering/contact-resources'
 
-  import { permissions } from '@hcengineering/view-resources'
+  import { getSoleOwner, isManagerInvitedSpace, permissions } from '@hcengineering/view-resources'
 
   import ChannelMembers from '../ChannelMembers.svelte'
+  import ChannelOwnersEditor from '../ChannelOwnersEditor.svelte'
   import DocAside from './DocAside.svelte'
   import ChannelAsideHeader from './ChannelAsideHeader.svelte'
   import chunter from '../../plugin'
@@ -102,7 +103,12 @@
     object.createdBy !== undefined && !socialStrings.includes(object.createdBy) && creatorPersonRef !== undefined
       ? [creatorPersonRef]
       : []
-  $: disabledRemoveFor = [...creatorRemoveDisabled, ...groupOnlyPersons]
+  // Owners of a private channel can be removed, except for the last one; the creator is protected elsewhere.
+  $: protectedPersons =
+    isManagerInvitedSpace(object) && (object.owners ?? []).length > 0
+      ? getSoleOwnerPersons(object, $employeeRefByAccountUuidStore)
+      : creatorRemoveDisabled
+  $: disabledRemoveFor = [...protectedPersons, ...groupOnlyPersons]
   $: updateMembers(object)
 
   function updateMembers (object: Channel | undefined): void {
@@ -112,6 +118,12 @@
     }
 
     members = new Set(object.members.map((account) => $employeeRefByAccountUuidStore.get(account)).filter(notEmpty))
+  }
+
+  function getSoleOwnerPersons (space: ChunterSpace, refs: Map<AccountUuid, Ref<Employee>>): Array<Ref<Person>> {
+    const owner = getSoleOwner(space)
+    const person = owner !== undefined ? refs.get(owner) : undefined
+    return person !== undefined ? [person] : []
   }
 
   function getAccountsByPersons (persons: Ref<Person>[]): AccountUuid[] {
@@ -156,7 +168,7 @@
       SelectUsersPopup,
       {
         okLabel: presentation.string.Add,
-        disableDeselectFor: canRemoveMembers ? creatorRemoveDisabled : Array.from(directPersons),
+        disableDeselectFor: canRemoveMembers ? protectedPersons : Array.from(directPersons),
         skipInactive: true,
         selected: directPersons,
         showStatus: true,
@@ -208,6 +220,17 @@
           showNavigate={false}
           readonly
         />
+      </div>
+    </div>
+  {/if}
+
+  {#if channel !== undefined}
+    <div class="popupPanel-body__aside-grid" style:margin-top="0">
+      <span class="labelOnPanel" use:tooltip={{ label: core.string.Owners }}>
+        <Label label={core.string.Owners} />
+      </span>
+      <div class="flex flex-grow min-w-0">
+        <ChannelOwnersEditor {channel} />
       </div>
     </div>
   {/if}

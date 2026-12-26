@@ -41,6 +41,7 @@ export default mergeIds(viewId, view, {
   string: {
     LeaveSpaceGroupsRemain: '' as IntlString,
     LeaveSpaceGroupsOnly: '' as IntlString,
+    LeaveSpaceSoleOwner: '' as IntlString,
     InvalidReferenceFilter: '' as IntlString,
     Contains: '' as IntlString,
     NotContains: '' as IntlString,

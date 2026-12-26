@@ -128,9 +128,13 @@ function getWrittenAttributes (ops: Record<string, unknown>): Map<string, Set<st
  * Everybody else may only:
  * - increment the counters of the space;
  * - join a space that is not private and leave any space;
- * - invite others to a space without a space type it is a member of.
+ * - invite others to a space without a space type it is a member of, except for private spaces of a class with
+ *   `core.mixin.ManagerInvitedSpace` (a channel): only managers and maintainers invite there.
  * Workspace maintainers and the creator of the space may also remove members, and maintainers administrate the
  * access (owners, groups, auto join), as the workspace settings let them.
+ *
+ * A private space of a class with `core.mixin.ManagerInvitedSpace` also keeps an owner among its members, and its
+ * creator has no rights of its own once the space has owners: the ownership can be handed over.
  *
  * Nothing is checked in a workspace where the owner disabled permissions in the workspace settings
  * (`setting.ids.DisablePermissionsConfiguration`): the client lets everybody change spaces there, and only
@@ -282,6 +286,9 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
     if (members.length > 0) {
       this.checkMembers(ctx, tx, space, access, members)
     }
+    if (this.isManagerInvited(space) && (members.length > 0 || written.has('owners'))) {
+      this.checkOwnerRemains(ctx, tx, space, members)
+    }
   }
 
   /** Everybody joins a public space and leaves; members invite; managers, maintainers and the creator remove. */
@@ -305,7 +312,8 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
     const removed = Array.from(before).filter((it) => !next.has(it))
 
     const creator = space.createdBy !== undefined && (account.socialIds ?? []).includes(space.createdBy)
-    const canRemove = access.edit || hasAccountRole(account, AccountRole.Maintainer) || creator
+    const managerInvited = this.isManagerInvited(space)
+    const canRemove = access.edit || hasAccountRole(account, AccountRole.Maintainer) || (creator && !managerInvited)
     if (canRemove) return
 
     if (removed.some((it) => it !== self)) this.deny(ctx, tx, 'members-removal-requires-manage')
@@ -314,7 +322,44 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
     if (added.some((it) => it !== self) && (typed || !isMember)) {
       this.deny(ctx, tx, 'invite-requires-membership')
     }
+    if (added.some((it) => it !== self) && managerInvited) this.deny(ctx, tx, 'invite-requires-manage')
     if (added.includes(self) && space.private) this.deny(ctx, tx, 'join-private-space')
+  }
+
+  /** A private space of a class where only managers invite. */
+  private isManagerInvited (space: Space): boolean {
+    if (!space.private) return false
+    const _class: Ref<Class<Doc>> = space._class
+    const policy = this.context.hierarchy.classHierarchyMixin(_class, core.mixin.ManagerInvitedSpace)
+    return policy?.invitedByManagers === true
+  }
+
+  /**
+   * Rejects an update after which no owner is left among the members: nobody of them could invite others.
+   * Only updates that take an owner away are checked, a space already left without owners stays editable.
+   */
+  private checkOwnerRemains (
+    ctx: MeasureContext<SessionData>,
+    tx: TxUpdateDoc<Space>,
+    space: Space,
+    memberFields: string[]
+  ): void {
+    const ops = tx.operations as Record<string, any>
+    const ownersBefore = space.owners ?? []
+    if (ownersBefore.length === 0) return
+    const directBefore = space.directMembers ?? space.members ?? []
+    let directAfter: AccountUuid[] = directBefore
+    for (const field of memberFields) {
+      directAfter = applyArrayUpdate(directAfter, ops, field)
+    }
+    const ownersAfter: AccountUuid[] = applyArrayUpdate(ownersBefore, ops, 'owners')
+    const direct = new Set(directAfter)
+    const left = new Set(directBefore.filter((it) => !direct.has(it)))
+    if (!ownersBefore.some((it) => left.has(it) || !ownersAfter.includes(it))) return
+
+    // Members through groups stay members; the ones leaving in this update are not counted.
+    const members = new Set([...(space.members ?? []).filter((it) => !left.has(it)), ...directAfter])
+    if (!ownersAfter.some((it) => members.has(it))) this.deny(ctx, tx, 'owner-required')
   }
 
   private async getAccess (ctx: MeasureContext<SessionData>, space: Space): Promise<SpaceAccess> {

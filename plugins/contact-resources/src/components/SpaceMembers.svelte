@@ -19,7 +19,7 @@
   import { translateCB } from '@hcengineering/platform'
   import presentation, { getClient } from '@hcengineering/presentation'
   import { ActionIcon, IconAdd, IconClose, Label, SearchEdit, showPopup, themeStore } from '@hcengineering/ui'
-  import { permissions } from '@hcengineering/view-resources'
+  import { getRemoveMembersUpdate, getSoleOwner, permissions } from '@hcengineering/view-resources'
   import AddMembersPopup from './AddMembersPopup.svelte'
   import UserInfo from './UserInfo.svelte'
   import { employeeByIdStore, employeeRefByAccountUuidStore } from '../utils'
@@ -44,6 +44,12 @@
 
   // Members only through user groups follow the groups: they can not be removed here, but can be made direct.
   $: directMembers = space.directMembers ?? space.members
+  $: soleOwner = getSoleOwner(space)
+
+  function canRemove (person: Ref<Employee>, direct: AccountUuid[], soleOwner: AccountUuid | undefined): boolean {
+    if (isGroupOnly(person, direct)) return false
+    return soleOwner === undefined || accountOf(person) !== soleOwner
+  }
 
   function accountOf (person: Ref<Employee>): AccountUuid | undefined {
     return initialMembers[person] ?? $employeeByIdStore.get(person)?.personUuid
@@ -85,7 +91,7 @@
     const pid = initialMembers[person] ?? $employeeByIdStore.get(person)?.personUuid
     if (pid === undefined) return
 
-    await client.update(space, { $pull: { members: pid } })
+    await client.update(space, getRemoveMembersUpdate(space, [pid]))
   }
 
   function openAddMembersPopup (): void {
@@ -137,7 +143,7 @@
     {#each current as person}
       <div class="flex-between">
         <div class="item fs-title"><UserInfo size={'medium'} value={person} /></div>
-        {#if canRemoveMembers && !isGroupOnly(person._id, directMembers)}
+        {#if canRemoveMembers && canRemove(person._id, directMembers, soleOwner)}
           <ActionIcon
             icon={IconClose}
             size={'small'}

@@ -17,6 +17,7 @@ import core, { getCurrentAccount, type Space } from '@hcengineering/core'
 import { getClient, MessageBox } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
 import view from '@hcengineering/view'
+import { getSoleOwner } from './permissions'
 import plugin from './plugin'
 
 /**
@@ -32,12 +33,31 @@ export interface LeaveSpaceDecision {
 
 /**
  * Leaving a space removes only the direct membership: groups bound to the space keep giving access.
+ * - The only owner of a private channel: stays until another owner is assigned.
  * - Member through groups only: leaving changes nothing, the user is told which groups give the access.
  * - Direct member also given access by groups: the user confirms, knowing the access stays.
  * - Otherwise (no groups, or a guest who can not read groups): leave as before.
  * @public
  */
 export async function decideLeaveSpace (space: Space): Promise<LeaveSpaceDecision> {
+  if (getSoleOwner(space) === getCurrentAccount().uuid) {
+    return await new Promise<LeaveSpaceDecision>((resolve) => {
+      showPopup(
+        MessageBox,
+        {
+          label: view.string.Leave,
+          message: plugin.string.LeaveSpaceSoleOwner,
+          params: { space: space.name },
+          canSubmit: false
+        },
+        undefined,
+        () => {
+          resolve({ leave: false, keepsAccess: true })
+        }
+      )
+    })
+  }
+
   const groups = space.groups ?? []
   if (groups.length === 0) return { leave: true, keepsAccess: false }
 

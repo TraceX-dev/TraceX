@@ -100,6 +100,8 @@ jest.doMock('@hcengineering/contact', () => ({
   }
 }))
 
+const CHANNEL = 'chunter:class:Channel' as Ref<Class<Space>>
+
 function emptyPermissionsStore (): PermissionsStore {
   return {
     ps: {},
@@ -128,7 +130,10 @@ jest.doMock('@hcengineering/presentation', () => ({
     getHierarchy: jest.fn(() => ({
       getAncestors: jest.fn(() => []),
       isDerived: jest.fn((objectClass: Ref<Class<Doc>>, baseClass: Ref<Class<Doc>>) => objectClass === baseClass),
-      isMixin: jest.fn(() => false)
+      isMixin: jest.fn(() => false),
+      classHierarchyMixin: jest.fn((_class: Ref<Class<Doc>>, mixin: Ref<Class<Doc>>) =>
+        _class === CHANNEL && mixin === core.mixin.ManagerInvitedSpace ? { invitedByManagers: true } : undefined
+      )
     })),
     getModel: jest.fn(() => ({
       findAllSync: jest.fn(() => [])
@@ -250,6 +255,24 @@ describe('permissions', () => {
     expect(current.canRemoveMembers(space)).toBe(false)
     expect(current.canEditMembers(space)).toBe(true)
     expect(current.canOpenEmployeePreview).toBe(true)
+  })
+
+  test('lets only managers change members of a private channel', () => {
+    const account = createAccount(AccountRole.User)
+    const base = createSpace('channel', CHANNEL, [account.uuid], account.primarySocialId)
+    const space: Space = { ...base, private: true, owners: ['someone' as AccountUuid] }
+    setPermissionsStore({})
+    setCurrentAccount(account)
+
+    // Neither a member nor the creator, once the channel has owners.
+    expect(getPermissions().canAddMembers(space)).toBe(false)
+    expect(getPermissions().canRemoveMembers(space)).toBe(false)
+    expect(getPermissions().canAddMembers({ ...space, private: false })).toBe(true)
+    expect(getPermissions().canAddMembers({ ...space, owners: [] })).toBe(true)
+    expect(getPermissions().canAddMembers({ ...space, owners: [account.uuid] })).toBe(true)
+
+    setCurrentAccount(createAccount(AccountRole.Maintainer))
+    expect(getPermissions().canAddMembers(space)).toBe(true)
   })
 
   test('uses document permissions for regular document members', () => {

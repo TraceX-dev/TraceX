@@ -19,7 +19,7 @@
   import { getClient } from '@hcengineering/presentation'
   import { Button, EditBox, Label } from '@hcengineering/ui'
   import view, { type IconProps } from '@hcengineering/view'
-  import { confirmLeaveSpace, permissions } from '@hcengineering/view-resources'
+  import { confirmLeaveSpace, getRemoveMembersUpdate, permissions } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import chunter from '../plugin'
   import { updateChannelIcon } from '../utils'
@@ -63,9 +63,7 @@
 
   async function leaveChannel (): Promise<void> {
     if (!(await confirmLeaveSpace(channel))) return
-    await client.update(channel, {
-      $pull: { members: getCurrentAccount().uuid }
-    })
+    await client.update(channel, getRemoveMembersUpdate(channel, [getCurrentAccount().uuid]))
     dispatch('close')
   }
 </script>

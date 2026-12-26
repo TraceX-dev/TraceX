@@ -68,6 +68,7 @@ import type {
   TypeAny,
   TypedSpace,
   MemberManagedSpace,
+  ManagerInvitedSpace,
   UserGroup,
   InviteAccess,
   UserStatus,
@@ -219,7 +220,8 @@ export default plugin(coreId, {
     AccessControlled: '' as Ref<Mixin<AccessControlled>>,
     ClassAccessPolicy: '' as Ref<Mixin<ClassAccessPolicy>>,
     AccessParent: '' as Ref<Mixin<AccessParent>>,
-    MemberManagedSpace: '' as Ref<Mixin<MemberManagedSpace>>
+    MemberManagedSpace: '' as Ref<Mixin<MemberManagedSpace>>,
+    ManagerInvitedSpace: '' as Ref<Mixin<ManagerInvitedSpace>>
   },
   space: {
     Tx: '' as Ref<Space>,
