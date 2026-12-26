@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -31,4 +32,18 @@ export function getOptions (): OptionValues {
   }
 
   return opts
+}
+
+/** Removes the server option, so a restarted app uses the saved region instead of the server from the command line. */
+export function removeServerOption (args: string[]): string[] {
+  const result: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--server' || arg === '-s') {
+      i++
+    } else if (!arg.startsWith('--server=') && !/^-shttps?:/i.test(arg)) {
+      result.push(arg)
+    }
+  }
+  return result
 }

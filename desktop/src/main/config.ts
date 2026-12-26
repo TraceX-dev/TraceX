@@ -16,9 +16,12 @@
 import { app } from 'electron'
 import * as path from 'path'
 import * as fs from 'fs'
+import { RegionConfig } from './regions'
 
 export interface PackedConfig {
   server?: string
+  regions?: RegionConfig[]
+  defaultRegion?: string
   updatesChannelKey?: string
   updatesChannel?: string
   updatesUrl?: string

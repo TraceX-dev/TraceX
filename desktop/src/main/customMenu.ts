@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -19,7 +20,7 @@ import { IpcMessage } from '../ui/ipcMessages'
 import { OsIntegration } from './osIntegration'
 import { openFindInPageBar } from './findInPage'
 
-export function dispatchMenuBarAction (mainWindow: BrowserWindow | undefined, action: MenuBarAction, os: OsIntegration | undefined): void {
+export function dispatchMenuBarAction (mainWindow: BrowserWindow | undefined, action: MenuBarAction, os: OsIntegration | undefined, changeRegion: () => void): void {
   if (mainWindow == null) {
     return
   }
@@ -40,6 +41,9 @@ export function dispatchMenuBarAction (mainWindow: BrowserWindow | undefined, ac
       break
     case 'select-workspace':
       mainWindow.webContents.send(CommandSelectWorkspace)
+      break
+    case 'change-region':
+      changeRegion()
       break
     case 'logout':
       mainWindow.webContents.send(CommandLogout)

@@ -15,11 +15,15 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { validateRegions } = require('./validate-regions')
 
 const variant = process.argv[2]
 if (variant !== 'prod' && variant !== 'staging') {
   throw new Error('Expected desktop variant: prod or staging')
 }
+
+const configFolder = variant === 'prod' ? 'config' : 'config-staging'
+validateRegions(require(path.join('..', 'src', configFolder, 'config.json')))
 
 const source = path.join(__dirname, '..', 'src', variant === 'prod' ? '' : 'staging')
 const destination = path.join(__dirname, '..', 'dist', 'ui', 'public')

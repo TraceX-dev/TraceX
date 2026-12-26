@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,11 +17,12 @@
 import { Settings } from '../../main/settings'
 import { PackedConfig } from '../../main/config'
 
-const createMockStore = (): { get: jest.Mock, set: jest.Mock } => {
-  const store: Record<string, any> = {}
+const createMockStore = (initial: Record<string, any> = {}): { get: jest.Mock, set: jest.Mock, delete: jest.Mock } => {
+  const store = new Map<string, any>(Object.entries(initial))
   return {
-    get: jest.fn((key: string) => store[key]),
-    set: jest.fn((key: string, value: any) => { store[key] = value })
+    get: jest.fn((key: string) => store.get(key)),
+    set: jest.fn((key: string, value: any) => { store.set(key, value) }),
+    delete: jest.fn((key: string) => { store.delete(key) })
   }
 }
 
@@ -209,6 +211,158 @@ describe('Settings', () => {
 
         expect(systemUnderTest.getWindowBounds()).toBe(expectedValue)
       })
+    })
+  })
+
+  describe('regions', () => {
+    const packedConfig: PackedConfig = {
+      server: 'https://app.tracex.co/',
+      regions: [
+        { id: 'eu', title: 'Europe', server: 'https://app.tracex.co', partition: 'persist:huly' },
+        { id: 'us', title: 'United States', server: 'https://app-us.tracex.co', partition: 'persist:tracex-us' }
+      ],
+      defaultRegion: 'eu'
+    }
+
+    function createSettings (initial: Record<string, any>, hasExistingSession: boolean = false): Settings {
+      stubStoreInstance = createMockStore(initial)
+      const settings = new Settings(stubStoreInstance as any, false, packedConfig)
+      settings.initRegion(hasExistingSession)
+      return settings
+    }
+
+    test('new installation has to select a region', () => {
+      const settings = createSettings({})
+
+      expect(settings.isRegionSelectionRequired()).toBe(true)
+      expect(settings.getConnection().region?.id).toBe('eu')
+    })
+
+    test('selection is still required after closing the app without a choice', () => {
+      const settings = createSettings({})
+      settings.setWindowBounds({ width: 100, height: 100 })
+
+      settings.initRegion(true)
+
+      expect(settings.isRegionSelectionRequired()).toBe(true)
+    })
+
+    test.each([
+      { name: 'existing session', initial: {}, hasSession: true },
+      { name: 'saved window bounds', initial: { windowBounds: { width: 100 } }, hasSession: false },
+      { name: 'saved server', initial: { server: 'https://app.tracex.co' }, hasSession: false }
+    ])('existing installation stays in the default region: $name', ({ initial, hasSession }) => {
+      const settings = createSettings(initial, hasSession)
+
+      expect(settings.isRegionSelectionRequired()).toBe(false)
+      expect(settings.getConnection()).toEqual({
+        server: 'https://app.tracex.co',
+        partition: 'persist:huly',
+        region: { id: 'eu', title: 'Europe' }
+      })
+    })
+
+    test('saved server is migrated to the matching region', () => {
+      const settings = createSettings({ server: 'https://app-us.tracex.co/' })
+
+      expect(settings.getConnection().region?.id).toBe('us')
+      expect(settings.getConnection().partition).toBe('persist:tracex-us')
+      expect(stubStoreInstance.get('server')).toBeUndefined()
+    })
+
+    test('unknown saved server is kept as a custom region with its own session', () => {
+      const settings = createSettings({ server: 'https://custom.example.com' }, true)
+
+      const connection = settings.getConnection()
+      expect(settings.isRegionSelectionRequired()).toBe(false)
+      expect(connection.server).toBe('https://custom.example.com')
+      expect(connection.region).toEqual({ id: 'custom', title: 'custom.example.com' })
+
+      settings.setServerUrl('https://other.example.com')
+      expect(settings.getConnection().partition).not.toBe(connection.partition)
+    })
+
+    test('selecting a region replaces the custom server', () => {
+      const settings = createSettings({ server: 'https://custom.example.com' })
+
+      expect(settings.selectRegion('us')).toBe(true)
+
+      expect(settings.readServerUrl()).toBe('https://app-us.tracex.co')
+    })
+
+    test('server option selects the matching region', () => {
+      const settings = createSettings({})
+
+      settings.setServerUrl('https://app-us.tracex.co/')
+
+      expect(settings.isRegionSelectionRequired()).toBe(false)
+      expect(settings.getConnection().region?.id).toBe('us')
+    })
+
+    test('unknown region is rejected', () => {
+      const settings = createSettings({ region: 'eu' })
+
+      expect(settings.selectRegion('unknown')).toBe(false)
+      expect(settings.getConnection().region?.id).toBe('eu')
+    })
+
+    test('region removed from the build falls back to the default one', () => {
+      const settings = createSettings({ region: 'removed' })
+
+      expect(settings.isRegionSelectionRequired()).toBe(false)
+      expect(settings.getConnection().region?.id).toBe('eu')
+    })
+
+    test('build with one region never asks for it, even after another region is added', () => {
+      const settings = new Settings(stubStoreInstance as any, false, {
+        ...packedConfig,
+        regions: packedConfig.regions?.slice(0, 1)
+      })
+      settings.initRegion(false)
+      const updated = new Settings(stubStoreInstance as any, false, packedConfig)
+      updated.initRegion(false)
+
+      expect(settings.isRegionSelectionRequired()).toBe(false)
+      expect(updated.isRegionSelectionRequired()).toBe(false)
+      expect(updated.getConnection().region?.id).toBe('eu')
+    })
+
+    test('invite is returned once after the region selection', () => {
+      const settings = createSettings({})
+
+      settings.selectRegion('us', 'https://app-us.tracex.co/login/join?inviteId=1')
+
+      expect(settings.takePendingInvite()).toBe('/login/join?inviteId=1')
+      expect(settings.takePendingInvite()).toBeUndefined()
+    })
+
+    test('invite is dropped when the server changes', () => {
+      const settings = createSettings({})
+      const link = 'https://app-us.tracex.co/login/join?inviteId=1'
+
+      settings.selectRegion('us', link)
+      settings.selectRegion('eu')
+      expect(settings.takePendingInvite()).toBeUndefined()
+
+      settings.selectRegion('us', link)
+      settings.setServerUrl('https://custom.example.com')
+      expect(settings.takePendingInvite()).toBeUndefined()
+    })
+
+    test('build without regions keeps the old behavior', () => {
+      const settings = new Settings(stubStoreInstance as any, false, { server: 'https://packed.server.com' })
+      settings.initRegion(false)
+
+      expect(settings.isRegionSelectionRequired()).toBe(false)
+      expect(settings.getConnection()).toEqual({ server: 'https://packed.server.com', partition: 'persist:huly' })
+    })
+
+    test('dev mode ignores regions', () => {
+      const settings = new Settings(stubStoreInstance as any, true, packedConfig)
+      settings.initRegion(false)
+
+      expect(settings.getRegions()).toEqual([])
+      expect(settings.getConnection().partition).toBe('persist:huly_dev')
     })
   })
 })

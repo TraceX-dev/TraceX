@@ -125,6 +125,10 @@
         "AuthorizationFailed": "Authorization failed or the request expired. Start the connection again in your MCP client.",
         "McpConnections": "MCP connections",
         "NoMcpConnections": "No MCP clients are connected.",
-        "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection."
+        "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection.",
+        "SelectRegion": "리전 선택",
+        "SelectRegionDescription": "데이터는 선택한 리전에 저장됩니다. 리전마다 계정과 워크스페이스가 별도로 관리됩니다.",
+        "InviteLinkForRegion": "또는 초대 링크 붙여넣기",
+        "UnknownRegionLink": "이 링크는 사용 가능한 리전에 속하지 않습니다."
     }
 }
