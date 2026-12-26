@@ -33,7 +33,9 @@ import core, {
   SocialIdType
 } from '@hcengineering/core'
 import love, {
+  MeetingGuest,
   MeetingGuestInvite,
+  MeetingGuestStatus,
   MeetingMinutes,
   MeetingStatus,
   ParticipantInfo,
@@ -49,6 +51,13 @@ import { Asset, IntlString } from '@hcengineering/platform'
 import { generateToken } from '@hcengineering/server-token'
 import { getClient } from './client'
 import { RecordingPreset } from './preset'
+
+/** A scheduled meeting that nobody starts is finished this long after its time. */
+export const MISSED_SCHEDULE_MS = 24 * 60 * 60 * 1000
+
+function isScheduleMissed (meeting: Pick<MeetingMinutes, 'meetingScheduledDate'>, now: Timestamp): boolean {
+  return meeting.meetingScheduledDate !== undefined && now - meeting.meetingScheduledDate >= MISSED_SCHEDULE_MS
+}
 
 export class WorkspaceClient {
   private client!: RestClient
@@ -251,6 +260,32 @@ export class WorkspaceClient {
 
     // Clean up all ParticipantInfo entries for this meeting
     await this.cleanupParticipantInfosForMeeting(ref)
+    await this.closeGuestAccess(ref, endTs)
+  }
+
+  /**
+   * Close the records of guests of a finished meeting. Its invites are kept: they do not work while the meeting
+   * is finished, and a meeting that is scheduled again keeps the link from its calendar event.
+   */
+  private async closeGuestAccess (meeting: Ref<MeetingMinutes>, now: Timestamp): Promise<void> {
+    try {
+      const guests = await this.client.findAll(love.class.MeetingGuest, {
+        attachedTo: meeting,
+        closedOn: { $exists: false }
+      })
+      for (const guest of guests) {
+        const update: DocumentUpdate<MeetingGuest> = { closedOn: now }
+        if (guest.status === 'joined') {
+          update.status = 'left'
+          update.leftOn = now
+        } else if (guest.status === 'waiting' || guest.status === 'admitted') {
+          update.status = 'expired'
+        }
+        await this.updateMeetingGuest(guest, update)
+      }
+    } catch (err: any) {
+      this.ctx.error('Failed to close the guest access to a meeting', { meeting, error: err?.message ?? String(err) })
+    }
   }
 
   /**
@@ -280,16 +315,21 @@ export class WorkspaceClient {
     }
   }
 
+  /**
+   * Finish meetings that have no room any more. A scheduled meeting has no room until it starts,
+   * so it is finished only when nobody has started it long after its time.
+   */
   async checkUnfinishedMeetings (meetingMinutes: Ref<MeetingMinutes>[]): Promise<boolean> {
     try {
-      // Find all active or pending meetings in this workspace
       const meetings = await this.client.findAll(love.class.MeetingMinutes, {
         _id: { $nin: meetingMinutes },
         status: { $ne: MeetingStatus.Finished }
       })
 
+      const now = Date.now()
       for (const meeting of meetings) {
-        await this.finishMeeting(meeting._id, Date.now())
+        if (meeting.status === MeetingStatus.Scheduled && !isScheduleMissed(meeting, now)) continue
+        await this.finishMeeting(meeting._id, now)
       }
       return true
     } catch (err: any) {
@@ -592,6 +632,35 @@ export class WorkspaceClient {
 
   async revokeGuestInvite (invite: MeetingGuestInvite, revokedBy: AccountUuid, revokedOn: Timestamp): Promise<void> {
     await this.client.update(invite, { revokedOn, revokedBy })
+  }
+
+  async createMeetingGuest (
+    meeting: MeetingMinutes,
+    data: Pick<
+      MeetingGuest,
+      'name' | 'invite' | 'status' | 'sessionHash' | 'requestedOn' | 'consentOn' | 'consentVersion'
+    >
+  ): Promise<Ref<MeetingGuest>> {
+    return await this.client.addCollection(
+      love.class.MeetingGuest,
+      meeting.space,
+      meeting._id,
+      love.class.MeetingMinutes,
+      'guests',
+      data
+    )
+  }
+
+  async findMeetingGuest (guestId: Ref<MeetingGuest>): Promise<MeetingGuest | undefined> {
+    return await this.client.findOne(love.class.MeetingGuest, { _id: guestId })
+  }
+
+  async findMeetingGuests (meeting: Ref<MeetingMinutes>, statuses: MeetingGuestStatus[]): Promise<MeetingGuest[]> {
+    return await this.client.findAll(love.class.MeetingGuest, { attachedTo: meeting, status: { $in: statuses } })
+  }
+
+  async updateMeetingGuest (guest: MeetingGuest, update: DocumentUpdate<MeetingGuest>): Promise<void> {
+    await this.client.update(guest, update)
   }
 
   async findRoomById (roomId: Ref<Room>): Promise<Room | undefined> {

@@ -2,7 +2,7 @@ import { Employee, Person } from '@hcengineering/contact'
 import { Data, generateId, Ref, WorkspaceUuid } from '@hcengineering/core'
 
 import love from './plugin'
-import { MeetingMinutes, Office, ParticipantInfo, Room, RoomAccess, RoomType } from './types'
+import { MeetingGuest, MeetingMinutes, Office, ParticipantInfo, Room, RoomAccess, RoomType } from './types'
 
 /**
  * Parsed LiveKit room name components
@@ -33,6 +33,26 @@ export function parseRoomName (roomName: string): ParsedRoomName | undefined {
     workspace: workspace as WorkspaceUuid,
     meetingId: meetingId as Ref<MeetingMinutes>
   }
+}
+
+const GUEST_IDENTITY_PREFIX = 'guest:'
+
+/**
+ * LiveKit identity of a guest without an account. Other people are identified by their Person.
+ * @public
+ */
+export function getGuestIdentity (guest: Ref<MeetingGuest>): string {
+  return `${GUEST_IDENTITY_PREFIX}${guest}`
+}
+
+/**
+ * The guest of a LiveKit identity, undefined when the identity is not of a guest without an account.
+ * @public
+ */
+export function parseGuestIdentity (identity: string): Ref<MeetingGuest> | undefined {
+  if (!identity.startsWith(GUEST_IDENTITY_PREFIX)) return undefined
+  const id = identity.slice(GUEST_IDENTITY_PREFIX.length)
+  return id !== '' ? (id as Ref<MeetingGuest>) : undefined
 }
 
 export const GRID_WIDTH = 15
