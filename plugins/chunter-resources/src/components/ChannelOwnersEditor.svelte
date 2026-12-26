@@ -67,10 +67,10 @@
     label={core.string.Owners}
     {excludeItems}
     {readonly}
-    kind={'link'}
-    size={'medium'}
-    width={'100%'}
-    dataId={'channel-owners'}
+    kind="link"
+    size="medium"
+    width="100%"
+    dataId="channel-owners"
     onChange={changeOwners}
   />
 {/key}

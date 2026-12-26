@@ -134,7 +134,8 @@ function getWrittenAttributes (ops: Record<string, unknown>): Map<string, Set<st
  * access (owners, groups, auto join), as the workspace settings let them.
  *
  * A private space of a class with `core.mixin.ManagerInvitedSpace` also keeps an owner among its members, and its
- * creator has no rights of its own once the space has owners: the ownership can be handed over.
+ * creator has no rights of its own once the space has owners or once it left: the ownership can be handed over.
+ * A space can be made private only while one of its owners is a member.
  *
  * Nothing is checked in a workspace where the owner disabled permissions in the workspace settings
  * (`setting.ids.DisablePermissionsConfiguration`): the client lets everybody change spaces there, and only
@@ -286,7 +287,7 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
     if (members.length > 0) {
       this.checkMembers(ctx, tx, space, access, members)
     }
-    if (this.isManagerInvited(space) && (members.length > 0 || written.has('owners'))) {
+    if (members.length > 0 || written.has('owners') || written.has('private')) {
       this.checkOwnerRemains(ctx, tx, space, members)
     }
   }
@@ -327,16 +328,17 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
   }
 
   /** A private space of a class where only managers invite. */
-  private isManagerInvited (space: Space): boolean {
-    if (!space.private) return false
+  private isManagerInvited (space: Space, isPrivate: boolean = space.private): boolean {
+    if (!isPrivate) return false
     const _class: Ref<Class<Doc>> = space._class
     const policy = this.context.hierarchy.classHierarchyMixin(_class, core.mixin.ManagerInvitedSpace)
     return policy?.invitedByManagers === true
   }
 
   /**
-   * Rejects an update after which no owner is left among the members: nobody of them could invite others.
-   * Only updates that take an owner away are checked, a space already left without owners stays editable.
+   * Rejects an update after which a private space has no owner among the members: nobody of them could invite others.
+   * Only updates that take an owner away or make the space private are checked, a private space already left without
+   * owners stays editable.
    */
   private checkOwnerRemains (
     ctx: MeasureContext<SessionData>,
@@ -345,7 +347,10 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
     memberFields: string[]
   ): void {
     const ops = tx.operations as Record<string, any>
+    const isPrivate = 'private' in ops ? ops.private === true : space.private
+    if (!this.isManagerInvited(space, isPrivate)) return
     const ownersBefore = space.owners ?? []
+    // Managed by the creator or, when it left, by workspace maintainers.
     if (ownersBefore.length === 0) return
     const directBefore = space.directMembers ?? space.members ?? []
     let directAfter: AccountUuid[] = directBefore
@@ -355,7 +360,8 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
     const ownersAfter: AccountUuid[] = applyArrayUpdate(ownersBefore, ops, 'owners')
     const direct = new Set(directAfter)
     const left = new Set(directBefore.filter((it) => !direct.has(it)))
-    if (!ownersBefore.some((it) => left.has(it) || !ownersAfter.includes(it))) return
+    const madePrivate = !space.private
+    if (!madePrivate && !ownersBefore.some((it) => left.has(it) || !ownersAfter.includes(it))) return
 
     // Members through groups stay members; the ones leaving in this update are not counted.
     const members = new Set([...(space.members ?? []).filter((it) => !left.has(it)), ...directAfter])
@@ -388,11 +394,13 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
   private isSpaceManager (space: Space, account: Account): boolean {
     const owners = space.owners ?? []
     if (isManager(account, owners)) return true
-    // Spaces created without owners (not every creator sets them) are managed by the creator.
+    const isMember = (space.members ?? []).includes(account.uuid)
+    // Spaces created without owners (not every creator sets them) are managed by the creator; a private space only
+    // managers invite to, while the creator is its member.
     if (owners.length === 0 && space.createdBy !== undefined && (account.socialIds ?? []).includes(space.createdBy)) {
-      return true
+      return isMember || !this.isManagerInvited(space)
     }
-    if (!(space.members ?? []).includes(account.uuid)) return false
+    if (!isMember) return false
     const _class: Ref<Class<Doc>> = space._class
     const policy = this.context.hierarchy.classHierarchyMixin(_class, core.mixin.MemberManagedSpace)
     return policy?.managedByMembers === true

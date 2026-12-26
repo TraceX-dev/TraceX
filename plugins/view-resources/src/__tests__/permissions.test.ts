@@ -270,6 +270,8 @@ describe('permissions', () => {
     expect(getPermissions().canAddMembers({ ...space, private: false })).toBe(true)
     expect(getPermissions().canAddMembers({ ...space, owners: [] })).toBe(true)
     expect(getPermissions().canAddMembers({ ...space, owners: [account.uuid] })).toBe(true)
+    // The creator who left.
+    expect(getPermissions().canAddMembers({ ...space, owners: [], members: [] })).toBe(false)
 
     setCurrentAccount(createAccount(AccountRole.Maintainer))
     expect(getPermissions().canAddMembers(space)).toBe(true)

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { chunterId, type Discussion, DiscussionStatus, type ThreadMessage } from '@hcengineering/chunter'
+import { type Channel, chunterId, type Discussion, DiscussionStatus, type ThreadMessage } from '@hcengineering/chunter'
 import core, {
   TxOperations,
   type Class,
@@ -21,6 +21,7 @@ import core, {
   type Domain,
   type Ref,
   type Space,
+  DOMAIN_SPACE,
   DOMAIN_TX,
   notEmpty
 } from '@hcengineering/core'
@@ -68,6 +69,40 @@ async function migrateDiscussionStatus (client: MigrationClient): Promise<void> 
     { _class: chunter.class.Discussion, resolved: { $exists: true } },
     { $unset: { resolved: true } }
   )
+}
+
+/**
+ * Leaving a private channel used to keep the ownership. Only owners invite to private channels now, so the ones who
+ * are not members stop being owners. A channel left without owners is managed by its creator while it is a member,
+ * otherwise by workspace maintainers.
+ */
+export async function removeLeftChannelOwners (client: MigrationClient): Promise<void> {
+  const iterator = await client.traverse<Channel>(
+    DOMAIN_SPACE,
+    { _class: chunter.class.Channel, private: true },
+    { projection: { _id: 1, members: 1, owners: 1 } }
+  )
+  let withoutOwners = 0
+  let processed = 0
+  try {
+    while (true) {
+      const channels = await iterator.next(500)
+      if (channels === null || channels.length === 0) break
+      for (const channel of channels) {
+        const owners = channel.owners ?? []
+        const left = owners.filter((it) => (channel.members ?? []).includes(it))
+        if (left.length === owners.length) continue
+        await client.update<Channel>(DOMAIN_SPACE, { _id: channel._id }, { owners: left })
+        processed++
+        if (left.length === 0) withoutOwners++
+      }
+    }
+  } finally {
+    await iterator.close()
+  }
+  if (processed > 0) {
+    client.logger.log('private-channel-owners: channels migrated', { processed, withoutOwners })
+  }
 }
 
 /**
@@ -439,6 +474,11 @@ export const chunterOperation: MigrateOperation = {
         state: 'discussions-status-v1',
         mode: 'upgrade',
         func: migrateDiscussionStatus
+      },
+      {
+        state: 'private-channel-owners-v1',
+        mode: 'upgrade',
+        func: removeLeftChannelOwners
       }
     ])
   },

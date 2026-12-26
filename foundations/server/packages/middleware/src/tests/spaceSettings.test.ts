@@ -365,9 +365,32 @@ describe('SpaceSettingsMiddleware', () => {
       await expectAllowed([priv()], user(), update({ $pull: { directMembers: ME } }))
     })
 
-    it('lets an owner add another owner as a member at once', async () => {
-      const tx = update({ owners: [ME, C], $push: { directMembers: { $each: [C], $position: 0 } } })
+    it('lets an owner hand the space over to a new member at once', async () => {
+      // `{ owners, $push: { members } }` of the client, as SpaceMembershipMiddleware passes it down.
+      const tx = update({ owners: [C], directMembers: [C, OWNER, ME, B] })
       await expectAllowed([priv({ owners: [ME] })], user(), tx)
+    })
+
+    it('gives nothing to the creator who left', async () => {
+      const stored = [priv({ createdBy: MY_SOCIAL, owners: [], members: [B], directMembers: [B] })]
+      await expectForbidden(stored, user(), invite)
+      await expectForbidden(stored, user(), update({ $push: { directMembers: ME } }))
+      await expectForbidden(stored, user(), update({ owners: [ME] }))
+      await expectAllowed(stored, maintainer(), update({ owners: [B] }))
+    })
+
+    it('is made private only with an owner among the members', async () => {
+      const left = [channel({ owners: [ME], members: [B], directMembers: [B] })]
+      await expectForbidden(left, user(), update({ private: true }))
+      await expectAllowed(left, user(), update({ private: true, owners: [B] }))
+      await expectAllowed(left, user(), update({ private: true, directMembers: [B, ME] }))
+      await expectAllowed(left, user(), update({ private: false }))
+      const joined = [channel({ owners: [ME], members: [ME, B], directMembers: [ME, B] })]
+      await expectAllowed(joined, user(), update({ private: true }))
+    })
+
+    it('lets the last owner make the space public and leave', async () => {
+      await expectAllowed([priv({ owners: [ME] })], user(), update({ private: false, directMembers: [OWNER, B] }))
     })
 
     it('keeps the last owner', async () => {

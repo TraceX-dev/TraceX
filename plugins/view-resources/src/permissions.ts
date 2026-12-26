@@ -220,7 +220,9 @@ export function isSpaceOwner (space: Space, account: Account): boolean {
   if (account.role === AccountRole.Owner) return true
   const owners = space.owners ?? []
   if (owners.includes(account.uuid)) return true
-  return owners.length === 0 && isDocCreatedByAccount(space, account)
+  if (owners.length > 0 || !isDocCreatedByAccount(space, account)) return false
+  // The creator who left a private channel does not manage it any more.
+  return !isManagerInvitedSpace(space) || space.members.includes(account.uuid)
 }
 
 /**
