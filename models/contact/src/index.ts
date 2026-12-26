@@ -1487,7 +1487,8 @@ export function createModel (builder: Builder): void {
     contact.string.UserProfile,
     undefined,
     undefined,
-    PaletteColorIndexes.Pink
+    PaletteColorIndexes.Pink,
+    ['person']
   )
   builder.createDoc(core.class.Attribute, core.space.Model, {
     attributeOf: contact.class.UserProfile,
