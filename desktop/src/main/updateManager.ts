@@ -49,9 +49,19 @@ export interface UpdateManagerDeps {
   quitApplication: () => void
 }
 
+export interface UpdateFeed {
+  url: string
+  channel: string
+}
+
 export interface UpdateManager {
-  /** Configure the update feed and start checking for updates. */
-  start: (feed: { url: string, channel: string }) => void
+  /** Configure the update feed and check for updates. Safe to call on every renderer load. */
+  start: (feed: UpdateFeed) => void
+  /**
+   * Check for updates on demand, e.g. while the renderer waits for a build matching the server version.
+   * Ignored when a check or a download is already running, or a retry is scheduled after a failure.
+   */
+  requestCheck: () => void
 }
 
 /**
@@ -72,6 +82,8 @@ export function setupUpdateManager ({ getMainWindow, quitApplication }: UpdateMa
   let retryTimer: NodeJS.Timeout | undefined
   let stallTimer: NodeJS.Timeout | undefined
   let downloadToken: CancellationToken | undefined
+  let currentFeed: UpdateFeed | undefined
+  let checkInFlight = false
 
   function setDownloadProgress (percent: number): void {
     const mainWindow = getMainWindow()
@@ -136,12 +148,15 @@ export function setupUpdateManager ({ getMainWindow, quitApplication }: UpdateMa
   }
 
   async function checkForUpdates (): Promise<void> {
+    checkInFlight = true
     try {
       await autoUpdater.checkForUpdates()
     } catch (err: any) {
       // 'error' event is emitted as well and schedules the retry
       log.error('Update check failed', err)
       scheduleRetry(err)
+    } finally {
+      checkInFlight = false
     }
   }
 
@@ -215,13 +230,21 @@ export function setupUpdateManager ({ getMainWindow, quitApplication }: UpdateMa
 
   return {
     start: ({ url, channel }) => {
-      autoUpdater.setFeedURL({
-        provider: 'generic',
-        url,
-        channel,
-        // The dist storage ignores multi-range requests, which breaks differential download
-        useMultipleRangeRequest: false
-      })
+      if (currentFeed?.url !== url || currentFeed.channel !== channel) {
+        currentFeed = { url, channel }
+        autoUpdater.setFeedURL({
+          provider: 'generic',
+          url,
+          channel,
+          // The dist storage ignores multi-range requests, which breaks differential download
+          useMultipleRangeRequest: false
+        })
+      }
+      if (checkInFlight || downloadToken !== undefined) return
+      void checkForUpdates()
+    },
+    requestCheck: () => {
+      if (currentFeed === undefined || checkInFlight || downloadToken !== undefined || retryTimer !== undefined) return
       void checkForUpdates()
     }
   }

@@ -24,6 +24,7 @@
         "OpenInNewTab": "새 탭에서 열기",
         "NewVersionAvailable": "새 버전이 출시되었습니다",
         "PleaseUpdate": "업데이트해 주세요",
+        "WaitingForUpdate": "서버 버전: {serverVersion}, 앱 버전: {frontVersion}. 업데이트를 기다리는 중...",
         "ServerUnderMaintenance": "새 버전을 위해 워크스페이스를 준비 중...",
         "WorkspaceCreating": "생성 중...",
         "AccessDenied": "항목이 존재하지 않거나 접근 권한이 없습니다.",

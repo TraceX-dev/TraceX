@@ -74,6 +74,8 @@ function runTheApp (): void {
 
   const defaultWidth = 1440
   const defaultHeight = 960
+  const windowBackgroundDark = '#161719'
+  const windowBackgroundLight = '#F1F1F4'
 
   const packedConfig = readPackedConfig()
   log.info('packed config', packedConfig)
@@ -128,6 +130,11 @@ function runTheApp (): void {
     }
   }
 
+  function getWindowBackgroundColor (): string {
+    const dark = settings.isDarkTheme() ?? nativeTheme.shouldUseDarkColors
+    return dark ? windowBackgroundDark : windowBackgroundLight
+  }
+
   function hookOpenWindow (window: BrowserWindow): void {
     window.webContents.setWindowOpenHandler(({ url }) => {
       console.log('opening window', url)
@@ -151,6 +158,7 @@ function runTheApp (): void {
             x: (bounds?.x ?? 0) + 25,
             y: (bounds?.y ?? 0) + 25,
             trafficLightPosition: { x: 10, y: 10 },
+            backgroundColor: getWindowBackgroundColor(),
             icon: nativeImage.createFromPath(iconKey),
             webPreferences: {
               devTools: true,
@@ -264,6 +272,7 @@ function runTheApp (): void {
       y: restoredBounds?.y ?? undefined,
       trafficLightPosition: { x: 10, y: 10 },
       roundedCorners: true,
+      backgroundColor: getWindowBackgroundColor(),
       icon: nativeImage.createFromPath(iconKey),
       webPreferences: {
         devTools: true,
@@ -432,6 +441,15 @@ function runTheApp (): void {
     const webContents = event.sender
     const window = BrowserWindow.fromWebContents(webContents)
     window?.setTitle(title)
+  })
+
+  ipcMain.on(IpcMessage.SetDarkTheme, (event: any, dark: boolean) => {
+    settings.setDarkTheme(dark)
+    BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(getWindowBackgroundColor())
+  })
+
+  ipcMain.on(IpcMessage.RequestUpdateCheck, () => {
+    updateManager.requestCheck()
   })
 
   ipcMain.on(IpcMessage.SetCombinedConfig, (_event: any, config: Config) => {

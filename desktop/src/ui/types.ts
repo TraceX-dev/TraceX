@@ -177,6 +177,8 @@ export interface IPCMainExposed {
   handleDeepLink: (callback: (url: string) => void) => void
   handleNotificationNavigation: (callback: (notificationParams: NotificationParams) => void) => void
   handleUpdateDownloadProgress: (callback: (progress: number) => void) => void
+  requestUpdateCheck: () => void
+  setDarkTheme: (dark: boolean) => void
   setFrontCookie: (host: string, name: string, value: string) => Promise<void>
   dockBounce: () => void
   sendNotification: (notififationParams: NotificationParams) => void

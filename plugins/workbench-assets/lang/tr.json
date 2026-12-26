@@ -24,6 +24,7 @@
     "OpenInNewTab": "Yeni sekmede aç",
     "NewVersionAvailable": "Yeni sürüm mevcut",
     "PleaseUpdate": "Lütfen güncelleyin",
+    "WaitingForUpdate": "Sunucu sürümü: {serverVersion}, uygulama sürümü: {frontVersion}. Güncelleme bekleniyor...",
     "ServerUnderMaintenance": "Çalışma alanı yeni sürüm için hazırlanıyor...",
     "WorkspaceCreating": "Oluşturma devam ediyor...",
     "AccessDenied": "Nesne mevcut değil veya erişim izniniz yok.",
