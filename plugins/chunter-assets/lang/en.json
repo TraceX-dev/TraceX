@@ -88,6 +88,7 @@
     "AddNewEmployees": "Add new employees",
     "AddNewEmployeesDescr": "Every new employee joins this channel automatically",
     "PrivateChannelNewEmployeesWarning": "This channel is private: every new employee will get access",
+    "ChannelNeedsOwner": "A channel needs at least one owner.",
     "Advanced": "Advanced",
     "AddGuests": "Add guests",
     "AddGuestsDescr": "Workspace guests join this channel on activation",

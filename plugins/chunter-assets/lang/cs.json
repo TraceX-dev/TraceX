@@ -67,6 +67,7 @@
     "AddNewEmployees": "Přidávat nové zaměstnance",
     "AddNewEmployeesDescr": "Každý nový zaměstnanec bude do kanálu přidán automaticky",
     "PrivateChannelNewEmployeesWarning": "Kanál je soukromý: všichni noví zaměstnanci k němu získají přístup",
+    "ChannelNeedsOwner": "Kanál musí mít alespoň jednoho vlastníka.",
     "Advanced": "Pokročilé",
     "AddGuests": "Přidávat hosty",
     "AddGuestsDescr": "Hosté pracovního prostoru budou do kanálu přidáni při aktivaci",

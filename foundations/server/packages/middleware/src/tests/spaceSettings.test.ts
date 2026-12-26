@@ -113,7 +113,9 @@ async function setup (stored: Doc[], mode: SpaceSettingsMode = 'enforce'): Promi
       classHierarchyMixin: (_class: string, mixin: string) =>
         mixin === core.mixin.MemberManagedSpace && (ancestors[_class] ?? [_class]).includes(DIRECT)
           ? { managedByMembers: true }
-          : undefined,
+          : mixin === core.mixin.ManagerInvitedSpace && _class === CHANNEL
+            ? { invitedByManagers: true }
+            : undefined,
       // Mixin attributes are stored in the document under the mixin id.
       as: (doc: Record<string, any>, mixin: string) => doc[mixin] ?? {}
     },
@@ -306,7 +308,7 @@ describe('SpaceSettingsMiddleware', () => {
     })
 
     it('lets a member of a space without a type invite others', async () => {
-      const stored = [channel({ members: [OWNER, ME], directMembers: [OWNER, ME], private: true })]
+      const stored = [channel({ members: [OWNER, ME], directMembers: [OWNER, ME] })]
       await expectAllowed(stored, user(), update({ $push: { directMembers: { $each: [B, C], $position: 0 } } }))
       await expectAllowed(stored, user(), update({ directMembers: [OWNER, ME, C] }))
     })
@@ -334,6 +336,88 @@ describe('SpaceSettingsMiddleware', () => {
 
     it('checks members written together with settings', async () => {
       await expectForbidden([channel()], user(), update({ directMembers: [OWNER, B, ME], name: 'renamed' }))
+    })
+  })
+
+  describe('private spaces only managers invite to', () => {
+    const priv = (data: Partial<Space> = {}): Doc =>
+      channel({ private: true, members: [OWNER, ME, B], directMembers: [OWNER, ME, B], ...data })
+    const maintainer = (): MeasureContext<SessionData> => sessionCtx(AccountRole.Maintainer)
+    const invite = update({ $push: { directMembers: C } })
+
+    it('rejects an invite by a member', async () => {
+      await expectForbidden([priv()], user(), invite)
+      await expectForbidden([priv()], user(), update({ directMembers: [OWNER, ME, B, C] }))
+    })
+
+    it('lets owners and maintainers invite', async () => {
+      await expectAllowed([priv({ owners: [OWNER, ME] })], user(), invite)
+      await expectAllowed([priv()], maintainer(), invite)
+    })
+
+    it('gives the creator rights only while there are no owners', async () => {
+      await expectForbidden([priv({ createdBy: MY_SOCIAL })], user(), invite)
+      await expectForbidden([priv({ createdBy: MY_SOCIAL })], user(), update({ $pull: { directMembers: B } }))
+      await expectAllowed([priv({ createdBy: MY_SOCIAL, owners: [] })], user(), invite)
+    })
+
+    it('lets a member leave', async () => {
+      await expectAllowed([priv()], user(), update({ $pull: { directMembers: ME } }))
+    })
+
+    it('lets an owner hand the space over to a new member at once', async () => {
+      // `{ owners, $push: { members } }` of the client, as SpaceMembershipMiddleware passes it down.
+      const tx = update({ owners: [C], directMembers: [C, OWNER, ME, B] })
+      await expectAllowed([priv({ owners: [ME] })], user(), tx)
+    })
+
+    it('gives nothing to the creator who left', async () => {
+      const stored = [priv({ createdBy: MY_SOCIAL, owners: [], members: [B], directMembers: [B] })]
+      await expectForbidden(stored, user(), invite)
+      await expectForbidden(stored, user(), update({ $push: { directMembers: ME } }))
+      await expectForbidden(stored, user(), update({ owners: [ME] }))
+      await expectAllowed(stored, maintainer(), update({ owners: [B] }))
+    })
+
+    it('is made private only with an owner among the members', async () => {
+      const left = [channel({ owners: [ME], members: [B], directMembers: [B] })]
+      await expectForbidden(left, user(), update({ private: true }))
+      await expectAllowed(left, user(), update({ private: true, owners: [B] }))
+      await expectAllowed(left, user(), update({ private: true, directMembers: [B, ME] }))
+      await expectAllowed(left, user(), update({ private: false }))
+      const joined = [channel({ owners: [ME], members: [ME, B], directMembers: [ME, B] })]
+      await expectAllowed(joined, user(), update({ private: true }))
+    })
+
+    it('lets the last owner make the space public and leave', async () => {
+      await expectAllowed([priv({ owners: [ME] })], user(), update({ private: false, directMembers: [OWNER, B] }))
+    })
+
+    it('keeps the last owner', async () => {
+      const stored = [priv({ owners: [ME] })]
+      await expectForbidden(stored, user(), update({ $pull: { directMembers: ME } }))
+      await expectForbidden(stored, user(), update({ owners: [] }))
+      await expectForbidden(stored, user(), update({ $pull: { owners: ME } }))
+      await expectForbidden(stored, maintainer(), update({ $pull: { directMembers: ME, owners: ME } }))
+      // Somebody who is not a member does not count.
+      await expectForbidden(stored, user(), update({ owners: [C] }))
+      await expectAllowed(stored, user(), update({ owners: [B] }))
+    })
+
+    it('lets one of several owners leave', async () => {
+      const stored = [priv({ owners: [OWNER, ME] })]
+      await expectAllowed(stored, user(), update({ $pull: { directMembers: ME, owners: ME } }))
+    })
+
+    it('counts an owner who is a member through a group', async () => {
+      const stored = [priv({ owners: [OWNER, ME], directMembers: [ME, B] })]
+      await expectAllowed(stored, user(), update({ $pull: { directMembers: ME, owners: ME } }))
+    })
+
+    it('does not block a space whose owners are gone', async () => {
+      const stored = [priv({ owners: [C] })]
+      await expectAllowed(stored, maintainer(), update({ $pull: { directMembers: B } }))
+      await expectAllowed(stored, user(), update({ $pull: { directMembers: ME } }))
     })
   })
 

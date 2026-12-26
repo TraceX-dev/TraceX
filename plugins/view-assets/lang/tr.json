@@ -173,6 +173,7 @@
     "Leave": "Ayrıl",
     "LeaveSpaceGroupsRemain": "{groups} grupları üzerinden {space} üyesi olmaya devam edeceksiniz. Yine de ayrılmak istiyor musunuz?",
     "LeaveSpaceGroupsOnly": "{groups} grupları üzerinden {space} üyesisiniz. Grupları değiştirmesi için çalışma alanı yöneticisine başvurun.",
+    "LeaveSpaceSoleOwner": "{space} için tek sahip sizsiniz. Ayrılmadan önce başka bir sahip atayın.",
     "Join": "Katıl",
     "Copied": "Kopyalandı",
     "Title": "Başlık",

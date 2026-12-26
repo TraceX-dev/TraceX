@@ -67,6 +67,7 @@
     "AddNewEmployees": "Adicionar novos colaboradores",
     "AddNewEmployeesDescr": "Cada novo colaborador é adicionado automaticamente ao canal",
     "PrivateChannelNewEmployeesWarning": "O canal é privado: todos os novos colaboradores terão acesso",
+    "ChannelNeedsOwner": "Um canal precisa de pelo menos um proprietário.",
     "Advanced": "Avançado",
     "AddGuests": "Adicionar convidados",
     "AddGuestsDescr": "Os convidados do espaço de trabalho são adicionados ao canal na ativação",
