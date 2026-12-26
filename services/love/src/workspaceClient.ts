@@ -1,6 +1,7 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
 // Copyright © 2026 Intabia Fusion
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -25,12 +26,14 @@ import core, {
   systemAccountUuid,
   type AccountUuid,
   type Blob,
+  type Timestamp,
   type PersonId,
   type WorkspaceUuid,
   DocumentUpdate,
   SocialIdType
 } from '@hcengineering/core'
 import love, {
+  MeetingGuestInvite,
   MeetingMinutes,
   MeetingStatus,
   ParticipantInfo,
@@ -558,6 +561,37 @@ export class WorkspaceClient {
       this.ctx.error('[WorkspaceClient.findMeetingById] Failed', { error: err?.message ?? String(err), meetingId })
       return undefined
     }
+  }
+
+  async createGuestInvite (
+    meeting: MeetingMinutes,
+    data: Pick<MeetingGuestInvite, 'kind' | 'secretHash' | 'expiresOn' | 'issuedBy'>
+  ): Promise<Ref<MeetingGuestInvite>> {
+    return await this.client.addCollection(
+      love.class.MeetingGuestInvite,
+      meeting.space,
+      meeting._id,
+      love.class.MeetingMinutes,
+      'guestInvites',
+      data
+    )
+  }
+
+  async countActiveGuestInvites (meeting: Ref<MeetingMinutes>, now: Timestamp): Promise<number> {
+    const invites = await this.client.findAll(
+      love.class.MeetingGuestInvite,
+      { attachedTo: meeting, revokedOn: { $exists: false }, expiresOn: { $gt: now } },
+      { projection: { _id: 1 } }
+    )
+    return invites.length
+  }
+
+  async findGuestInvite (inviteId: Ref<MeetingGuestInvite>): Promise<MeetingGuestInvite | undefined> {
+    return await this.client.findOne(love.class.MeetingGuestInvite, { _id: inviteId })
+  }
+
+  async revokeGuestInvite (invite: MeetingGuestInvite, revokedBy: AccountUuid, revokedOn: Timestamp): Promise<void> {
+    await this.client.update(invite, { revokedOn, revokedBy })
   }
 
   async findRoomById (roomId: Ref<Room>): Promise<Room | undefined> {

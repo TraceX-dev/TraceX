@@ -13,14 +13,15 @@
 // limitations under the License.
 //
 
-import { AccountRole, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
-import { queueEvents, type QueueMeetingMessage } from '@hcengineering/love'
-import type { PlatformQueueProducer } from '@hcengineering/server-core'
+import { AccountRole, type MeasureContext, type Ref, type Timestamp, type WorkspaceUuid } from '@hcengineering/core'
+import { MeetingStatus, queueEvents, type MeetingGuestInvite, type QueueMeetingMessage } from '@hcengineering/love'
+import type { AuditEvent, PlatformQueueProducer } from '@hcengineering/server-core'
 import { decodeToken, readToken } from '@hcengineering/server-token'
 import type { Express, Request } from 'express'
 import rateLimit from 'express-rate-limit'
 import type { RoomServiceClient } from 'livekit-server-sdk'
 import { requireMember, type LoginInfoLoader } from './auth'
+import { createInviteSecret, formatInviteToken, getInviteExpiration, hashInviteSecret } from './guest-invites'
 import type { GuestManager } from './guests'
 import { handleMemberRoomToken } from './memberToken'
 import type { RecordingProcessor } from './recordings'
@@ -38,9 +39,14 @@ export interface MemberRoutesDeps {
   transcriptionEnabled: boolean
   projectKey: string
   agents: string[]
+  recordAudit: (ctx: MeasureContext, event: AuditEvent) => Promise<void>
+  now?: () => Timestamp
   requestsPerMinute?: number
+  maxActiveInvites?: number
   getLoginInfo?: LoginInfoLoader
 }
+
+export const MAX_ACTIVE_GUEST_INVITES = 20
 
 export const MEMBER_REQUESTS_PER_MINUTE = 120
 
@@ -66,6 +72,7 @@ export function getMemberRateLimitKey (req: Pick<Request, 'headers'>): string {
  */
 export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRoutesDeps): void {
   const { ctx, roomClient, recordingProcessor, eventProducer, guestManager, getLoginInfo } = deps
+  const now = deps.now ?? Date.now
   const limiter = rateLimit({
     windowMs: 60 * 1000,
     limit: deps.requestsPerMinute ?? MEMBER_REQUESTS_PER_MINUTE,
@@ -207,6 +214,88 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
       res.send()
     } catch (e) {
       console.error(e)
+      res.status(500).send()
+    }
+  })
+
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/guestInvite/create', limiter, async (req, res) => {
+    const member = await requireMember(req, res, AccountRole.User, getLoginInfo)
+    if (member === undefined) return
+    const { meetingId, workspaceId, loginInfo } = member
+
+    try {
+      const wsClient = await deps.getWorkspaceClient(workspaceId)
+      const meeting = await wsClient.findMeetingById(meetingId)
+      if (meeting === undefined || meeting.status === MeetingStatus.Finished) {
+        res.status(404).send()
+        return
+      }
+
+      const time = now()
+      const active = await wsClient.countActiveGuestInvites(meetingId, time)
+      if (active >= (deps.maxActiveInvites ?? MAX_ACTIVE_GUEST_INVITES)) {
+        res.status(409).send({ error: 'too-many-invites' })
+        return
+      }
+
+      const secret = createInviteSecret()
+      const expiresOn = getInviteExpiration(meeting, time)
+      const inviteId = await wsClient.createGuestInvite(meeting, {
+        kind: 'shared',
+        secretHash: hashInviteSecret(secret),
+        expiresOn,
+        issuedBy: loginInfo.account
+      })
+      await deps.recordAudit(ctx, {
+        event: 'meeting.guest.invite.create',
+        actorAccountUuid: loginInfo.account,
+        workspaceUuid: workspaceId,
+        targetType: 'meeting',
+        targetId: meetingId,
+        inviteId,
+        expiresOn
+      })
+      res.send({ token: formatInviteToken({ workspace: workspaceId, inviteId, secret }), inviteId, expiresOn })
+    } catch (err: any) {
+      ctx.error('Failed to create a guest invite', { meetingId, workspaceId, error: err?.message ?? String(err) })
+      res.status(500).send()
+    }
+  })
+
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/guestInvite/revoke', limiter, async (req, res) => {
+    const member = await requireMember(req, res, AccountRole.User, getLoginInfo)
+    if (member === undefined) return
+    const { meetingId, workspaceId, loginInfo } = member
+
+    const inviteId: Ref<MeetingGuestInvite> = req.body?.inviteId
+    if (typeof inviteId !== 'string' || inviteId === '') {
+      res.status(400).send()
+      return
+    }
+
+    try {
+      const wsClient = await deps.getWorkspaceClient(workspaceId)
+      const invite = await wsClient.findGuestInvite(inviteId)
+      if (invite === undefined || invite.attachedTo !== meetingId) {
+        res.status(404).send()
+        return
+      }
+      if (invite.revokedOn === undefined) {
+        await wsClient.revokeGuestInvite(invite, loginInfo.account, now())
+        await deps.recordAudit(ctx, {
+          event: 'meeting.guest.invite.revoke',
+          actorAccountUuid: loginInfo.account,
+          workspaceUuid: workspaceId,
+          targetType: 'meeting',
+          targetId: meetingId,
+          inviteId
+        })
+      }
+      res.send()
+    } catch (err: any) {
+      ctx.error('Failed to revoke a guest invite', { meetingId, workspaceId, error: err?.message ?? String(err) })
       res.status(500).send()
     }
   })

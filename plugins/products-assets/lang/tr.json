@@ -9,6 +9,7 @@
     "ProductVersions": "Ürün sürümleri",
     "ProductVersionDescriptionPlaceholder": "Açıklama ekle...",
     "ProductVersionParent": "Üst sürüm",
+    "ProductVersionParentOutdated": "Ürün sürümleri değişti. Üst sürüm güncellendi, yeni numarayı kontrol edip tekrar deneyin.",
     "ProductVersionState": "Durum",
     "SearchProduct": "Ürün ara...",
     "CreateProduct": "Ürün oluştur",

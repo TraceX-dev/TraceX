@@ -102,6 +102,12 @@ Only the values the completion asks for are accepted: the results of the task an
 
 Event buttons, starting, cancelling and rolling back processes stay unavailable to guests.
 
+### Attributes shared with readers
+
+`TxAccessLevel.guestReaderUpdateAttributes` lists attributes a guest may update on any document of the class it can read, whoever created it. The whole update is rejected when it contains any other attribute. Read access is checked the same way as for assigned documents, because the space security does not check updates; object access policies are enforced earlier by `ObjectSecurityMiddleware`.
+
+Discussions use it for `status`: a guest can mark any discussion it sees as waiting for feedback, resolve and reopen it, while the name, members and visibility stay closed. The value and the transition are not validated by the server.
+
 ### Module validators
 
 A module can register a `serverCore.class.GuestTxValidator` model document with a validator function, the module `application` and the validated `classes` (derived classes included). The middleware calls the validator for guest CUD transactions of these classes before the other rules, while the guest has an active policy of the application, i.e. the module guest permission is enabled.

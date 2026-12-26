@@ -47,7 +47,13 @@
   } from '@hcengineering/workbench'
 
   import setting from '../plugin'
-  import { getSpaceOperationKey, type SpaceOperation, type UserGroupsChange } from '../spaceAccessUtils'
+  import { SpaceGroupsWriter } from '../space-groups-writer'
+  import {
+    getSpaceOperationKey,
+    isSpaceOperationPending,
+    type SpaceOperation,
+    type UserGroupsChange
+  } from '../spaceAccessUtils'
   import { canChangeUserGroups } from '../userGroupGuard'
   import { getAccountClient } from '../utils'
   import GroupsAccessSettings from './access/GroupsAccessSettings.svelte'
@@ -74,6 +80,7 @@
     .findAllSync<ApplicationNavModel>(workbench.class.ApplicationNavModel, {})
 
   let activeTab: Tab = 'users'
+  let loadedSpaces: Space[] = []
   let spaces: Space[] = []
   let spacesLoading = true
   let employees: Employee[] = []
@@ -91,10 +98,19 @@
   })
   $: spaceApplicationResolver = createSpaceApplicationResolver(hierarchy, workspaceApplications, applicationNavModels)
 
+  const groupsWriter = new SpaceGroupsWriter(async (space, value) => {
+    await client.updateDoc(space._class, space.space, space._id, { groups: value })
+    return (await client.findOne(space._class, { _id: space._id }))?.modifiedOn
+  }, refreshSpaces)
+
+  function refreshSpaces (): void {
+    spaces = groupsWriter.apply(loadedSpaces)
+  }
+
   const spacesQuery = createQuery()
   spacesQuery.query(core.class.Space, { archived: false }, (result) => {
     spacesLoading = false
-    spaces = [...result]
+    loadedSpaces = [...result]
       .filter(
         (space) =>
           !hierarchy.isDerived(space._class, core.class.SystemSpace) &&
@@ -103,6 +119,7 @@
           !excludedSpaceIds.has(space._id)
       )
       .sort((left, right) => left.name.localeCompare(right.name))
+    refreshSpaces()
   })
 
   const groupsQuery = createQuery()
@@ -188,12 +205,28 @@
     })
   }
 
+  async function writeGroups (space: Space, value: Array<Ref<UserGroup>>): Promise<boolean> {
+    if (isSpaceOperationPending(pendingSpaceOperations, space, 'groups')) {
+      try {
+        await groupsWriter.request(space, value)
+        return true
+      } catch (error) {
+        handleOperationError(error)
+        return false
+      }
+    }
+    return await runSpaceOperation(space, 'groups', async () => {
+      await groupsWriter.request(space, value)
+    })
+  }
+
   async function updateGroups (space: Space, value: Array<Ref<UserGroup>>): Promise<boolean> {
     const change: UserGroupsChange = { groups, bindings: new Map([[space._id, value]]) }
-    if (!canChangeUserGroups([space], change, core.string.UserGroups)) return false
-    return await runSpaceOperation(space, 'groups', async () => {
-      await client.updateDoc(space._class, space.space, space._id, { groups: value })
-    })
+    if (!canChangeUserGroups([space], change, core.string.UserGroups)) {
+      refreshSpaces()
+      return false
+    }
+    return await writeGroups(space, value)
   }
 
   // Binds a group to exactly the given spaces (from the User groups tab): adds it where missing, removes it elsewhere.
@@ -210,15 +243,11 @@
     }
     if (bindings.size === 0) return
     const changed = spaces.filter((space) => bindings.has(space._id))
-    if (!canChangeUserGroups(changed, { groups, bindings }, core.string.UserGroups)) return
-    await Promise.all(
-      changed.map(
-        async (space) =>
-          await runSpaceOperation(space, 'groups', async () => {
-            await client.updateDoc(space._class, space.space, space._id, { groups: bindings.get(space._id) ?? [] })
-          })
-      )
-    )
+    if (!canChangeUserGroups(changed, { groups, bindings }, core.string.UserGroups)) {
+      refreshSpaces()
+      return
+    }
+    await Promise.all(changed.map(async (space) => await writeGroups(space, bindings.get(space._id) ?? [])))
   }
 
   async function setAutoJoin (space: Space, value: boolean): Promise<void> {
@@ -341,6 +370,7 @@
       {:else if activeTab === 'groups'}
         <GroupsAccessSettings
           {spaces}
+          {spaceApplicationResolver}
           {groups}
           {groupsLoading}
           {pendingSpaceOperations}

@@ -155,7 +155,8 @@ export function createModel (builder: Builder): void {
   builder.mixin(chunter.class.Discussion, core.class.Class, core.mixin.TxAccessLevel, {
     createAccessLevel: AccountRole.Guest,
     updateAccessLevel: AccountRole.User,
-    removeAccessLevel: AccountRole.User
+    removeAccessLevel: AccountRole.User,
+    guestReaderUpdateAttributes: ['status']
   })
 
   const spaceClasses = [chunter.class.Channel, chunter.class.DirectMessage]

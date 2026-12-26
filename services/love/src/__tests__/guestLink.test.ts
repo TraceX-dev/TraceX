@@ -15,7 +15,7 @@
 import { readOnlyGuestAccountUuid, type WorkspaceUuid } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
-import type { NextFunction, Request, Response } from 'express'
+import type { Request, Response } from 'express'
 import { getGuestLinkExpiration, GUEST_LINK_MIN_TTL_MS, GUEST_LINK_TTL_MS } from '../guests'
 import { limitByGuestToken, RateLimiter } from '../rateLimit'
 
@@ -70,32 +70,39 @@ describe('RateLimiter', () => {
 })
 
 describe('limitByGuestToken', () => {
-  function run (
-    middleware: ReturnType<typeof limitByGuestToken>,
-    token: unknown
-  ): { next: jest.Mock, status: jest.Mock } {
-    const next = jest.fn()
-    const res: any = { send: jest.fn() }
-    res.status = jest.fn(() => res)
-    middleware({ body: { token } } as unknown as Request, res as Response, next as NextFunction)
-    return { next, status: res.status }
+  // The limiter works asynchronously, though it is typed as a plain handler: wait until it either
+  // passes the request on or answers it.
+  async function run (middleware: ReturnType<typeof limitByGuestToken>, token: unknown): Promise<number | undefined> {
+    return await new Promise<number | undefined>((resolve) => {
+      let statusCode: number | undefined
+      const res: Partial<Response> = { headersSent: false, writableEnded: false }
+      res.setHeader = jest.fn(() => res as Response)
+      res.send = jest.fn(() => {
+        resolve(statusCode)
+        return res as Response
+      })
+      res.status = jest.fn((code: number) => {
+        statusCode = code
+        return res as Response
+      })
+      const req: Partial<Request> = { body: { token }, headers: {} }
+      middleware(req as Request, res as Response, () => {
+        resolve(undefined)
+      })
+    })
   }
 
-  it('refuses a valid link over its limit', () => {
-    const middleware = limitByGuestToken(new RateLimiter(1, 1000, () => 0), () => true)
-    expect(run(middleware, 'link').next).toHaveBeenCalled()
-    const second = run(middleware, 'link')
-    expect(second.next).not.toHaveBeenCalled()
-    expect(second.status).toHaveBeenCalledWith(429)
+  it('refuses a valid link over its limit and counts links separately', async () => {
+    const middleware = limitByGuestToken(1, 1000, () => true)
+    expect(await run(middleware, 'link')).toBeUndefined()
+    expect(await run(middleware, 'link')).toBe(429)
+    expect(await run(middleware, 'another-link')).toBeUndefined()
   })
 
-  it('does not count forged tokens and leaves them to the handler', () => {
-    const limiter = new RateLimiter(1, 1000, () => 0)
-    const take = jest.spyOn(limiter, 'take')
-    const middleware = limitByGuestToken(limiter, () => false)
-    expect(run(middleware, 'forged-1').next).toHaveBeenCalled()
-    expect(run(middleware, 'forged-1').next).toHaveBeenCalled()
-    expect(run(middleware, undefined).next).toHaveBeenCalled()
-    expect(take).not.toHaveBeenCalled()
+  it('does not count forged tokens and leaves them to the handler', async () => {
+    const middleware = limitByGuestToken(1, 1000, () => false)
+    expect(await run(middleware, 'forged-1')).toBeUndefined()
+    expect(await run(middleware, 'forged-1')).toBeUndefined()
+    expect(await run(middleware, undefined)).toBeUndefined()
   })
 })

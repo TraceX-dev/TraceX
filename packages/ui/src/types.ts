@@ -334,9 +334,17 @@ export interface ListItem {
   paddingLeft?: number
 }
 
+export interface DropdownTextItemGroup {
+  id: string
+  label: IntlString
+  icon?: Asset
+}
+
 export interface DropdownTextItem {
   id: string
   label: string
+  /** Section of the popup the item is listed in. Items of one group have to be adjacent. */
+  group?: DropdownTextItemGroup
 }
 
 /** Localized option whose ID can retain a domain enum or branded string type. */

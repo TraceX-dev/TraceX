@@ -103,7 +103,7 @@ function defineDiscussionActions (builder: Builder): void {
       category: chunter.category.Chunter,
       target: chunter.class.Discussion,
       query: { status: DiscussionStatus.Open },
-      visibilityTester: chunter.function.CanSetDiscussionWaiting,
+      visibilityTester: chunter.function.CanSetDiscussionStatus,
       context: { mode: ['context', 'browser'], group: 'edit' }
     },
     chunter.action.MarkDiscussionWaiting
@@ -120,7 +120,7 @@ function defineDiscussionActions (builder: Builder): void {
       category: chunter.category.Chunter,
       target: chunter.class.Discussion,
       query: { status: DiscussionStatus.Waiting },
-      visibilityTester: chunter.function.CanSetDiscussionWaiting,
+      visibilityTester: chunter.function.CanSetDiscussionStatus,
       context: { mode: ['context', 'browser'], group: 'edit' }
     },
     chunter.action.ClearDiscussionWaiting
@@ -137,7 +137,7 @@ function defineDiscussionActions (builder: Builder): void {
       category: chunter.category.Chunter,
       target: chunter.class.Discussion,
       query: { status: { $in: [DiscussionStatus.Open, DiscussionStatus.Waiting] } },
-      visibilityTester: chunter.function.CanManageDiscussion,
+      visibilityTester: chunter.function.CanSetDiscussionStatus,
       context: { mode: ['context', 'browser'], group: 'edit' }
     },
     chunter.action.ResolveDiscussion
@@ -154,7 +154,7 @@ function defineDiscussionActions (builder: Builder): void {
       category: chunter.category.Chunter,
       target: chunter.class.Discussion,
       query: { status: DiscussionStatus.Resolved },
-      visibilityTester: chunter.function.CanManageDiscussion,
+      visibilityTester: chunter.function.CanSetDiscussionStatus,
       context: { mode: ['context', 'browser'], group: 'edit' }
     },
     chunter.action.ReopenDiscussion

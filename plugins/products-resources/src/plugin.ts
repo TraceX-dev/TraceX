@@ -46,6 +46,7 @@ export default mergeIds(productsId, products, {
     ProductVersions: '' as IntlString,
     ProductVersionDescriptionPlaceholder: '' as IntlString,
     ProductVersionParent: '' as IntlString,
+    ProductVersionParentOutdated: '' as IntlString,
     ProductVersionState: '' as IntlString,
     SearchProduct: '' as IntlString,
     CreateProduct: '' as IntlString,

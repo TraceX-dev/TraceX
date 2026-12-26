@@ -9,6 +9,8 @@ import {
   DevicesPreference,
   Floor,
   MeetingEventLink,
+  MeetingGuest,
+  MeetingGuestInvite,
   MeetingMinutes,
   MeetingSchedule,
   Office,
@@ -32,7 +34,9 @@ const love = plugin(loveId, {
     DevicesPreference: '' as Ref<Class<DevicesPreference>>,
     RoomInfo: '' as Ref<Class<RoomInfo>>,
     MeetingMinutes: '' as Ref<Class<MeetingMinutes>>,
-    UserMeetingInvite: '' as Ref<Class<UserMeetingInvite>>
+    UserMeetingInvite: '' as Ref<Class<UserMeetingInvite>>,
+    MeetingGuestInvite: '' as Ref<Class<MeetingGuestInvite>>,
+    MeetingGuest: '' as Ref<Class<MeetingGuest>>
   },
   mixin: {
     MeetingEventLink: '' as Ref<Mixin<MeetingEventLink>>,

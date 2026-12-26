@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -21,6 +22,7 @@ export class Settings {
   private static readonly SETTINGS_KEY_MINIMIZE_TO_TRAY = 'minimize-to-tray'
   private static readonly SETTINGS_KEY_AUTO_LAUNCH = 'auto-launch'
   private static readonly SETTINGS_KEY_WINDOW_BOUNDS = 'windowBounds'
+  private static readonly SETTINGS_KEY_DARK_THEME = 'dark-theme'
 
   private readonly store: Store
   private readonly isDev: boolean
@@ -65,6 +67,14 @@ export class Settings {
 
   setWindowBounds (bounds: any): void {
     (this.store as any).set(Settings.SETTINGS_KEY_WINDOW_BOUNDS, bounds)
+  }
+
+  isDarkTheme (): boolean | undefined {
+    return (this.store as any).get(Settings.SETTINGS_KEY_DARK_THEME) as boolean | undefined
+  }
+
+  setDarkTheme (dark: boolean): void {
+    (this.store as any).set(Settings.SETTINGS_KEY_DARK_THEME, dark)
   }
 
   private extractUrl (): string {

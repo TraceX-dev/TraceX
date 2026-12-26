@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -18,7 +19,7 @@ import { loveId } from '@hcengineering/love'
 import { timeId } from '@hcengineering/time'
 
 import { getEmbeddedLabel, getMetadata, getResource, translate } from '@hcengineering/platform'
-import presentation, { MessageBox, setDownloadProgress, getClient } from '@hcengineering/presentation'
+import presentation, { MessageBox, setDownloadProgress, setUpdateCheckHandler, getClient } from '@hcengineering/presentation'
 import setting, { settingId } from '@hcengineering/setting'
 import {
   closePanel,
@@ -70,6 +71,18 @@ defineGetDisplayMedia()
 
 window.addEventListener('DOMContentLoaded', () => {
   const ipcMain = ipcMainExposed()
+
+  setUpdateCheckHandler(() => {
+    ipcMain.requestUpdateCheck()
+  })
+
+  let lastDarkTheme: boolean | undefined
+  themeStore.subscribe((themeOptions) => {
+    if (themeOptions != null && themeOptions.dark !== lastDarkTheme) {
+      lastDarkTheme = themeOptions.dark
+      ipcMain.setDarkTheme(themeOptions.dark)
+    }
+  })
 
   if (currentOsIsWindows()) {
     const titleBarRoot = document.getElementById('desktop-app-titlebar-root')

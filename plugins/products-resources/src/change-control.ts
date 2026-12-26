@@ -101,6 +101,11 @@ export function getProductVersionRelationQuery (
     : { association: association.association._id, docB: version }
 }
 
+/** Whether a card can be the change control of one product version only. */
+export function isSingleVersionCard ({ association, direction }: ProductVersionCardAssociation): boolean {
+  return association.type === '1:1' || (association.type === '1:N' && direction === 'B')
+}
+
 /** The card a relation links to the product version. */
 export function getRelatedCard (association: ProductVersionCardAssociation, relation: Relation): Ref<Doc> {
   return association.direction === 'B' ? relation.docB : relation.docA

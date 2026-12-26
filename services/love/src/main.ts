@@ -19,7 +19,7 @@ import {
   type AccountClient
 } from '@hcengineering/account-client'
 import { createOpenTelemetryMetricsContext, SplitLogger } from '@hcengineering/analytics-service'
-import { MeasureContext, newMetrics, systemAccountUuid } from '@hcengineering/core'
+import { MeasureContext, newMetrics, systemAccountUuid, type WorkspaceUuid } from '@hcengineering/core'
 import {
   queueEvents,
   QueueMeetingEvent,
@@ -32,7 +32,14 @@ import { setMetadata } from '@hcengineering/platform'
 import serverClient from '@hcengineering/server-client'
 
 import { getPlatformQueue } from '@hcengineering/kafka'
-import { initStatisticsContext, QueueTopic, StorageConfig, StorageConfiguration } from '@hcengineering/server-core'
+import {
+  initStatisticsContext,
+  QueueTopic,
+  recordAuditEvent,
+  startAuditPublisher,
+  StorageConfig,
+  StorageConfiguration
+} from '@hcengineering/server-core'
 import { storageConfigFromEnv } from '@hcengineering/server-storage'
 import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import cors from 'cors'
@@ -48,6 +55,7 @@ import { routeWebhookEvent } from './webhookEvents'
 import { WorkspaceClient } from './workspaceClient'
 import { GuestManager } from './guests'
 import { registerMemberRoutes } from './routes'
+import { cacheWorkspaceNames, registerGuestRoutes } from './guest-routes'
 import { limitByGuestToken, RateLimiter } from './rateLimit'
 import { getRoomName, parseMetadata } from './utils'
 
@@ -55,8 +63,7 @@ export { getWebhookRoomName } from './webhookEvents'
 
 // Requests per guest link and minute. One link is shared by all guests of a meeting and they join
 // at about the same time, so the limits leave room for a large meeting.
-const guestInfoLimiter = new RateLimiter(300, 60 * 1000)
-const guestJoinLimiter = new RateLimiter(60, 60 * 1000)
+const guestOpenLimiter = new RateLimiter(600, 60 * 1000)
 
 function isValidGuestToken (token: string): boolean {
   try {
@@ -70,6 +77,11 @@ function isValidGuestToken (token: string): boolean {
 function getAccountClient (token?: string): AccountClient {
   return getAccountClientRaw(config.AccountsURL, token)
 }
+
+const getWorkspaceName = cacheWorkspaceNames(async (workspace: WorkspaceUuid): Promise<string> => {
+  const token = generateToken(systemAccountUuid, workspace, { service: 'love' })
+  return (await getAccountClient(token).getWorkspaceInfo()).name
+})
 
 export const main = async (): Promise<void> => {
   setMetadata(serverClient.metadata.Endpoint, config.AccountsURL)
@@ -96,6 +108,7 @@ export const main = async (): Promise<void> => {
         })
       )
   })
+  const closeAuditPublisher = startAuditPublisher(ctx, queue, 'love')
 
   const storageConfig = storageConfigs.storages.find((it) => ['datalake', 's3'].includes(it.kind))
   const s3storageConfig = s3StorageConfigs?.storages.findLast((p) => p.kind === 's3')
@@ -116,6 +129,7 @@ export const main = async (): Promise<void> => {
 
   const app = express()
   app.disable('x-powered-by')
+  app.set('trust proxy', config.TrustProxy.length > 0 ? config.TrustProxy : false)
   app.use(cors(config.CorsOrigins.length > 0 ? { origin: config.CorsOrigins } : undefined))
   app.use(express.raw({ type: 'application/webhook+json' }))
   app.use(express.json())
@@ -228,16 +242,24 @@ export const main = async (): Promise<void> => {
     recordingEnabled: config.RecordingEnabled,
     transcriptionEnabled: config.TranscriptionEnabled,
     projectKey: config.LiveKitProject,
-    agents: config.Agents
+    agents: config.Agents,
+    recordAudit: recordAuditEvent
+  })
+
+  registerGuestRoutes(app, {
+    ctx,
+    getWorkspaceClient: async (workspace) => await WorkspaceClient.create(workspace, ctx),
+    getWorkspaceName,
+    openLimiter: guestOpenLimiter
   })
 
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/guestInfo', limitByGuestToken(guestInfoLimiter, isValidGuestToken), async (req, res) => {
+  app.post('/guestInfo', limitByGuestToken(300, 60 * 1000, isValidGuestToken), async (req, res) => {
     await guestManager.handleGuestInfo(req, res)
   })
 
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  app.post('/guestJoin', limitByGuestToken(guestJoinLimiter, isValidGuestToken), async (req, res) => {
+  app.post('/guestJoin', limitByGuestToken(60, 60 * 1000, isValidGuestToken), async (req, res) => {
     await guestManager.handleGuestJoin(req, res)
   })
 
@@ -283,10 +305,18 @@ export const main = async (): Promise<void> => {
     void workspaceTxConsumer.close()
     void eventConsumer.close()
     void eventProducer.close()
-    void queue.shutdown()
+    const queueClosed = closeAuditPublisher()
+      .then(async () => {
+        await queue.shutdown()
+      })
+      .catch((err) => {
+        ctx.error('Failed to close the queue', { error: err })
+      })
     pollingService.stop()
     void WorkspaceClient.closeAll()
-    server.close(() => process.exit())
+    server.close(() => {
+      void queueClosed.finally(() => process.exit())
+    })
   }
 
   process.on('SIGINT', shutdown)

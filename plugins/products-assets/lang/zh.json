@@ -9,6 +9,7 @@
     "ProductVersions": "产品版本",
     "ProductVersionDescriptionPlaceholder": "添加描述...",
     "ProductVersionParent": "父版本",
+    "ProductVersionParentOutdated": "产品版本已发生变化。父版本已更新，请检查新版本号后重试。",
     "ProductVersionState": "状态",
     "SearchProduct": "搜索产品...",
     "CreateProduct": "创建产品",

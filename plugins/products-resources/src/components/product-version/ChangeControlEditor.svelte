@@ -26,6 +26,7 @@
     getProductVersionCardAssociation,
     getProductVersionRelationQuery,
     getRelatedCard,
+    isSingleVersionCard,
     type ProductVersionCardAssociation
   } from '../../change-control'
   import products from '../../plugin'
@@ -106,9 +107,7 @@
       return
     }
     const excluded = new Set<Ref<Doc>>(current !== undefined ? [current] : [])
-    const { type } = association.association
-    if (type === '1:1' || (type === '1:N' && association.direction === 'B')) {
-      // The card can be linked to one product version only.
+    if (isSingleVersionCard(association)) {
       const used = await client.findAll(core.class.Relation, { association: association.association._id })
       for (const relation of used) excluded.add(getRelatedCard(association, relation))
     }

@@ -53,10 +53,12 @@ import platform, {
 } from '@hcengineering/platform'
 import presentation, {
   loadServerConfig,
+  getUpdateCheckHandler,
   purgeClient,
   refreshClient,
   setClient,
   setPresentationCookie,
+  startVersionSync,
   uiContext,
   upgradeDownloadProgress
 } from '@hcengineering/presentation'
@@ -86,6 +88,7 @@ const versionStorageKey = 'last_server_version'
 let _token: string | undefined
 let _client: Client | undefined
 let _clientSet: boolean = false
+let stopVersionSync: (() => void) | undefined
 
 // connect() calls in flight, to report the (not yet fixed) race between concurrent connects.
 let connectSeq = 0
@@ -96,6 +99,7 @@ function describeInFlight (): string[] {
 }
 
 export async function disconnect (): Promise<void> {
+  stopVersionSync?.()
   if (_client !== undefined) {
     const client = _client
     _client = undefined
@@ -276,6 +280,7 @@ async function doConnect (title: string, connectId: number): Promise<Client | un
     return _client
   }
   _token = token
+  stopVersionSync?.()
 
   // A connection that never received hello (e.g. model version mismatch) is never assigned to _client,
   // so it is not closed on workspace switch. Ignore its callbacks to keep it from touching the current UI.
@@ -297,6 +302,31 @@ async function doConnect (title: string, connectId: number): Promise<Client | un
             frontVersion !== undefined &&
             frontVersion !== serverVersion
           ) {
+            const requestUpdateCheck = getUpdateCheckHandler()
+            if (requestUpdateCheck !== undefined) {
+              errorActions.set([])
+              translateCB(
+                plugin.string.WaitingForUpdate,
+                { serverVersion, frontVersion },
+                get(themeStore).language,
+                (r) => {
+                  if (!isStale()) error.set(r)
+                }
+              )
+              stopVersionSync?.()
+              stopVersionSync = startVersionSync({
+                endpoint,
+                frontUrl: getMetadata(presentation.metadata.FrontUrl) ?? '',
+                frontVersion,
+                requestUpdateCheck,
+                onMatch: () => {
+                  console.log('reload due to matching server version')
+                  location.reload()
+                }
+              })
+              return false
+            }
+
             const reloaded = localStorage.getItem(`versionUpgrade:s${serverVersion}:f${frontVersion}`)
             const isUpgrading = get(upgradeDownloadProgress) >= 0
 

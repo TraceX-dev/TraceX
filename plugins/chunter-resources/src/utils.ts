@@ -161,7 +161,7 @@ export function isDiscussionParticipant (discussion: Discussion): boolean {
   return discussion.members.includes(getCurrentAccount().uuid)
 }
 
-// Mirrors the TxAccessLevel of Discussion: guests may create discussions but cannot change them.
+// Mirrors the TxAccessLevel of Discussion: guests may create discussions and change only the status of others' ones.
 export function canCreateDiscussion (): boolean {
   return hasAccountRole(getCurrentAccount(), AccountRole.Guest)
 }
@@ -258,23 +258,16 @@ export async function setDiscussionVisibility (discussion: Discussion, visibilit
   }
 }
 
-// Readers may write (the server allows it to users), so any user who sees the discussion marks it as waiting.
-export function canSetDiscussionWaiting (): boolean {
-  return hasAccountRole(getCurrentAccount(), AccountRole.User)
-}
-
 /**
- * Resolving and reopening are for managers; marking as waiting and clearing it are open to every user.
+ * The status is shared by everyone who sees the discussion, guests included (see `guestReaderUpdateAttributes`
+ * in the TxAccessLevel of Discussion).
  */
-export function canSetDiscussionStatus (discussion: Discussion, status: DiscussionStatus): boolean {
-  const waitingChange =
-    (discussion.status === DiscussionStatus.Open && status === DiscussionStatus.Waiting) ||
-    (discussion.status === DiscussionStatus.Waiting && status === DiscussionStatus.Open)
-  return waitingChange ? canSetDiscussionWaiting() : canManageDiscussion(discussion)
+export function canSetDiscussionStatus (): boolean {
+  return hasAccountRole(getCurrentAccount(), AccountRole.Guest)
 }
 
 export async function setDiscussionStatus (discussion: Discussion, status: DiscussionStatus): Promise<void> {
-  if (discussion.status === status || !canSetDiscussionStatus(discussion, status)) return
+  if (discussion.status === status || !canSetDiscussionStatus()) return
   await getClient().update(discussion, { status })
 }
 
