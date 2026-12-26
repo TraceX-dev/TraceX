@@ -51,7 +51,7 @@ export const start = async (): Promise<void> => {
       )
   })
 
-  ctx.info('AI Bot Service started', { config })
+  ctx.info('AI Bot Service started')
 
   const personUuid = await withRetry(
     async () => await getAccountUuid(ctx),

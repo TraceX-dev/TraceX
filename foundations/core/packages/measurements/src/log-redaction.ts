@@ -20,9 +20,12 @@ const SENSITIVE_KEY_SUFFIXES = [
   'secret',
   'password',
   'passwd',
+  'pwd',
+  'passphrase',
   'authorization',
   'cookie',
   'apikey',
+  'openaikey',
   'privatekey',
   'secretkey',
   'accesskey',
@@ -39,6 +42,24 @@ function isSensitiveKey (key: string): boolean {
   if (key === '') return false
   const normalized = key.toLowerCase().replace(/[-_.]/g, '')
   return SENSITIVE_KEY_SUFFIXES.some((suffix) => normalized.endsWith(suffix))
+}
+
+// No lookbehind: this module also runs in browsers
+const URL_USERINFO_PASSWORD = /((?:\b(https?|wss?))?:\/\/[^\s:@[/?#"]*:)((?:(?!:\/\/)[^\s"])+)@/gi
+const PORT_WITH_PATH = /^\d{1,5}[/?#]/
+const SENSITIVE_PARAM =
+  /([?&][\w.-]*(?:password|passwd|pwd|passphrase|token|secret|credential|signature|(?:api|access|secret|private)[-_]?key)=)[^\s&#"]+/gi
+
+function redactUrlSecrets (value: string): string {
+  let result = value
+  if (result.includes('://')) {
+    result = result.replace(
+      URL_USERINFO_PASSWORD,
+      (match: string, prefix: string, webScheme: string | undefined, password: string) =>
+        webScheme !== undefined && PORT_WITH_PATH.test(password) ? match : `${prefix}${REDACTED}@`
+    )
+  }
+  return result.includes('=') ? result.replace(SENSITIVE_PARAM, `$1${REDACTED}`) : result
 }
 
 // Fields of HTTP client errors (axios/gaxios/fetch wrappers) that carry request headers or response bodies
@@ -58,6 +79,7 @@ const errorPrinter = ({ message, stack, ...rest }: Error): object => {
 /**
  * JSON replacer used for log output: expands errors without request/response details
  * and masks values of sensitive keys (matched by normalized suffix, e.g. `idToken`, `x-api-key`).
+ * Passwords and secret parameters inside URLs are masked in any string, regardless of the key.
  * Boolean flags (e.g. `hasPassword`) are kept as is.
  * @public
  */
@@ -65,6 +87,7 @@ export function logReplacer (key: string, value: any): any {
   if (value != null && value !== '' && typeof value !== 'boolean' && isSensitiveKey(key)) {
     return REDACTED
   }
+  if (typeof value === 'string') return redactUrlSecrets(value)
   return value instanceof Error ? errorPrinter(value) : value
 }
 
