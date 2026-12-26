@@ -276,6 +276,7 @@ export class TTxAccessLevel extends TClass implements TxAccessLevel {
   ownerAttribute?: string
   ownerUpdateAttributes?: string[]
   ownerRemove?: boolean
+  guestReaderUpdateAttributes?: string[]
   systemOnly?: boolean
 }
 

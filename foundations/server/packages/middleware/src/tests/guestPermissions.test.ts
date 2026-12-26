@@ -601,6 +601,100 @@ describe('GuestPermissionsMiddleware', () => {
   })
 
   // ─── Cache invalidation ──────────────────────────────────────────────────────
+  describe('attributes shared with readers (TxAccessLevel.guestReaderUpdateAttributes)', () => {
+    const SHARED_CLASS = 'test:class:SharedClass' as Ref<Class<Doc>>
+    const OTHER_SOCIAL = 'test:other' as PersonId
+
+    function setup (
+      account: Account,
+      options: { members?: string[], archived?: boolean, docSpace?: Ref<Space> } = {}
+    ): { mw: GuestPermissionsMiddleware, objectId: Ref<Doc>, nextCalls: () => number } {
+      const { members = [account.uuid], archived = false, docSpace = ALLOWED_SPACE } = options
+      const objectId = generateId<Doc>()
+      let calls = 0
+      const base = { modifiedOn: 0, modifiedBy: OTHER_SOCIAL, createdBy: OTHER_SOCIAL }
+      const doc: Doc = { ...base, _id: objectId, _class: SHARED_CLASS, space: docSpace }
+      const space: Partial<Space> = {
+        ...base,
+        _id: docSpace,
+        _class: core.class.Space,
+        space: core.space.Space,
+        members: members as Space['members'],
+        archived
+      }
+      const findAll: FindAllFn = async (_ctx, _class, query: any) => {
+        if (_class === SHARED_CLASS && query?._id === objectId) return [doc]
+        if (_class === core.class.Space && query?._id === docSpace) return [space as Doc]
+        return []
+      }
+      const mw = makeMiddleware(findAll, async () => {
+        calls++
+        return {}
+      })
+      ;(mw as any).context.hierarchy.classHierarchyMixin = (_class: any) =>
+        _class === SHARED_CLASS
+          ? { updateAccessLevel: AccountRole.User, guestReaderUpdateAttributes: ['status'] }
+          : undefined
+      ;(mw as any).context.hierarchy.getAncestors = (_class: any) => [_class]
+      ;(mw as any).context.hierarchy.isDerived = (a: any, b: any) => a === b
+      return { mw, objectId, nextCalls: () => calls }
+    }
+
+    function update (account: Account, objectId: Ref<Doc>, operations: Record<string, unknown>): Tx {
+      return new TxFactory(account.primarySocialId).createTxUpdateDoc(SHARED_CLASS, ALLOWED_SPACE, objectId, operations)
+    }
+
+    it('allows a guest to update the attribute of a document created by someone else', async () => {
+      const account = makeAccount(AccountRole.Guest)
+      const { mw, objectId, nextCalls } = setup(account)
+      await mw.tx(makeCtx(account), [update(account, objectId, { status: 'resolved' })])
+      expect(nextCalls()).toBe(1)
+    })
+
+    it('forbids other attributes, also together with the allowed one', async () => {
+      const account = makeAccount(AccountRole.Guest)
+      const { mw, objectId } = setup(account)
+      await expect(mw.tx(makeCtx(account), [update(account, objectId, { name: 'x' })])).rejects.toThrow()
+      await expect(
+        mw.tx(makeCtx(account), [update(account, objectId, { status: 'resolved', name: 'x' })])
+      ).rejects.toThrow()
+      await expect(
+        mw.tx(makeCtx(account), [update(account, objectId, { status: 'resolved', $push: { members: 'x' } })])
+      ).rejects.toThrow()
+    })
+
+    it('forbids the update when the guest can not read the space', async () => {
+      const account = makeAccount(AccountRole.Guest)
+      const hidden = setup(account, { members: [] })
+      await expect(
+        hidden.mw.tx(makeCtx(account), [update(account, hidden.objectId, { status: 'resolved' })])
+      ).rejects.toThrow()
+      const archived = setup(account, { archived: true })
+      await expect(
+        archived.mw.tx(makeCtx(account), [update(account, archived.objectId, { status: 'resolved' })])
+      ).rejects.toThrow()
+    })
+
+    it('forbids the tx when its space does not match the document space', async () => {
+      const account = makeAccount(AccountRole.Guest)
+      const { mw, objectId } = setup(account, { docSpace: FORBIDDEN_SPACE })
+      await expect(mw.tx(makeCtx(account), [update(account, objectId, { status: 'resolved' })])).rejects.toThrow()
+    })
+
+    it('forbids removing the document', async () => {
+      const account = makeAccount(AccountRole.Guest)
+      const { mw, objectId } = setup(account)
+      const tx = new TxFactory(account.primarySocialId).createTxRemoveDoc(SHARED_CLASS, ALLOWED_SPACE, objectId)
+      await expect(mw.tx(makeCtx(account), [tx])).rejects.toThrow()
+    })
+
+    it('forbids the update to read-only guests', async () => {
+      const account = makeAccount(AccountRole.ReadOnlyGuest)
+      const { mw, objectId } = setup(account)
+      await expect(mw.tx(makeCtx(account), [update(account, objectId, { status: 'resolved' })])).rejects.toThrow()
+    })
+  })
+
   describe('cache invalidation', () => {
     it('invalidates cache when GuestPermissionsSettings is updated', async () => {
       const findAll: FindAllFn = async (_ctx, _class) => {

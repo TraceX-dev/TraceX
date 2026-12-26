@@ -18,7 +18,7 @@ import { type Doc, type DocumentQuery } from '@hcengineering/core'
 import { getClient } from '@hcengineering/presentation'
 import { canDeleteObject } from '@hcengineering/view-resources'
 
-import { canDeleteDiscussion, canManageDiscussion, canSetDiscussionWaiting, setDiscussionStatus } from './utils'
+import { canDeleteDiscussion, canManageDiscussion, canSetDiscussionStatus, setDiscussionStatus } from './utils'
 
 function getDiscussionActionTargets (doc?: Doc | Doc[]): Discussion[] {
   if (doc === undefined) return []
@@ -53,11 +53,11 @@ export async function canDeleteDiscussionAction (doc?: Doc | Doc[]): Promise<boo
 }
 
 /**
- * Marking as waiting and clearing it need no management access.
+ * Changing the status needs no management access.
  * @public
  */
-export async function canSetDiscussionWaitingAction (doc?: Doc | Doc[]): Promise<boolean> {
-  return getDiscussionActionTargets(doc).length > 0 && canSetDiscussionWaiting()
+export async function canSetDiscussionStatusAction (doc?: Doc | Doc[]): Promise<boolean> {
+  return getDiscussionActionTargets(doc).length > 0 && canSetDiscussionStatus()
 }
 
 function isDiscussionStatus (value: unknown): value is DiscussionStatus {
