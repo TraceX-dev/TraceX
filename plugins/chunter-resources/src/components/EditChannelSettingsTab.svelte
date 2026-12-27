@@ -23,7 +23,7 @@
     setWorkspaceGuestAutoJoinRoles
   } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
-  import { Button, Label, Toggle } from '@hcengineering/ui'
+  import { Button, Label, Notice, ToggleWithLabel } from '@hcengineering/ui'
   import { permissions } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
 
@@ -74,33 +74,34 @@
         <SpaceUserGroupsEditor space={channel} readonly={!canManageGroups} dataId={'channel-user-groups'} />
       </div>
     {/if}
-    <div class="flex-col gap-1">
-      <div class="flex-row-center gap-2">
-        <Label label={core.string.AutoJoin} />
-        <Toggle
-          data-id="channel-auto-join-toggle"
-          disabled={readonly}
-          bind:on={autoJoin}
-          on:change={() => {
-            void persistAutoJoin()
-          }}
-        />
-      </div>
-      <span class="text-sm content-dark-color"><Label label={core.string.AutoJoinDescr} /></span>
+    <div class="flex-col flex-gap-2" data-id="channel-auto-join-toggle">
+      <ToggleWithLabel
+        label={chunter.string.AddNewEmployees}
+        description={chunter.string.AddNewEmployeesDescr}
+        align={'top'}
+        strong
+        disabled={readonly}
+        bind:on={autoJoin}
+        on:change={() => {
+          void persistAutoJoin()
+        }}
+      />
+      {#if channel.private && autoJoin}
+        <Notice kind="warning" label={chunter.string.PrivateChannelNewEmployeesWarning} wrap />
+      {/if}
     </div>
-    <div class="flex-col gap-1">
-      <div class="flex-row-center gap-2">
-        <Label label={core.string.AutoJoinGuests} />
-        <Toggle
-          data-id="channel-guest-auto-join-toggle"
-          disabled={readonly}
-          on={autoJoinForRoles.includes(AccountRole.Guest)}
-          on:change={(ev) => {
-            setGuestAutoJoin(ev.detail)
-          }}
-        />
-      </div>
-      <span class="text-sm content-dark-color"><Label label={core.string.AutoJoinGuestsDescr} /></span>
+    <div data-id="channel-guest-auto-join-toggle">
+      <ToggleWithLabel
+        label={chunter.string.AddGuests}
+        description={chunter.string.AddGuestsDescr}
+        align={'top'}
+        strong
+        disabled={readonly}
+        on={autoJoinForRoles.includes(AccountRole.Guest)}
+        on:change={(ev) => {
+          setGuestAutoJoin(ev.detail)
+        }}
+      />
     </div>
   </div>
   {#if canArchive}

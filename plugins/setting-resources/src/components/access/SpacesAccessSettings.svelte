@@ -338,6 +338,7 @@
                   justify={'left'}
                   items={groupItems}
                   multiselect
+                  syncSelected
                   selected={space.groups ?? []}
                   label={core.string.UserGroups}
                   placeholder={setting.string.SearchUserGroups}

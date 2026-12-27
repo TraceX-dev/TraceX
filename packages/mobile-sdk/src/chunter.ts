@@ -13,8 +13,8 @@
 // limitations under the License.
 //
 
-import type { Class, Doc, Markup, Ref, Space, Timestamp } from '@hcengineering/core'
-import { type Plugin, plugin } from '@hcengineering/platform'
+import type { Blob, Class, Doc, Markup, Ref, Space, Timestamp } from '@hcengineering/core'
+import { type Asset, type Plugin, plugin } from '@hcengineering/platform'
 
 import type { ActivityMessage } from './activity'
 import type { NotificationType } from './notification'
@@ -38,6 +38,9 @@ export interface ChunterSpace extends Space {
  */
 export interface Channel extends ChunterSpace {
   topic?: string
+  // Emoji icon: `icon` is `view.ids.IconWithEmoji`, `color` holds the emoji code points or a custom emoji image.
+  icon?: Asset
+  color?: number | number[] | Ref<Blob>
 }
 
 /**

@@ -14,7 +14,7 @@
 //
 
 import { type Person } from '@hcengineering/contact'
-import { type Ref } from '@hcengineering/core'
+import { type DocumentQuery, type Ref } from '@hcengineering/core'
 import love, {
   isOffice,
   MeetingStatus,
@@ -25,6 +25,8 @@ import love, {
   type ParticipantInfo,
   type Room
 } from '@hcengineering/love'
+
+import { type MeetingsMode } from './types'
 
 /** Join is offered this long before a scheduled meeting starts. */
 export const JOIN_BEFORE_START_MS = 15 * 60 * 1000
@@ -111,11 +113,36 @@ export function getLiveMeetingAction (live: LiveMeeting, me: Ref<Person>): LiveM
   return 'join'
 }
 
+/** The shared room of a live meeting, unless the title of the meeting already names it. */
+export function getLiveRoomName (live: LiveMeeting): string | undefined {
+  const { room, meeting } = live
+  if (room === undefined || isOffice(room) || room.name === '') return undefined
+  return meeting.title.toLowerCase().includes(room.name.toLowerCase()) ? undefined : room.name
+}
+
 /** Rooms listed on the Office home: shared rooms without personal offices and the reception. */
 export function getSharedRooms (rooms: Room[]): Room[] {
   return rooms
     .filter((it) => !isOffice(it) && it._id !== love.ids.Reception && it.type !== RoomType.Reception)
     .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * The query of the Meetings page.
+ * My meetings are found by participation, whatever the room is, so private meetings and direct calls are included.
+ * Shared rooms list the meetings open to everyone; a private meeting stays in My meetings of its participants.
+ */
+export function getMeetingsQuery (
+  mode: MeetingsMode,
+  mine: Array<Ref<MeetingMinutes>>,
+  sharedRooms: Room[]
+): DocumentQuery<MeetingMinutes> {
+  if (mode === 'my') return { _id: { $in: mine } }
+  return {
+    attachedTo: { $in: sharedRooms.map((it) => it._id) },
+    private: { $ne: true },
+    direct: { $ne: true }
+  }
 }
 
 const GENERATED_TITLE_DATE = /\s+\d{1,2} [A-Z][a-z]+ \d{4}$/
@@ -194,7 +221,7 @@ export interface UpcomingItem {
 }
 
 /**
- * Upcoming meetings of the current user. Every participant has a copy of the event, the copies share the event id.
+ * Upcoming meetings of the current user, all of them without a limit. Every participant has a copy of the event, the copies share the event id.
  * A meeting that is already going on is listed in Live now instead. A meeting whose time has come but nobody
  * started it stays here until its end time; meetings about to start go first.
  */
@@ -202,7 +229,7 @@ export function getUpcomingItems (
   events: MeetingEventLink[],
   meetings: Map<Ref<MeetingMinutes>, MeetingMinutes>,
   now: number,
-  limit: number
+  limit: number = Infinity
 ): UpcomingItem[] {
   const seen = new Set<string>()
   const result: UpcomingItem[] = []
@@ -228,4 +255,18 @@ export function getUpcomingItems (
   }
   const rank = (item: UpcomingItem): number => (item.kind === 'later' ? 1 : 0)
   return result.sort((a, b) => rank(a) - rank(b) || a.event.date - b.event.date).slice(0, limit)
+}
+
+/** A meeting title made of participant names shows this many names, the rest as "+N". */
+export const TITLE_NAMES_LIMIT = 2
+
+/**
+ * The default title of a meeting started without a purpose: the first names of its participants,
+ * for example "Artyom, Charles" or "Artyom, Charles +2". Empty when there are no names.
+ */
+export function formatNamesTitle (names: string[]): string {
+  const filled = names.map((it) => it.trim()).filter((it) => it !== '')
+  const shown = filled.slice(0, TITLE_NAMES_LIMIT).join(', ')
+  const rest = filled.length - TITLE_NAMES_LIMIT
+  return rest > 0 ? `${shown} +${rest}` : shown
 }

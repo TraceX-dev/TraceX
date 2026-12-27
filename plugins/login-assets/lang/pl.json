@@ -83,6 +83,7 @@
     "SetPasswordNow": "Ustawię hasło teraz",
     "LoginAsGuest": "Kontynuuj jako gość",
     "SignUpToCreateWorkspace": "Nie ma obszarów roboczych z dostępem dla gości. Zarejestruj się, aby utworzyć własny.",
+    "WorkspaceCreationRestricted": "Tworzenie przestrzeni roboczych jest ograniczone. Poproś administratora o zaproszenie do przestrzeni roboczej.",
     "WhatIsYourName": "Jak masz na imię?",
     "AccessExpired": "Czas dostępu wygasł. Poproś o nowy link dostępu.",
     "AccessNotActive": "Czas dostępu jeszcze się nie rozpoczął. Rozpocznie się za: ",
@@ -126,6 +127,10 @@
     "AuthorizationFailed": "Authorization failed or the request expired. Start the connection again in your MCP client.",
     "McpConnections": "MCP connections",
     "NoMcpConnections": "No MCP clients are connected.",
-    "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection."
+    "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection.",
+    "SelectRegion": "Wybierz region",
+    "SelectRegionDescription": "Dane są przechowywane w wybranym regionie. Każdy region ma własne konta i przestrzenie robocze.",
+    "InviteLinkForRegion": "Lub wklej link z zaproszeniem",
+    "UnknownRegionLink": "Ten link nie należy do żadnego z dostępnych regionów."
   }
 }

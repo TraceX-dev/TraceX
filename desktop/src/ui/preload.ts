@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -135,6 +136,15 @@ const expose: IPCMainExposed = {
     const host = await ipcRenderer.invoke(IpcMessage.GetHost)
     return branding[host] ?? {}
   },
+  getRegionState: async () => {
+    return await ipcRenderer.invoke(IpcMessage.GetRegionState)
+  },
+  selectRegion: async (id: string, inviteLink?: string) => {
+    return await ipcRenderer.invoke(IpcMessage.SelectRegion, id, inviteLink)
+  },
+  takePendingInvite: async () => {
+    return await ipcRenderer.invoke(IpcMessage.TakePendingInvite)
+  },
   on: (event: string, op: (...args: any[]) => void) => {
     ipcRenderer.on(event, (channel: any, args: any[]) => {
       console.log('on handle', args)
@@ -165,6 +175,14 @@ const expose: IPCMainExposed = {
     ipcRenderer.on(IpcMessage.HandleUpdateDownloadProgress, (event, value) => {
       callback(value)
     })
+  },
+
+  requestUpdateCheck: () => {
+    ipcRenderer.send(IpcMessage.RequestUpdateCheck)
+  },
+
+  setDarkTheme: (dark: boolean) => {
+    ipcRenderer.send(IpcMessage.SetDarkTheme, dark)
   },
 
   handleAuth: (callback) => {

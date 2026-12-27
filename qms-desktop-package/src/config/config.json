@@ -1,5 +1,20 @@
 {
     "server": "https://app.tracex.co/",
+    "regions": [
+        {
+            "id": "eu",
+            "title": "Europe",
+            "server": "https://app.tracex.co",
+            "partition": "persist:huly"
+        },
+        {
+            "id": "us",
+            "title": "United States",
+            "server": "https://app-us.tracex.co",
+            "partition": "persist:tracex-us"
+        }
+    ],
+    "defaultRegion": "eu",
     "updatesChannel": "tracex",
     "updatesUrl": "https://dist.tracex.co",
     "_version": "1.0.0"

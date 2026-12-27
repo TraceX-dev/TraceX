@@ -31,8 +31,8 @@
 </script>
 
 {#if value}
-  <span class="text flex-gap-1 overflow-label">
-    <ChannelIcon {value} size="x-small" />
+  <span class="text flex-gap-1-5 overflow-label">
+    <ChannelIcon {value} size="x-small" showLockBadge={false} />
     <Label label={chunter.string.CreatedChannelOn} params={{ date }} />
   </span>
 {/if}

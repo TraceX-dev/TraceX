@@ -14,7 +14,7 @@
 //
 
 import { Extension } from '@tiptap/core'
-import { enumValidator } from '../nodes/utils'
+import { coerceEnum, enumValidator } from '../nodes/utils'
 
 // Picks the first non-empty value, treating '' the same as unset (CSSStyleDeclaration properties
 // are always strings, never null/undefined, so a plain `||`/`??` chain would not skip an unset
@@ -29,8 +29,18 @@ function firstNonEmpty (...values: Array<string | null | undefined>): string | n
 }
 
 // Horizontal alignment of the cell content, mirrors CSS `text-align`.
-const CELL_TEXT_ALIGNMENTS = ['left', 'center', 'right'] as const
+// `justify` is kept for tables pasted from Word / Google Docs before validation existed.
+export const CELL_TEXT_ALIGNMENTS = ['left', 'center', 'right', 'justify'] as const
 export type CellTextAlign = (typeof CELL_TEXT_ALIGNMENTS)[number]
+
+// `start` is omitted on purpose: it becomes null (default). `end` assumes left-to-right text.
+export const CELL_TEXT_ALIGN_ALIASES: Readonly<Record<string, CellTextAlign>> = {
+  end: 'right',
+  '-webkit-left': 'left',
+  '-webkit-center': 'center',
+  '-moz-center': 'center',
+  '-webkit-right': 'right'
+}
 
 // Vertical alignment of the cell content, mirrors CSS `vertical-align`.
 export type CellVerticalAlign = 'top' | 'middle' | 'bottom'
@@ -81,8 +91,13 @@ export const CellAlign = Extension.create<CellAlignOptions>({
         attributes: {
           textAlign: {
             default: null,
-            validate: enumValidator(CELL_TEXT_ALIGNMENTS, true),
-            parseHTML: (element) => firstNonEmpty(element.style.textAlign, element.getAttribute('data-text-align')),
+            validate: enumValidator(CELL_TEXT_ALIGNMENTS, true, CELL_TEXT_ALIGN_ALIASES),
+            parseHTML: (element) =>
+              coerceEnum(
+                firstNonEmpty(element.style.textAlign, element.getAttribute('data-text-align')),
+                CELL_TEXT_ALIGNMENTS,
+                CELL_TEXT_ALIGN_ALIASES
+              ),
             renderHTML: (attributes) => {
               if (typeof attributes.textAlign !== 'string') {
                 return {}

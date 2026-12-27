@@ -94,6 +94,9 @@ export const languagesDisplayData: Record<RoomLanguage, { emoji: string, label: 
 
 export type OfficeView = 'home' | 'meetings'
 
+/** Meetings I took part in, or every open meeting of the shared rooms. */
+export type MeetingsMode = 'my' | 'shared'
+
 /** Ids of the navigator specials of the Office application; the model uses the same ids. */
 export const officeSpecials = {
   overview: 'overview',

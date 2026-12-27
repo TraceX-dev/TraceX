@@ -19,6 +19,11 @@ Respond to user using Russian language, all comments should be in English.
 **Svelte**: Script/style/markup order, reactive `$:`, stores for state, small focused components
 **Naming**: Files `kebab-case`, Components `PascalCase`, functions `camelCase`, constants `UPPER_SNAKE_CASE`
 
+## Comments and Documentation
+
+- Do not add code comments. Put the reasoning in the PR description instead.
+- Exceptions: copyright headers, JSDoc on public APIs, and tool directives (`eslint-disable`, `@ts-expect-error`) with a short reason.
+
 ## Structure
 
 - `models/*` - Shared types/models

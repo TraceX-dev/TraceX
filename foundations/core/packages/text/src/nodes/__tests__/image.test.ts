@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { getInlineImageContainerStyle } from '../image'
+import { getInlineImageContainerStyle, ImageNode } from '../image'
 
 describe('getInlineImageContainerStyle', () => {
   it('returns nothing for a block image', () => {
@@ -38,5 +38,38 @@ describe('getInlineImageContainerStyle', () => {
     expect(getInlineImageContainerStyle({ display: 'inline', width: '1px; color: red' })).toBeUndefined()
     expect(getInlineImageContainerStyle({ display: 'inline', width: 'auto' })).toBeUndefined()
     expect(getInlineImageContainerStyle({ display: 'inline', width: '' })).toBeUndefined()
+  })
+})
+
+describe('image align/display attributes', () => {
+  function attributes (): any {
+    return (ImageNode.config.addAttributes as any).call({ options: { HTMLAttributes: {} } })
+  }
+
+  function element (attrs: Record<string, string>): HTMLElement {
+    return { getAttribute: (name: string) => attrs[name] ?? null } as any
+  }
+
+  it('parses known values', () => {
+    const { align, display } = attributes()
+    for (const value of ['left', 'center', 'right']) {
+      expect(align.parseHTML(element({ 'data-align': value }))).toBe(value)
+    }
+    expect(display.parseHTML(element({ 'data-display': 'inline' }))).toBe('inline')
+    expect(display.parseHTML(element({ 'data-display': 'block' }))).toBe('block')
+  })
+
+  it('drops values the schema would reject instead of failing the whole parse', () => {
+    const { align, display } = attributes()
+    expect(align.parseHTML(element({ 'data-align': '' }))).toBeNull()
+    expect(align.parseHTML(element({ 'data-align': 'justify' }))).toBeNull()
+    expect(display.parseHTML(element({ 'data-display': 'flex' }))).toBeNull()
+  })
+
+  it('keeps the schema validation strict', () => {
+    const { align, display } = attributes()
+    expect(() => align.validate(null)).not.toThrow()
+    expect(() => align.validate('justify')).toThrow(RangeError)
+    expect(() => display.validate('flex')).toThrow(RangeError)
   })
 })

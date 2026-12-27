@@ -72,8 +72,10 @@ import {
   confirmLeaveSpace,
   decideLeaveSpace,
   getDocLinkTitle,
-  getDocTitle
+  getDocTitle,
+  getRemoveMembersUpdate
 } from '@hcengineering/view-resources'
+import { type IconProps } from '@hcengineering/view'
 import type { ApplicationNotificationState } from '@hcengineering/workbench'
 import { derived, get, type Readable, type Unsubscriber, writable } from 'svelte/store'
 
@@ -160,7 +162,7 @@ export function isDiscussionParticipant (discussion: Discussion): boolean {
   return discussion.members.includes(getCurrentAccount().uuid)
 }
 
-// Mirrors the TxAccessLevel of Discussion: guests may create discussions but cannot change them.
+// Mirrors the TxAccessLevel of Discussion: guests may create discussions and change only the status of others' ones.
 export function canCreateDiscussion (): boolean {
   return hasAccountRole(getCurrentAccount(), AccountRole.Guest)
 }
@@ -257,23 +259,16 @@ export async function setDiscussionVisibility (discussion: Discussion, visibilit
   }
 }
 
-// Readers may write (the server allows it to users), so any user who sees the discussion marks it as waiting.
-export function canSetDiscussionWaiting (): boolean {
-  return hasAccountRole(getCurrentAccount(), AccountRole.User)
-}
-
 /**
- * Resolving and reopening are for managers; marking as waiting and clearing it are open to every user.
+ * The status is shared by everyone who sees the discussion, guests included (see `guestReaderUpdateAttributes`
+ * in the TxAccessLevel of Discussion).
  */
-export function canSetDiscussionStatus (discussion: Discussion, status: DiscussionStatus): boolean {
-  const waitingChange =
-    (discussion.status === DiscussionStatus.Open && status === DiscussionStatus.Waiting) ||
-    (discussion.status === DiscussionStatus.Waiting && status === DiscussionStatus.Open)
-  return waitingChange ? canSetDiscussionWaiting() : canManageDiscussion(discussion)
+export function canSetDiscussionStatus (): boolean {
+  return hasAccountRole(getCurrentAccount(), AccountRole.Guest)
 }
 
 export async function setDiscussionStatus (discussion: Discussion, status: DiscussionStatus): Promise<void> {
-  if (discussion.status === status || !canSetDiscussionStatus(discussion, status)) return
+  if (discussion.status === status || !canSetDiscussionStatus()) return
   await getClient().update(discussion, { status })
 }
 
@@ -555,10 +550,10 @@ export async function leaveChannel (channel: Channel | undefined, value: Account
 
   if (Array.isArray(value)) {
     if (value.length > 0) {
-      await client.update(channel, { $pull: { members: { $in: value } } })
+      await client.update(channel, getRemoveMembersUpdate(channel, value))
     }
   } else {
-    await client.update(channel, { $pull: { members: value } })
+    await client.update(channel, getRemoveMembersUpdate(channel, [value]))
     await resetChunterLocIfEqual(channel._id, channel._class, channel)
   }
 }
@@ -864,4 +859,12 @@ export async function createDirect (employeeIds: Array<Ref<Employee>>): Promise<
   }
 
   return dmId
+}
+
+export async function updateChannelIcon (client: TxOperations, channel: Channel, props: IconProps): Promise<void> {
+  if (props.icon === undefined) {
+    await client.update(channel, { $unset: { icon: true, color: true } })
+  } else {
+    await client.update(channel, { icon: props.icon, color: props.color })
+  }
 }

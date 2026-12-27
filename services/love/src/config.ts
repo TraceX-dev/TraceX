@@ -49,6 +49,12 @@ interface Config {
 
   // Polling configuration
   PollingIntervalMs: number
+
+  // Origins allowed to call the service from a browser; any origin when empty
+  CorsOrigins: string[]
+
+  // Proxies in front of the service whose X-Forwarded-For is trusted, for the client address; none when empty
+  TrustProxy: string[]
 }
 
 const envMap: { [key in keyof Config]: string } = {
@@ -79,7 +85,9 @@ const envMap: { [key in keyof Config]: string } = {
   WebHookUrl: 'WEBHOOK_URL',
   UseEgressWebHook: 'USE_EGRESS_WEBHOOK',
 
-  PollingIntervalMs: 'POLLING_INTERVAL_MS'
+  PollingIntervalMs: 'POLLING_INTERVAL_MS',
+  CorsOrigins: 'CORS_ORIGINS',
+  TrustProxy: 'TRUST_PROXY'
 }
 
 const parseNumber = (str: string | undefined): number | undefined => (str !== undefined ? Number(str) : undefined)
@@ -108,7 +116,15 @@ const config: Config = (() => {
     Agents: (process.env[envMap.Agents] ?? '').split(','),
     WebHookUrl: process.env[envMap.WebHookUrl] ?? '',
     UseEgressWebHook: process.env[envMap.UseEgressWebHook] === 'true',
-    PollingIntervalMs: parseNumber(process.env[envMap.PollingIntervalMs]) ?? 30000 // Default: 30 seconds
+    PollingIntervalMs: parseNumber(process.env[envMap.PollingIntervalMs]) ?? 30000, // Default: 30 seconds
+    CorsOrigins: (process.env[envMap.CorsOrigins] ?? '')
+      .split(',')
+      .map((it) => it.trim())
+      .filter((it) => it !== ''),
+    TrustProxy: (process.env[envMap.TrustProxy] ?? '')
+      .split(',')
+      .map((it) => it.trim())
+      .filter((it) => it !== '')
   }
 
   const optional = ['StorageConfig', 'S3StorageConfig', 'StorageLocation', 'BillingUrl', 'PollingIntervalMs']

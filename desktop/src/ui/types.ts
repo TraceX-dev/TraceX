@@ -134,6 +134,7 @@ export interface NotificationParams {
 export const MenuBarActions = [
   'settings',
   'select-workspace',
+  'change-region',
   'logout',
   'exit',
   'undo',
@@ -156,6 +157,20 @@ export const MenuBarActions = [
 
 export type MenuBarAction = typeof MenuBarActions[number]
 
+export interface RegionInfo {
+  id: string
+  title: string
+  server: string
+}
+
+export interface RegionState {
+  regions: RegionInfo[]
+  /** Undefined when the build has no regions. */
+  current?: Pick<RegionInfo, 'id' | 'title'>
+  /** True on the first launch until the user selects a region. */
+  selectionRequired: boolean
+}
+
 export interface JumpListSpares {
   applications: LaunchApplication[]
   settingsLabel: string
@@ -173,10 +188,17 @@ export interface IPCMainExposed {
   setTitle: (title: string) => void
   config: () => Promise<Config>
   branding: () => Promise<Branding>
+  getRegionState: () => Promise<RegionState>
+  /** Resolves to true when the app is restarting to connect to the selected region. */
+  selectRegion: (id: string, inviteLink?: string) => Promise<boolean>
+  /** Returns the path of the invite pasted on the region selection screen. The next call returns undefined. */
+  takePendingInvite: () => Promise<string | undefined>
   on: (event: string, op: (channel: any, args: any[]) => void) => void
   handleDeepLink: (callback: (url: string) => void) => void
   handleNotificationNavigation: (callback: (notificationParams: NotificationParams) => void) => void
   handleUpdateDownloadProgress: (callback: (progress: number) => void) => void
+  requestUpdateCheck: () => void
+  setDarkTheme: (dark: boolean) => void
   setFrontCookie: (host: string, name: string, value: string) => Promise<void>
   dockBounce: () => void
   sendNotification: (notififationParams: NotificationParams) => void

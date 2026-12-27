@@ -35,6 +35,11 @@
   const hierarchy = getClient().getHierarchy()
 
   export let spaces: Space[]
+
+  // ListView passes row values untyped
+  function toSpace (value: unknown): Space {
+    return value as Space
+  }
   export let spaceApplicationResolver: SpaceApplicationResolver
   export let columns: SpacesViewColumn[]
   export let minWidth: string = '43rem'
@@ -132,8 +137,9 @@
             {/each}
           </div>
         </svelte:fragment>
-        <svelte:fragment slot="item" let:item={index}>
-          {@const space = group.spaces[index]}
+        <!-- Render rows from `value`, not `group.spaces[index]`: see love-resources PastList -->
+        <svelte:fragment slot="item" let:value>
+          {@const space = toSpace(value)}
           <div class="spacesViewRow" style:grid-template-columns={gridTemplateColumns} style:min-width={minWidth}>
             {#if selectable}
               <CheckBox

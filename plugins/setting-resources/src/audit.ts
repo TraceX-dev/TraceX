@@ -65,7 +65,9 @@ export const AUDIT_EVENT_LABELS: Record<OwnerAuditEventName, IntlString> = {
   'workspace.data.export': setting.string.DataExported,
   'workspace.data.transfer': setting.string.DataTransferred,
   'workspace.backup.download': setting.string.BackupDownloaded,
-  'document.export': setting.string.DocumentExported
+  'document.export': setting.string.DocumentExported,
+  'meeting.guest.invite.create': setting.string.MeetingGuestInviteCreated,
+  'meeting.guest.invite.revoke': setting.string.MeetingGuestInviteRevoked
 }
 
 export const AUDIT_EVENT_ITEMS: DropdownIntlItem[] = OWNER_AUDIT_EVENTS.map((id) => ({

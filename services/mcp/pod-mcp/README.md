@@ -93,6 +93,11 @@ card_type_set_field_default
 card_type_set_field_identifier_format
 card_type_set_field_required
 card_type_move_field
+card_type_list_views
+card_type_set_view_fields
+card_type_add_default_discussion
+process_rename
+process_edit_actions
 card_type_create_relation
 card_type_create_tag
 card_type_set_tag_parent
@@ -130,6 +135,11 @@ Maintainers and owners can edit the schema of an installed card type or tag in t
 | `card_type_set_field_identifier_format` | `typeId` from an Identifier field's `ownerId`, its stable `key`, a `template`, and optional `groupBy` |
 | `card_type_set_field_required` | `typeId` from the field's `ownerId`, its stable `key`, and `required` |
 | `card_type_move_field` | `typeId` from the fields' shared `ownerId`, the field's stable `key`, and either `beforeKey` or `afterKey` |
+| `card_type_list_views` | `typeId` to read its configured views, field keys, entry indexes and modification timestamps |
+| `card_type_set_view_fields` | `viewId`, `expectedModifiedOn` from the view's `modifiedOn`, and all desired editable `fields` in display order |
+| `card_type_add_default_discussion` | Card `typeId`, discussion `name`, and optional `visibility` (`participants` by default or `public`) |
+| `process_rename` | Local `processId` and new display `name`. Use `package_inspect_installed` to find the local ID of an imported process |
+| `process_edit_actions` | Local `processId`, `transitionId`, current `modifiedOn` as `expectedModifiedOn`, and ordered `edits` to insert, update, move or remove actions |
 | `card_type_create_relation` | `classA`, `classB`, `nameA`, `nameB`, and optional `type`, `description`, `automationOnly` |
 | `card_type_create_tag` | `parentId` of an existing card type or tag, `name`, and optional `description` |
 | `card_type_set_tag_parent` | `tagId` of the tag to move, and `parentId` of the new parent under the same card type |
@@ -155,6 +165,10 @@ Use `card_type_set_field_default` to set a custom Text, Number, Checkbox, or Sel
 Pass `type: {"kind":"identifier","template":"CH-{counter}"}` in `card_type_add_field` to generate `CH-1`, `CH-2`, and so on. For a sample pattern like `CH-XXX`, use `CH-{counter:3}` to generate `CH-001` and `CH-002`. Use `card_type_set_field_identifier_format` for an unconfigured or compound custom Identifier. The server preserves previously assigned identifiers. Omit `groupBy` for a single series. Existing legacy sequences require a migration. See [Card identifier prefixes and compound identifiers](../../../plugins/process/docs/authoring.md#card-identifier-prefixes).
 
 Set `required: true` with `card_type_set_field_required` to switch on **Mandatory** for an existing field. To require a value in the creation form as well, enable **Show when creating a card**. To move one field directly below another, pass its key as `key` and the anchor field's key as `afterKey` to `card_type_move_field`. Both fields must have the same `ownerId`.
+
+Use `card_type_list_views` before changing visible fields on a Table or other configured view. In `card_type_set_view_fields`, include every editable field to show and omit any field to hide. Use an entry's zero-based `index` to select it when several entries share a key. Layout entries and presenter options on retained entries are preserved. Reload the view if its modification timestamp has changed.
+
+`card_type_add_default_discussion` applies to newly created cards of the selected card type and its subtypes. Verify it in **Default Discussions** in the card type settings and on a new card.
 
 Use `card_type_create_relation` to add a definition to the **Relations** section for an existing card type or tag. Use the model class IDs for `classA` and `classB`. For `1:N`, use A for the one side and B for the many side. `nameA` appears on B, and `nameB` appears on A. The default is `N:N`. Use `card_master_tag_details` to discover relation definitions or verify the created association ID. For a card package draft, use the `relations` map in the YAML v2 module and validate the draft as usual.
 
@@ -193,6 +207,8 @@ The tools are:
 | `package_list_drafts` | Find your private drafts by exact display name or browse them in the selected workspace |
 | `package_add_dependency` | Add or update an exact Marketplace dependency and its parent destination bindings in an owned private draft |
 | `package_get_draft` | Read the authenticated author's draft and revision before editing |
+| `package_install_draft` | Install an owned draft revision and locked dependencies on the requested destinations |
+| `package_delete_draft` | Permanently delete one owned private draft by its `draftId` and `expectedRevision` |
 | `package_edit_card_draft` | Apply an ordered batch of type creation, icon, tag hierarchy, field order and Mandatory edits to an owned card module draft |
 | `package_create_version_draft` | Create a separate private next-patch-version draft from an owned draft or the verified latest owned catalog release |
 
@@ -209,6 +225,14 @@ To add a Marketplace package to a draft, inspect its release, read the draft and
 Every tool requires an explicit `workspace` from `my_workspaces`. The default `package_authoring_guide` response is a short Start here entry point with the section/example index. Technical decisions belong to the agent: use requirements, relevant guide sections, reusable packages and installed contracts, record ordinary assumptions in the draft review, and ask only material business questions or explain an unconfirmed required capability. The detailed policy is canonical in **Manager-facing authoring** and **Design preferences**. Named sections return their complete content without repeating the index and startup instructions; call without a section to obtain the index again. Read only the sections needed for the task and reuse already retrieved guidance instead of repeatedly loading the entire guide. Package creation proceeds through validation to a private draft without asking managers to choose technical mechanics.
 
 In a fresh session, use `package_list_drafts` with the `workspace` and the draft's exact display `name`. Omit `name` to browse your drafts. If the result includes `nextCursor`, pass it as `after` with the same filter. Ask the user to identify the intended draft by its modification time if several drafts have the same name. Call `package_get_draft` with the selected `draftId` to read the current YAML and revision. Draft discovery works without `MARKETPLACE_URL`.
+
+When the user asks to delete a private draft, use the exact `draftId` and `revision` from `package_list_drafts`, passing the latter as `expectedRevision` to `package_delete_draft`. Verify deletion with `package_list_drafts`.
+
+When the user asks to install a private draft, read `package_get_draft` and pass its `draftId`, `revision` as `expectedRevision`, and `destinations` to `package_install_draft`. A destination is keyed by the member name from `destinationRequirements` and gives the target `masterTag` and required `bindings`. For example, `{"review":{"masterTag":"<type-id>","bindings":{"amount":"stored_amount"}}}` installs the `review` process on the selected type. Supply no destinations for a self-contained card module. A workspace maintainer or owner can install the exact revision without publishing it. Verify the resulting local process IDs in `package_inspect_installed`.
+
+To customize a To-do title on import, find its `actionId` in `todoActions` returned by `package_inspect` or `package_get_draft`. Pass `todoTitles` to `package_attach_processes` or `package_install_draft`, for example `{"review_task":"Review the purchase request"}`. This sets the local `CreateToDo` action's `params.title` for tasks created by the imported process. Repeating an import with the same titles reuses the installation. A title that differs from an existing installation is reported as a conflict.
+
+To edit an installed process, use `package_inspect_installed` to get the current local process ID, transition ID, `modifiedOn` and action IDs. A maintainer or owner can use `process_edit_actions` to save an ordered batch on that transition. For example, to insert Update card and Lock section before Add tag, send both `insert` edits with the existing Add tag action as `beforeActionId`. Use the stored Status key and exact Select option in `UpdateCard.params` and the local section ID in `LockSection.params._id`.
 
 Call `package_edit_card_draft` with `draftId`, `expectedRevision` and an ordered `edits` array. For example, `{"operation":"moveField","memberId":"change_control","key":"qualityManager","afterKey":"changeOwner"}` moves the field directly below its anchor in that draft. The tool validates the complete module and saves one revision. Read **Editing card definitions in a draft** through `package_authoring_guide` for the other operations and portable image inputs.
 
@@ -248,7 +272,7 @@ Manual acceptance:
 1. With both allowlists empty, verify that all `package_*` calls return `package_authoring_forbidden` without accessing a workspace.
 2. Enable one manager by verified email, authorize one workspace, and verify that another workspace is rejected. Verify that an unverified or unknown address does not grant access.
 3. Ask the AI client to design a small supported process, validate it and save a draft. Verify that no definitions are installed.
-4. Open **Package drafts**, inspect the explanation and transitions, download the file, and install it through the ordinary reviewed installation flow as a maintainer.
+4. Open **Package drafts**, inspect the explanation and transitions, and download the file. As a maintainer, ask MCP to install the draft on the intended card type. Confirm that `package_inspect_installed` shows the process on that type and that repeating the request returns the same installation ID.
 5. In a new MCP session, request an edit by draft name. Verify that it finds and edits the existing draft in the selected workspace, and that duplicate names require clarification. Edit through two clients and verify that the stale `expectedRevision` is rejected and the package identity stays the same.
 6. Verify that another account cannot read the private draft; remove the manager from the allowlist, recreate the MCP container, and verify that authoring is denied again.
 7. Configure `MARKETPLACE_URL`, search a known package, inspect a selected version, and verify that a private package without a reader grant cannot be read.

@@ -20,10 +20,11 @@ import contextMenu from 'electron-context-menu'
 import log from 'electron-log/main'
 import Store from 'electron-store'
 import WinBadge from 'electron-windows-badge'
+import * as fs from 'fs'
 import * as path from 'path'
 
 import { Config, MenuBarAction, NotificationParams, JumpListSpares, CommandCloseTab } from '../ui/types'
-import { getOptions } from './args'
+import { getOptions, removeServerOption } from './args'
 import { addMenus } from './standardMenu'
 import { dispatchMenuBarAction } from './customMenu'
 import { registerFindInPageIpcHandlers } from './findInPage'
@@ -34,7 +35,10 @@ import { generateId } from '@hcengineering/core'
 import { DownloadItem } from '@hcengineering/desktop-downloads'
 import { rebuildJumpList, setupWindowsSpecific } from './windowsSpecificSetup'
 import { readPackedConfig } from './config'
+import { RegionController } from './regionController'
+import { DEFAULT_PARTITION } from './regions'
 import { Settings } from './settings'
+import autoUpdater from './updater'
 import { TrayController } from './tray'
 import { getFileInPublicBundledFolder } from './path'
 import { OsIntegration } from './osIntegration'
@@ -68,12 +72,13 @@ function runTheApp (): void {
   const isWindows = process.platform === 'win32'
   const isDev = process.env.NODE_ENV === 'development'
 
-  const sessionPartition = !isDev ? 'persist:huly' : 'persist:huly_dev'
   const iconKey = getFileInPublicBundledFolder(isWindows ? 'AppIcon.ico' : 'AppIcon.png')
   const preloadScriptPath = path.join(app.getAppPath(), 'dist', 'main', 'preload.js')
 
   const defaultWidth = 1440
   const defaultHeight = 960
+  const windowBackgroundDark = '#161719'
+  const windowBackgroundLight = '#F1F1F4'
 
   const packedConfig = readPackedConfig()
   log.info('packed config', packedConfig)
@@ -93,14 +98,21 @@ function runTheApp (): void {
   // Note: using electron-store here as local storage is not available in the main process
   // before the window is created
   const settings = new Settings(new Store(), isDev, packedConfig)
-  const oldFront = settings.readServerUrl()
+  settings.initRegion(hasExistingSession())
+  const oldConnection = settings.getConnection()
 
   if (options.server !== undefined) {
     settings.setServerUrl(options.server)
   }
 
-  const FRONT_URL = settings.readServerUrl()
-  const serverChanged = oldFront !== FRONT_URL
+  const { server: FRONT_URL, partition: sessionPartition, region: currentRegion } = settings.getConnection()
+  const logoutRequired = oldConnection.server !== FRONT_URL && oldConnection.partition === sessionPartition
+  log.info('region', currentRegion?.id, FRONT_URL)
+  if (currentRegion !== undefined) {
+    app.setAboutPanelOptions({ credits: `Region: ${currentRegion.title}` })
+  }
+
+  const regionController = new RegionController(settings, { getMainWindow: () => mainWindow, restart: restartApplication })
 
   // Handle creating/removing shortcuts on Windows when installing/uninstalling.
   if (require('electron-squirrel-startup') === true) {
@@ -119,6 +131,39 @@ function runTheApp (): void {
 
   app.commandLine.appendSwitch('disable-features', disabledFeatures.join(','))
 
+  function hasExistingSession (): boolean {
+    return fs.existsSync(path.join(app.getPath('userData'), 'Partitions', DEFAULT_PARTITION.replace('persist:', '')))
+  }
+
+  function restartApplication (): void {
+    void saveStateAndRestart()
+  }
+
+  async function saveStateAndRestart (): Promise<void> {
+    if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
+      settings.setWindowBounds(mainWindow.getBounds())
+    }
+    const currentSession = session.fromPartition(sessionPartition)
+    currentSession.flushStorageData()
+    try {
+      await currentSession.cookies.flushStore()
+    } catch (err) {
+      log.error('Failed to flush cookies before the restart', err)
+    }
+    autoUpdater.autoInstallOnAppQuit = false
+    app.relaunch({
+      args: removeServerOption(process.argv.slice(1)),
+      execPath: process.env.APPIMAGE ?? process.execPath
+    })
+    app.exit(0)
+  }
+
+  function changeRegion (): void {
+    regionController.showSwitchDialog().catch((err) => {
+      log.error('Failed to change the region', err)
+    })
+  }
+
   function setupWindowTitleBar (windowOptions: Electron.BrowserWindowConstructorOptions): void {
     if (isWindows) {
       // on Windows we use frameless window with custom hand-made title bar
@@ -126,6 +171,11 @@ function runTheApp (): void {
     } else {
       windowOptions.titleBarStyle = isMac ? 'hidden' : 'default'
     }
+  }
+
+  function getWindowBackgroundColor (): string {
+    const dark = settings.isDarkTheme() ?? nativeTheme.shouldUseDarkColors
+    return dark ? windowBackgroundDark : windowBackgroundLight
   }
 
   function hookOpenWindow (window: BrowserWindow): void {
@@ -151,6 +201,7 @@ function runTheApp (): void {
             x: (bounds?.x ?? 0) + 25,
             y: (bounds?.y ?? 0) + 25,
             trafficLightPosition: { x: 10, y: 10 },
+            backgroundColor: getWindowBackgroundColor(),
             icon: nativeImage.createFromPath(iconKey),
             webPreferences: {
               devTools: true,
@@ -264,6 +315,7 @@ function runTheApp (): void {
       y: restoredBounds?.y ?? undefined,
       trafficLightPosition: { x: 10, y: 10 },
       roundedCorners: true,
+      backgroundColor: getWindowBackgroundColor(),
       icon: nativeImage.createFromPath(iconKey),
       webPreferences: {
         devTools: true,
@@ -390,7 +442,7 @@ function runTheApp (): void {
   if (isWindows) {
     setupWindowsSpecific(activateWindow, sendCommand)
   } else {
-    addMenus(sendCommand)
+    addMenus(sendCommand, regionController.canSwitch() ? changeRegion : undefined)
   }
 
   contextMenu({
@@ -434,6 +486,15 @@ function runTheApp (): void {
     window?.setTitle(title)
   })
 
+  ipcMain.on(IpcMessage.SetDarkTheme, (event: any, dark: boolean) => {
+    settings.setDarkTheme(dark)
+    BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(getWindowBackgroundColor())
+  })
+
+  ipcMain.on(IpcMessage.RequestUpdateCheck, () => {
+    updateManager.requestCheck()
+  })
+
   ipcMain.on(IpcMessage.SetCombinedConfig, (_event: any, config: Config) => {
     log.info('Config set: ', config)
 
@@ -475,6 +536,18 @@ function runTheApp (): void {
     return new URL(FRONT_URL).host
   })
 
+  ipcMain.handle(IpcMessage.GetRegionState, () => {
+    return regionController.getState()
+  })
+
+  ipcMain.handle(IpcMessage.SelectRegion, (_event: any, id: string, inviteLink?: string) => {
+    return regionController.select(id, inviteLink)
+  })
+
+  ipcMain.handle(IpcMessage.TakePendingInvite, () => {
+    return settings.takePendingInvite()
+  })
+
   ipcMain.on(IpcMessage.SetFrontCookie, function (event: any, host: string, name: string, value: string) {
     const webContents = event.sender
     const win = BrowserWindow.fromWebContents(webContents)
@@ -514,7 +587,7 @@ function runTheApp (): void {
   })
 
   ipcMain.handle(IpcMessage.MenuAction, async (_event: any, action: MenuBarAction) => {
-    dispatchMenuBarAction(mainWindow, action, osIntegration)
+    dispatchMenuBarAction(mainWindow, action, osIntegration, changeRegion)
   })
 
   if (isWindows) {
@@ -547,7 +620,7 @@ function runTheApp (): void {
   async function onReady (): Promise<void> {
     await createWindow()
 
-    if (serverChanged) {
+    if (logoutRequired) {
       mainWindow?.webContents.send('logout')
     }
   }

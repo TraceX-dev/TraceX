@@ -141,6 +141,11 @@ export function createModel (builder: Builder): void {
     managedByMembers: true
   })
 
+  // Owners of a private channel decide who gets into it.
+  builder.mixin(chunter.class.Channel, core.class.Class, core.mixin.ManagerInvitedSpace, {
+    invitedByManagers: true
+  })
+
   // Object access (foundations/server/docs/object-access-control.md).
   builder.mixin(chunter.class.Discussion, core.class.Class, core.mixin.ClassAccessPolicy, {
     membersField: 'members',
@@ -155,7 +160,8 @@ export function createModel (builder: Builder): void {
   builder.mixin(chunter.class.Discussion, core.class.Class, core.mixin.TxAccessLevel, {
     createAccessLevel: AccountRole.Guest,
     updateAccessLevel: AccountRole.User,
-    removeAccessLevel: AccountRole.User
+    removeAccessLevel: AccountRole.User,
+    guestReaderUpdateAttributes: ['status']
   })
 
   const spaceClasses = [chunter.class.Channel, chunter.class.DirectMessage]
@@ -328,7 +334,7 @@ export function createModel (builder: Builder): void {
   )
 
   builder.mixin(chunter.class.Channel, core.class.Class, chunter.mixin.ObjectChatPanel, {
-    ignoreKeys: ['archived', 'collaborators', 'lastMessage', 'pinned', 'description', 'members', 'owners']
+    ignoreKeys: ['archived', 'collaborators', 'lastMessage', 'pinned', 'description', 'members', 'owners', 'name']
   })
 
   builder.mixin(chunter.class.DirectMessage, core.class.Class, chunter.mixin.ObjectChatPanel, {

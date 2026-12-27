@@ -23,7 +23,7 @@
 
   import { canStartCalls } from '../../invites'
   import { joinMeeting, leaveMeeting } from '../../meetings'
-  import { getDurationMinutes, getLiveMeetingAction, type LiveMeeting } from '../../office'
+  import { getDurationMinutes, getLiveMeetingAction, getLiveRoomName, type LiveMeeting } from '../../office'
   import love from '../../plugin'
 
   export let live: LiveMeeting
@@ -39,6 +39,7 @@
   $: inviteOnly = !canKnock && live.room !== undefined && isOffice(live.room) && live.room.person !== me
   $: action = getLiveMeetingAction(live, me)
   $: persons = live.participants.map((it) => it.person)
+  $: roomName = getLiveRoomName(live)
   $: minutes = getDurationMinutes(live.startedAt, now)
 
   async function open (): Promise<void> {
@@ -61,15 +62,18 @@
   <div class="flex-row-center flex-gap-2 cursor-pointer" on:click={open}>
     <Icon icon={love.icon.Cam} size={'small'} />
     <span class="title overflow-label">{live.meeting.title}</span>
+    {#if roomName !== undefined}
+      <span class="room overflow-label">{roomName}</span>
+    {/if}
   </div>
-  <div class="flex-between flex-gap-2">
+  <div class="footer">
     <div class="flex-row-center flex-gap-2 min-w-0">
       <CombineAvatars _class={contact.class.Person} items={persons} size={'small'} limit={5} />
       {#if live.participants.length >= 2}
         <span class="duration"><Label label={love.string.DurationMinutes} params={{ count: minutes }} /></span>
       {/if}
     </div>
-    <div class="flex-row-center flex-gap-2 flex-no-shrink">
+    <div class="actions">
       {#if action === 'return'}
         <ModernButton label={love.string.ReturnToMeeting} size={'small'} on:click={open} />
         <ModernButton
@@ -108,6 +112,24 @@
   .title {
     font-weight: 500;
     color: var(--theme-caption-color);
+  }
+  .room {
+    color: var(--theme-dark-color);
+  }
+  // The buttons move to their own line when they do not fit next to the participants
+  .footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-1);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--spacing-1);
+    max-width: 100%;
+    margin-left: auto;
   }
   .duration {
     white-space: nowrap;

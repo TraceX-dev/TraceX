@@ -24,7 +24,7 @@ import {
   type TxCUD
 } from '@hcengineering/core'
 import { expect, test } from '@playwright/test'
-import { type WorkspaceRestClient } from '../API/WorkspaceRestClient'
+import { type TxResponse, type WorkspaceRestClient } from '../API/WorkspaceRestClient'
 import { IssuesPage } from '../model/tracker/issues-page'
 import { NewProjectPage } from '../model/tracker/new-project-page'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
@@ -46,10 +46,17 @@ import {
 // Class ids are spelled out: the sanity tests do not depend on the tracker and chunter plugins.
 const ISSUE = 'tracker:class:Issue' as Ref<Class<IssueDoc>>
 const COMPONENT = 'tracker:class:Component' as Ref<Class<Doc>>
+const DISCUSSION = 'chunter:class:Discussion' as Ref<Class<DiscussionDoc>>
 const CHAT_MESSAGE = 'chunter:class:ChatMessage' as Ref<Class<CommentDoc>>
 
 interface IssueDoc extends Doc {
   title: string
+}
+
+interface DiscussionDoc extends AttachedDoc {
+  name: string
+  status: string
+  members: string[]
 }
 
 interface CommentDoc extends AttachedDoc {
@@ -247,6 +254,47 @@ test.describe('Guest access', () => {
 
       expect(await guestRest.tx(removeComment(guestRest, own.id)), 'remove own comment').toMatchObject({ ok: true })
       expect(await owner.findAll(CHAT_MESSAGE, { _id: own.id })).toHaveLength(0)
+    })
+  })
+
+  test('Guest can change only the status of a discussion created by someone else', async ({ playwright }) => {
+    await withRequest(playwright, async (request) => {
+      const guestRest = await connectRest(request, guest)
+      const owner = await connectOwnerRest(request)
+      const hiddenIssue = await owner.findOne(ISSUE, { title: hiddenIssueTitle })
+      if (hiddenIssue === undefined) throw new Error(`Issue "${hiddenIssueTitle}" was not created`)
+
+      const createDiscussion = async (issue: IssueDoc): Promise<Ref<DiscussionDoc>> => {
+        const data: Partial<Data<DiscussionDoc>> = { name: 'Owner discussion', status: 'open', members: [] }
+        const create = owner.factory.createTxCreateDoc(DISCUSSION, issue.space, data as Data<DiscussionDoc>)
+        const result = await owner.tx(
+          owner.factory.createTxCollectionCUD(ISSUE, issue._id, issue.space, 'discussions', create)
+        )
+        expect(result, 'create a discussion as the owner').toMatchObject({ ok: true })
+        return create.objectId
+      }
+      const update = async (
+        issue: IssueDoc,
+        id: Ref<DiscussionDoc>,
+        operations: Partial<Pick<DiscussionDoc, 'name' | 'status'>>
+      ): Promise<TxResponse> =>
+        await guestRest.tx(guestRest.factory.createTxUpdateDoc(DISCUSSION, issue.space, id, operations))
+
+      const shared = await createDiscussion(sharedIssue)
+      for (const status of ['waiting', 'resolved', 'open']) {
+        expect(await update(sharedIssue, shared, { status }), `set ${status}`).toMatchObject({ ok: true })
+        expect((await owner.findOne(DISCUSSION, { _id: shared }))?.status).toBe(status)
+      }
+
+      const rename = await update(sharedIssue, shared, { status: 'resolved', name: 'Renamed by the guest' })
+      expect(rename.ok, 'rename a discussion of the owner').toBe(false)
+      expect(rename.error).toContain(FORBIDDEN)
+
+      const hidden = await createDiscussion(hiddenIssue)
+      const updateHidden = await update(hiddenIssue, hidden, { status: 'resolved' })
+      expect(updateHidden.ok, 'change a discussion of a hidden project').toBe(false)
+      expect(updateHidden.error).toContain(FORBIDDEN)
+      expect((await owner.findOne(DISCUSSION, { _id: hidden }))?.status).toBe('open')
     })
   })
 })

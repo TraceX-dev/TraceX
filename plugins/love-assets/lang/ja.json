@@ -165,7 +165,9 @@
     "LiveNow": "進行中",
     "Upcoming": "今後の予定",
     "Past": "過去",
-    "AllMeetings": "すべての会議",
+    "Meetings": "会議",
+    "MyMeetings": "自分の会議",
+    "SharedRooms": "共有ルーム",
     "Overview": "概要",
     "Rooms": "ルーム",
     "NewRoom": "新しいルーム",
@@ -178,13 +180,15 @@
     "Call": "通話",
     "NewMeeting": "新しい会議",
     "Purpose": "目的",
+    "MeetingOf": "{name}の会議",
+    "CallTitle": "通話",
     "Participants": "参加者",
     "PrivateMeeting": "非公開の会議",
     "StartNow": "今すぐ開始",
     "ReturnToMeeting": "戻る",
     "DurationMinutes": "{count} 分",
     "Empty": "空室",
-    "Alone": "1 人",
+    "RoomLiveNow": "進行中",
     "InCallCount": "通話中 · {count}",
     "YouAreHere": "参加中",
     "StartsInMinutes": "{count} 分後に開始",
@@ -195,6 +199,8 @@
     "ScheduledAt": "{time} {title}",
     "NotAvailable": "利用不可",
     "DeleteRoom": "ルームを削除",
-    "DeleteRoomConfirm": "ルーム「{name}」を削除しますか？過去の会議は引き続き閲覧できます。"
+    "DeleteRoomConfirm": "ルーム「{name}」を削除しますか？過去の会議は引き続き閲覧できます。",
+    "ShowAll": "すべて表示",
+    "MoreInCalendar": "カレンダーにあと{count}件"
   }
 }

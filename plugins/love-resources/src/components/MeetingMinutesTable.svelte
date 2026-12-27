@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { Room } from '@hcengineering/love'
+  import { MeetingMinutes } from '@hcengineering/love'
   import { Component } from '@hcengineering/ui'
   import view, { Viewlet, ViewletPreference, ViewOptions } from '@hcengineering/view'
-  import core, { WithLookup } from '@hcengineering/core'
+  import core, { DocumentQuery, WithLookup } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
 
   import lovePlg from '../plugin'
 
-  export let rooms: Room[] = []
+  export let query: DocumentQuery<MeetingMinutes>
 
   const client = getClient()
   let viewlet: WithLookup<Viewlet> | undefined
@@ -46,7 +46,7 @@
       _class: lovePlg.class.MeetingMinutes,
       config: preference?.config ?? viewlet.config,
       options: viewlet.options,
-      query: { attachedTo: { $in: rooms.map((p) => p._id) } },
+      query,
       viewlet,
       viewOptions,
       viewOptionsConfig: viewlet.viewOptions?.other,

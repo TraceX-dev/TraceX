@@ -28,9 +28,12 @@ import {
 
 import {
   comparePersonStates,
+  formatNamesTitle,
   getDurationMinutes,
   getLiveMeetingAction,
   getLiveMeetings,
+  getLiveRoomName,
+  getMeetingsQuery,
   getNextScheduled,
   getPersonState,
   getRoomAction,
@@ -39,7 +42,8 @@ import {
   getUpcomingItems,
   getUpcomingRange,
   isMeetingVisible,
-  matchesSearch
+  matchesSearch,
+  type LiveMeeting
 } from '../office'
 
 const me = generateId<Person>()
@@ -179,6 +183,40 @@ describe('getLiveMeetingAction', () => {
   })
 })
 
+describe('getLiveRoomName', () => {
+  function live (room: Room, title: string): LiveMeeting {
+    return { meeting: meeting(room, { title }), room, participants: [], startedAt: 0, mine: false }
+  }
+
+  it('names the shared room when the title does not', () => {
+    expect(getLiveRoomName(live(sharedRoom(), 'Design review'))).toBe('Planning')
+  })
+
+  it('does not repeat a room named in the title', () => {
+    expect(getLiveRoomName(live(sharedRoom(), 'planning 22 December 2026'))).toBeUndefined()
+  })
+
+  it('does not name personal offices', () => {
+    expect(getLiveRoomName(live(office(other), 'Design review'))).toBeUndefined()
+  })
+})
+
+describe('getMeetingsQuery', () => {
+  it('finds my meetings in any room, private ones included', () => {
+    const ids = [generateId<MeetingMinutes>(), generateId<MeetingMinutes>()]
+    expect(getMeetingsQuery('my', ids, [sharedRoom()])).toEqual({ _id: { $in: ids } })
+  })
+
+  it('lists only open meetings of shared rooms', () => {
+    const room = sharedRoom()
+    expect(getMeetingsQuery('shared', [], [room])).toEqual({
+      attachedTo: { $in: [room._id] },
+      private: { $ne: true },
+      direct: { $ne: true }
+    })
+  })
+})
+
 describe('helpers', () => {
   it('lists shared rooms only, sorted by name', () => {
     const a: Room = { ...sharedRoom(), name: 'B' }
@@ -306,6 +344,12 @@ describe('getUpcomingItems', () => {
 
     expect(getUpcomingItems(events, byId(), NOON, 3)).toHaveLength(3)
   })
+
+  it('lists every meeting without a limit', () => {
+    const events = [1, 2, 3, 4, 5, 6].map((it) => event(NOON + it * 60 * MINUTE))
+
+    expect(getUpcomingItems(events, byId(), NOON)).toHaveLength(6)
+  })
 })
 
 describe('getUpcomingRange', () => {
@@ -326,5 +370,21 @@ describe('getShortMeetingTitle', () => {
   it('keeps titles given by people', () => {
     expect(getShortMeetingTitle('Sprint planning')).toEqual('Sprint planning')
     expect(getShortMeetingTitle('Plan for 2026')).toEqual('Plan for 2026')
+  })
+})
+
+describe('formatNamesTitle', () => {
+  it('joins up to two names', () => {
+    expect(formatNamesTitle(['Artyom'])).toBe('Artyom')
+    expect(formatNamesTitle(['Artyom', 'Charles'])).toBe('Artyom, Charles')
+  })
+
+  it('counts the rest', () => {
+    expect(formatNamesTitle(['Artyom', 'Charles', 'Anna', 'Max'])).toBe('Artyom, Charles +2')
+  })
+
+  it('skips empty names', () => {
+    expect(formatNamesTitle(['', 'Charles', ' '])).toBe('Charles')
+    expect(formatNamesTitle([])).toBe('')
   })
 })

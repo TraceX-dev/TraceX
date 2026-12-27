@@ -11,8 +11,9 @@
 // limitations under the License.
 
 import contact from '@hcengineering/contact'
-import type { MasterTag } from '@hcengineering/card'
+import card, { type MasterTag } from '@hcengineering/card'
 import core, {
+  AccountRole,
   NoMetricsContext,
   SortingOrder,
   type AccountUuid,
@@ -30,9 +31,11 @@ import marketplace, {
   withDefinitionPackageDependencies,
   type CatalogPackage,
   type DefinitionPackageDraft,
+  type DefinitionPackageInstallation,
   type DefinitionPackageRelease,
   type DefinitionPackageDependency
 } from '@hcengineering/marketplace'
+import process, { parseContext } from '@hcengineering/process'
 import type { Token } from '@hcengineering/server-token'
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
 import type { TraceXAuthInfo } from '../auth'
@@ -69,14 +72,17 @@ interface FixtureDocument {
 function fixture (
   authors: string[] = [author],
   authorize?: PackageAuthorizer,
-  marketplaceUrl?: string
+  marketplaceUrl?: string,
+  role = AccountRole.Maintainer
 ): {
   call: (name: string, args?: Record<string, unknown>) => Promise<CallToolResult>
   getConnection: jest.Mock
   createDoc: jest.Mock
   updateDoc: jest.Mock
+  remove: jest.Mock
   findAll: jest.Mock
   findOne: jest.Mock
+  findAttribute: jest.Mock
   apply: jest.Mock
   match: jest.Mock
   commit: jest.Mock
@@ -98,15 +104,17 @@ function fixture (
     findObject,
     findAllSync
   }
+  const findAttribute = jest.fn(() => undefined)
   const hierarchy: Partial<Hierarchy> = {
     isDerived: jest.fn((actual, expected) => actual === expected),
-    findAttribute: jest.fn(() => undefined)
+    findAttribute
   }
   const createDoc = jest.fn().mockResolvedValue(undefined)
   const updateDoc = jest.fn().mockResolvedValue(undefined)
+  const remove = jest.fn().mockResolvedValue(undefined)
   const match = jest.fn()
   const commit = jest.fn().mockResolvedValue({ result: true })
-  const apply: jest.Mock = jest.fn(() => ({ createDoc, updateDoc, commit, match, notMatch: jest.fn() }))
+  const apply: jest.Mock = jest.fn(() => ({ createDoc, updateDoc, remove, commit, match, notMatch: jest.fn() }))
   const findAll = jest.fn().mockResolvedValue([])
   const findOne: jest.Mock = jest.fn(async (clazz: string) => {
     if (clazz === contact.class.Person) return { _id: 'person' }
@@ -121,7 +129,7 @@ function fixture (
     apply
   }
   const token: Token = { account: author, workspace: 'workspace' as WorkspaceUuid }
-  const connection: Partial<WorkspaceConnection> = { client: client as TxOperations, token }
+  const connection: Partial<WorkspaceConnection> = { client: client as TxOperations, token, role }
   const getConnection = jest.fn().mockResolvedValue(connection)
   const manager: Partial<WorkspaceManager> = { getConnection }
   const auth: TraceXAuthInfo = {
@@ -148,7 +156,21 @@ function fixture (
     ) => Promise<CallToolResult>
     return await invokeTool({ workspace: 'workspace', ...args })
   }
-  return { call, getConnection, createDoc, updateDoc, findAll, findOne, apply, match, commit, operations, context }
+  return {
+    call,
+    getConnection,
+    createDoc,
+    updateDoc,
+    remove,
+    findAll,
+    findOne,
+    findAttribute,
+    apply,
+    match,
+    commit,
+    operations,
+    context
+  }
 }
 
 function input (): Record<string, unknown> {
@@ -187,6 +209,7 @@ describe('MCP package authoring', () => {
           savePrivateDrafts: true,
           prepareInstalledProcessSlotBindings: true,
           installPackages: true,
+          installPrivateDrafts: true,
           attachProcessesToCardTypes: true,
           declareExternalPackageDependencies: true,
           publishPackages: false,
@@ -224,6 +247,8 @@ describe('MCP package authoring', () => {
     'package_validate',
     'package_list_drafts',
     'package_get_draft',
+    'package_delete_draft',
+    'package_install_draft',
     'package_edit_card_draft',
     'package_save_draft',
     'package_create_version_draft',
@@ -311,6 +336,42 @@ describe('MCP package authoring', () => {
       author
     })
     expect(JSON.stringify(result)).toContain('draft_not_found')
+  })
+
+  it('deletes an owned draft through a conditional remove without parsing its source', async () => {
+    const ws = fixture()
+    const current = draft('invalid legacy source')
+    const findOne = ws.findOne.getMockImplementation()
+    ws.findOne.mockImplementation(async (clazz: string) =>
+      clazz === current._class ? current : await findOne?.(clazz)
+    )
+    const input = { draftId: current._id, expectedRevision: current.revision }
+    const result = await ws.call('package_delete_draft', input)
+    expect(result.structuredContent).toMatchObject({ draftId: current._id, deleted: true, revision: current.revision })
+    expect(ws.findOne).toHaveBeenCalledWith(current._class, { _id: current._id, author })
+    expect(ws.match).toHaveBeenCalledWith(current._class, {
+      _id: current._id,
+      author,
+      space: current.space,
+      revision: current.revision,
+      modifiedOn: current.modifiedOn
+    })
+    expect(ws.remove).toHaveBeenCalledWith(current)
+    ws.commit.mockResolvedValue({ result: false })
+    expect(JSON.stringify(await ws.call('package_delete_draft', input))).toContain('draft_conflict')
+  })
+
+  it('rejects missing drafts and stale revisions before queuing a remove', async () => {
+    const ws = fixture()
+    const current = draft('source')
+    expect(
+      JSON.stringify(await ws.call('package_delete_draft', { draftId: current._id, expectedRevision: 1 }))
+    ).toContain('draft_not_found')
+    ws.findOne.mockResolvedValue(current)
+    expect(
+      JSON.stringify(await ws.call('package_delete_draft', { draftId: current._id, expectedRevision: 2 }))
+    ).toContain('draft_conflict')
+    expect(ws.apply).not.toHaveBeenCalled()
   })
 
   it('lists separate matches for duplicate names and paginates without returning source or review', async () => {
@@ -416,6 +477,178 @@ describe('MCP package authoring', () => {
     const ws = fixture()
     ws.commit.mockResolvedValue({ result: false })
     expect(JSON.stringify(await ws.call('package_save_draft', input()))).toContain('draft_conflict')
+  })
+})
+
+describe('MCP private draft installation', () => {
+  const typeId = 'purchase-type'
+  const processSource = `version: 2
+kind: process
+processes:
+  review:
+    label: Review
+    autoStart: true
+    slots:
+      amount: {type: number}
+    start:
+      assign:
+        to: done
+        on: OnExecutionStart
+        actions:
+          create_task:
+            method: CreateToDo
+            params: {title: Original task, description: Keep the instructions, user: reviewer}
+    states:
+      done: {}
+`
+
+  async function setup (role = AccountRole.Maintainer): Promise<{
+    ws: ReturnType<typeof fixture>
+    current: DefinitionPackageDraft
+    args: Record<string, unknown>
+  }> {
+    const ws = fixture([author], undefined, undefined, role)
+    const release = await createDefinitionPackageRelease({
+      package: { id: 'author/review', author, version: '1.0.0' },
+      source: processSource
+    })
+    const current = draft(serializeDefinitionPackageRelease(release))
+    const type = { _id: typeId, _class: card.class.MasterTag }
+    ws.operations.push(type, {
+      _id: process.method.CreateToDo,
+      _class: process.class.Method,
+      requiredParams: ['title', 'user']
+    })
+    ws.findAttribute.mockImplementation((owner, key) =>
+      owner === typeId && key === 'stored_amount' ? { type: { _class: core.class.TypeNumber } } : undefined
+    )
+    const findOne = ws.findOne.getMockImplementation()
+    ws.findOne.mockImplementation(async (clazz: string) => {
+      if (clazz === core.class.Class) return type
+      if (clazz === current._class) return current
+      return await findOne?.(clazz)
+    })
+    return {
+      ws,
+      current,
+      args: {
+        draftId: current._id,
+        expectedRevision: current.revision,
+        destinations: { review: { masterTag: typeId, bindings: { amount: 'stored_amount' } } }
+      }
+    }
+  }
+
+  it('discovers slots and installs an unpublished process on its explicitly selected type without catalog configuration', async () => {
+    const { ws, current, args } = await setup()
+    const read = await ws.call('package_get_draft', { draftId: current._id })
+    expect(read.structuredContent).toMatchObject({
+      kind: 'process',
+      destinationRequirements: [{ member: 'review', externalSlots: { amount: expect.any(Object) }, autoStart: true }]
+    })
+    const result = await ws.call('package_install_draft', args)
+    expect(result.isError).not.toBe(true)
+    expect(ws.getConnection).toHaveBeenLastCalledWith('private-token', 'workspace', 'workspace', true)
+    expect(ws.match).toHaveBeenCalledWith(current._class, {
+      _id: current._id,
+      author,
+      space: current.space,
+      revision: current.revision,
+      modifiedOn: current.modifiedOn
+    })
+    expect(ws.match).toHaveBeenCalledWith(card.class.MasterTag, {
+      _id: typeId,
+      space: core.space.Model,
+      removed: { $ne: true }
+    })
+    const [, , installed, installationId] = ws.createDoc.mock.calls.find(
+      ([clazz]) => clazz === marketplace.class.DefinitionPackageInstallation
+    ) as [string, string, DefinitionPackageInstallation, Ref<DefinitionPackageInstallation>]
+    expect(installed.draft).toEqual({ id: current._id, revision: current.revision })
+    const processId = installed.identities.review
+    expect(ws.createDoc).toHaveBeenCalledWith(
+      'process:class:Process',
+      core.space.Model,
+      expect.objectContaining({
+        masterTag: typeId,
+        autoStart: true,
+        bindings: { amount: 'stored_amount' },
+        definitionPackageInstallation: { id: installationId, member: 'review' }
+      }),
+      processId
+    )
+    expect(result.structuredContent).toMatchObject({
+      installationId,
+      created: true,
+      processes: [{ processId, typeId, member: 'review', autoStart: true }]
+    })
+    const existing: DefinitionPackageInstallation = { ...installed, _id: installationId }
+    ws.findAll.mockResolvedValue([existing])
+    const retry = await ws.call('package_install_draft', args)
+    expect(retry.structuredContent).toMatchObject({ installationId, created: false })
+    expect(ws.commit).toHaveBeenCalledTimes(1)
+    expect(ws.updateDoc).not.toHaveBeenCalled()
+  })
+
+  it('rejects stale revisions, omitted destinations and incompatible slot bindings before writing', async () => {
+    const { ws, args } = await setup()
+    const call = async (input: Record<string, unknown>): Promise<string> =>
+      JSON.stringify(await ws.call('package_install_draft', { ...args, ...input }))
+    expect(await call({ expectedRevision: 99 })).toContain('draft_conflict')
+    expect(await call({ destinations: {} })).toContain('destinations.review')
+    expect(await call({ destinations: { review: { masterTag: typeId, bindings: { amount: 'missing' } } } })).toContain(
+      'processes.review.slots.amount'
+    )
+    expect(ws.apply).not.toHaveBeenCalled()
+  })
+
+  it('uses the draft action ID to install a literal To-do title without changing the draft', async () => {
+    const { ws, current, args } = await setup()
+    const read = await ws.call('package_get_draft', { draftId: current._id })
+    expect(read.structuredContent).toMatchObject({
+      todoActions: [
+        { actionId: 'create_task', transitionId: 'assign', processMember: 'review', title: 'Original task' }
+      ]
+    })
+    const title = `\${@title}`
+    const installArgs = { ...args, todoTitles: { create_task: title } }
+    expect((await ws.call('package_install_draft', installArgs)).structuredContent).toMatchObject({ created: true })
+    const records = ws.createDoc.mock.calls.map(([clazz, space, data, id]) => ({
+      ...data,
+      _class: clazz,
+      space,
+      _id: id
+    }))
+    const installation = records.find((doc) => doc._class === marketplace.class.DefinitionPackageInstallation)
+    const transition = records.find((doc) => doc._class === process.class.Transition)
+    expect(transition.actions[0].params).toMatchObject({ description: 'Keep the instructions', user: 'reviewer' })
+    expect(parseContext(transition.actions[0].params.title)).toMatchObject({ type: 'const', value: title })
+    ws.findAll.mockImplementation(async (clazz: string) => records.filter((doc) => doc._class === clazz))
+    const retry = await ws.call('package_install_draft', installArgs)
+    expect(retry.structuredContent).toMatchObject({ installationId: installation._id, created: false })
+    expect(ws.updateDoc).not.toHaveBeenCalled()
+    expect(ws.commit).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects installation by authors below maintainer before reading the draft', async () => {
+    const { ws, args } = await setup(AccountRole.User)
+    expect(JSON.stringify(await ws.call('package_install_draft', args))).toContain('card_type_edit_forbidden')
+    expect(ws.findOne).not.toHaveBeenCalled()
+    expect(ws.apply).not.toHaveBeenCalled()
+  })
+
+  it('reports a draft conflict when the installation transaction sees a changed revision', async () => {
+    const { ws, current, args } = await setup()
+    const findOne = ws.findOne.getMockImplementation()
+    ws.findOne.mockImplementation(async (clazz: string, query: Record<string, unknown>) => {
+      if (clazz === current._class && query.revision !== undefined) return undefined
+      return await findOne?.(clazz, query)
+    })
+    ws.commit.mockResolvedValue({ result: false })
+    const result = await ws.call('package_install_draft', args)
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result)).toContain('draft_conflict')
+    expect(ws.commit).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -987,6 +1220,38 @@ processes:
       required: true,
       name: 'stored_amount'
     })
+  })
+
+  it('installs a self-contained card draft and binds its locked process to the newly created card type', async () => {
+    const { ws, current, child, dependency } = await setup()
+    ws.commit.mockClear()
+    const initial = await parseDefinitionPackageRelease(current.release)
+    current.release = serializeDefinitionPackageRelease(
+      await createDefinitionPackageRelease({
+        package: initial.package,
+        source: withDefinitionPackageDependencies(initial.source, { approval: dependency })
+      })
+    )
+    const result = await ws.call('package_install_draft', { draftId: current._id, expectedRevision: current.revision })
+    expect(result.isError).not.toBe(true)
+    const records = ws.createDoc.mock.calls.filter(
+      ([clazz]) => clazz === marketplace.class.DefinitionPackageInstallation
+    )
+    expect(records).toHaveLength(2)
+    const [, , root, rootId] = records[0]
+    const [, , dependent, childId] = records[1]
+    expect(root).toMatchObject({
+      draft: { id: current._id, revision: current.revision },
+      dependencies: { approval: childId }
+    })
+    expect(dependent).toMatchObject({ draft: null, package: child.package })
+    expect(dependent.destinations.approval.masterTag).toBe(root.identities.purchase)
+    expect(result.structuredContent).toMatchObject({
+      installationId: rootId,
+      cardTypes: [{ member: 'purchase', typeId: root.identities.purchase }],
+      dependencyInstallations: { approval: childId }
+    })
+    expect(ws.commit).toHaveBeenCalledTimes(1)
   })
 
   it.each(['changed-hash', 'incompatible-field', 'stale-revision', 'inaccessible-release'])(

@@ -12,7 +12,7 @@
 // limitations under the License.
 
 import card, { type MasterTag } from '@hcengineering/card'
-import core, { AccountRole, roleOrder, type AccountUuid, type AttachedDoc, type Ref } from '@hcengineering/core'
+import core, { AccountRole, roleOrder, type AccountUuid, type Ref } from '@hcengineering/core'
 import marketplace, {
   DefinitionPackageError,
   getDefinitionPackageProcessSlots,
@@ -27,6 +27,13 @@ import process, { authoringDataEqual, type Process } from '@hcengineering/proces
 import { fromJsonSchema, type McpServer } from '@modelcontextprotocol/server'
 import { createHash } from 'node:crypto'
 import type { TraceXAuthInfo } from './auth'
+import { stagePackageInstallation } from './package-installation'
+import {
+  applyPackageToDoTitles,
+  installedToDoTitlesMatch,
+  resolvePackageToDoTitles,
+  todoTitlesSchema
+} from './package-todo-titles'
 import {
   getPackageCatalog,
   PackageDiscoveryError,
@@ -49,6 +56,7 @@ interface AttachProcessesInput {
   version: string
   contentHash: string
   bindings?: Record<string, Record<string, string>>
+  todoTitles?: Record<string, string>
 }
 
 async function attachProcesses (
@@ -89,6 +97,7 @@ async function attachProcesses (
   if (release.definition.kind !== 'process') {
     throw new DefinitionPackageError('kind', 'Select a Marketplace process package to attach')
   }
+  const todoTitles = resolvePackageToDoTitles(release.definition, args.todoTitles)
 
   const members = release.definition.docs.filter((doc) => doc._class === process.class.Process) as unknown as Process[]
   const bindings = args.bindings ?? {}
@@ -131,6 +140,7 @@ async function attachProcesses (
   })
   const existing = await client.findAll(marketplace.class.DefinitionPackageInstallation, installationQuery)
   let incomplete: Ref<DefinitionPackageInstallation> | undefined
+  let titleConflict: Ref<DefinitionPackageInstallation> | undefined
   for (const installation of existing) {
     if (
       authoringDataEqual(installation.destinations, destinations) &&
@@ -151,10 +161,20 @@ async function attachProcesses (
           )
         )
       ) {
-        return result(installation._id, installation, false)
+        if (await installedToDoTitlesMatch(client, installation.identities, todoTitles)) {
+          return result(installation._id, installation, false)
+        }
+        titleConflict = installation._id
+        continue
       }
       incomplete = installation._id
     }
+  }
+  if (titleConflict !== undefined) {
+    throw new PackageDiscoveryError(
+      'todo_title_conflict',
+      `The existing installation ${titleConflict} has different To-do titles. Inspect it with ${packageInspectInstalledToolId}.`
+    )
   }
   if (incomplete !== undefined) {
     throw new PackageDiscoveryError(
@@ -191,27 +211,10 @@ async function attachProcesses (
     client.getModel(),
     hierarchy
   )
+  applyPackageToDoTitles(prepared, todoTitles)
   const batch = client.apply(typeId)
   batch.match(target._class, { _id: typeId, space: core.space.Model, removed: { $ne: true } })
-  for (const doc of prepared.documents) {
-    const { _id, _class, space, createdOn, createdBy, modifiedOn, modifiedBy, ...data } = doc
-    batch.notMatch(_class, { _id })
-    if (hierarchy.isDerived(_class, core.class.AttachedDoc)) {
-      const { attachedTo, attachedToClass, collection, ...values } = data as unknown as AttachedDoc
-      await batch.addCollection(_class, space, attachedTo, attachedToClass, collection, values, _id as Ref<AttachedDoc>)
-    } else {
-      await batch.createDoc(_class, space, data, _id)
-    }
-  }
-  for (const record of prepared.installations) {
-    batch.notMatch(marketplace.class.DefinitionPackageInstallation, { _id: record.id })
-    await batch.createDoc(
-      marketplace.class.DefinitionPackageInstallation,
-      core.space.Configuration,
-      record.installation,
-      record.id
-    )
-  }
+  await stagePackageInstallation(batch, hierarchy, prepared)
   if ((await batch.commit()).result) return result(id, prepared.installation, true)
 
   const concurrent = await client.findOne(marketplace.class.DefinitionPackageInstallation, {
@@ -220,7 +223,8 @@ async function attachProcesses (
   })
   if (
     concurrent?.release === prepared.installation.release &&
-    authoringDataEqual(concurrent.destinations, destinations)
+    authoringDataEqual(concurrent.destinations, destinations) &&
+    (await installedToDoTitlesMatch(client, concurrent.identities, todoTitles))
   ) {
     return result(id, concurrent, authoringDataEqual(concurrent.identities, prepared.installation.identities))
   }
@@ -242,7 +246,7 @@ export function registerPackageAttachmentTool (
     {
       title: 'Attach Marketplace processes to card type',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-      description: `Install an exact Marketplace process package and its locked dependencies on an existing card type or tag after the user requests attachment. Requires a workspace maintainer or owner. Use card_master_tag_details for typeId and ${packageInspectToolId} for the release identity, content hash, member keys and external slots. Supply all external bindings grouped by member key; attribute slots take stored field keys, and model slots take local IDs. Returns the installation ID and local process IDs. Reuses an identical installation. Use ${packageInspectInstalledToolId} to inspect the installed graph.`,
+      description: `Install an exact Marketplace process package and its locked dependencies on an existing card type or tag after the user requests attachment. Requires a workspace maintainer or owner. Use card_master_tag_details for typeId and ${packageInspectToolId} for the release identity, content hash, member keys and external slots. Supply all external bindings grouped by member key; attribute slots take stored field keys, and model slots take local IDs. To customize displayed To-do titles during import, pass todoTitles keyed by actionId from the inspected todoActions. Returns the installation ID and local process IDs. Reuses an identical installation. Use ${packageInspectInstalledToolId} to inspect the installed graph.`,
       inputSchema: fromJsonSchema<AttachProcessesInput>({
         type: 'object',
         properties: {
@@ -252,6 +256,7 @@ export function registerPackageAttachmentTool (
           author: { type: 'string', minLength: 1 },
           version: { type: 'string', minLength: 1, maxLength: 200 },
           contentHash: { type: 'string', pattern: '^sha256:[a-f0-9]{64}$' },
+          todoTitles: todoTitlesSchema,
           bindings: {
             type: 'object',
             additionalProperties: { type: 'object', additionalProperties: { type: 'string', minLength: 1 } }

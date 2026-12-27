@@ -101,7 +101,9 @@
         "LiveNow": "진행 중",
         "Upcoming": "예정",
         "Past": "지난 회의",
-        "AllMeetings": "모든 회의",
+        "Meetings": "회의",
+        "MyMeetings": "내 회의",
+        "SharedRooms": "공유 룸",
         "Overview": "개요",
         "Rooms": "룸",
         "NewRoom": "새 룸",
@@ -114,13 +116,15 @@
         "Call": "통화",
         "NewMeeting": "새 회의",
         "Purpose": "목적",
+        "MeetingOf": "{name}님의 회의",
+        "CallTitle": "통화",
         "Participants": "참가자",
         "PrivateMeeting": "비공개 회의",
         "StartNow": "지금 시작",
         "ReturnToMeeting": "돌아가기",
         "DurationMinutes": "{count}분",
         "Empty": "비어 있음",
-        "Alone": "1명",
+        "RoomLiveNow": "진행 중",
         "InCallCount": "통화 중 · {count}",
         "YouAreHere": "참여 중",
         "StartsInMinutes": "{count}분 후 시작",
@@ -131,6 +135,8 @@
         "ScheduledAt": "{time} {title}",
         "NotAvailable": "사용할 수 없음",
         "DeleteRoom": "룸 삭제",
-        "DeleteRoomConfirm": "'{name}' 룸을 삭제할까요? 지난 회의는 계속 볼 수 있습니다."
+        "DeleteRoomConfirm": "'{name}' 룸을 삭제할까요? 지난 회의는 계속 볼 수 있습니다.",
+        "ShowAll": "모두 보기",
+        "MoreInCalendar": "캘린더에 {count}개 더 있음"
     }
 }

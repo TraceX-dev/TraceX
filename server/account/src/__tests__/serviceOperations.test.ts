@@ -19,6 +19,7 @@ import {
   type MeasureContext,
   type PersonId,
   type PersonUuid,
+  readOnlyGuestAccountUuid,
   SocialIdType,
   type WorkspaceUuid
 } from '@hcengineering/core'
@@ -47,7 +48,9 @@ import {
   updateIntegration,
   updateIntegrationSecret,
   addIntegrationSecret,
-  upsertSubscription
+  upsertSubscription,
+  raiseWorkspaceMembersUnread,
+  MAX_UNREAD_ACCOUNTS_PER_CALL
 } from '../serviceOperations'
 
 // Mock platform
@@ -1601,5 +1604,82 @@ describe('upsertSubscription', () => {
         providerData: subscriptionData.providerData
       })
     )
+  })
+})
+
+describe('raiseWorkspaceMembersUnread', () => {
+  const mockCtx = {
+    error: jest.fn(),
+    info: jest.fn()
+  } as unknown as MeasureContext
+  const workspace = 'ws-uuid' as WorkspaceUuid
+  const a1 = 'account-1' as AccountUuid
+  const a2 = 'account-2' as AccountUuid
+  const forbidden = new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+  const badRequest = new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+
+  const mockDb = {
+    setWorkspaceMembersUnread: jest.fn() as jest.MockedFunction<AccountDB['setWorkspaceMembersUnread']>
+  } as unknown as AccountDB
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  test.each(['workspace', 'tool'])('%s service raises the flag in the token workspace', async (service) => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ workspace, extra: { service } })
+
+    await raiseWorkspaceMembersUnread(mockCtx, mockDb, null, 'token', { accounts: [a1, a2] })
+
+    expect(mockDb.setWorkspaceMembersUnread).toHaveBeenCalledWith([a1, a2], workspace, true)
+  })
+
+  test('deduplicates accounts and skips the shared read-only guest', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ workspace, extra: { service: 'workspace' } })
+
+    await raiseWorkspaceMembersUnread(mockCtx, mockDb, null, 'token', {
+      accounts: [a1, readOnlyGuestAccountUuid, a1]
+    })
+
+    expect(mockDb.setWorkspaceMembersUnread).toHaveBeenCalledWith([a1], workspace, true)
+  })
+
+  test('does nothing for an empty batch', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ workspace, extra: { service: 'workspace' } })
+
+    await raiseWorkspaceMembersUnread(mockCtx, mockDb, null, 'token', { accounts: [] })
+
+    expect(mockDb.setWorkspaceMembersUnread).not.toHaveBeenCalled()
+  })
+
+  test.each([{}, { service: 'notification' }, { admin: 'true' }])('rejects token extra %p', async (extra) => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: a1, workspace, extra })
+
+    await expect(raiseWorkspaceMembersUnread(mockCtx, mockDb, null, 'token', { accounts: [a2] })).rejects.toThrow(
+      forbidden
+    )
+
+    expect(mockDb.setWorkspaceMembersUnread).not.toHaveBeenCalled()
+  })
+
+  test('rejects a token without a workspace', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ extra: { service: 'workspace' } })
+
+    await expect(raiseWorkspaceMembersUnread(mockCtx, mockDb, null, 'token', { accounts: [a1] })).rejects.toThrow(
+      badRequest
+    )
+  })
+
+  test('rejects malformed and oversized batches', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ workspace, extra: { service: 'workspace' } })
+    const tooMany = Array.from({ length: MAX_UNREAD_ACCOUNTS_PER_CALL + 1 }, (_, i) => `account-${i}` as AccountUuid)
+
+    for (const accounts of [undefined, 'account-1', [a1, 42], [''], tooMany]) {
+      await expect(
+        raiseWorkspaceMembersUnread(mockCtx, mockDb, null, 'token', { accounts: accounts as any })
+      ).rejects.toThrow(badRequest)
+    }
+
+    expect(mockDb.setWorkspaceMembersUnread).not.toHaveBeenCalled()
   })
 })

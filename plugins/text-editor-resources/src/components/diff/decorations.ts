@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { type MarkupNode } from '@hcengineering/text'
+import { jsonToPmNode, type MarkupNode } from '@hcengineering/text'
 import { type Editor } from '@tiptap/core'
 import { ChangeSet } from '@tiptap/pm/changeset'
 import { yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
@@ -29,7 +29,7 @@ import { recreateTransform } from './recreate'
 export function createYdocDocument (schema: Schema, ydoc: Ydoc, field?: string): ProseMirrorNode {
   try {
     const body = yDocToProsemirrorJSON(ydoc, field)
-    return schema.nodeFromJSON(body)
+    return jsonToPmNode(body as MarkupNode, schema)
   } catch (err: any) {
     console.error(err)
     return schema.node(schema.topNodeType)

@@ -9,6 +9,7 @@
     "ProductVersions": "Версии продукта",
     "ProductVersionDescriptionPlaceholder": "Добавить описание...",
     "ProductVersionParent": "Родительская версия",
+    "ProductVersionParentOutdated": "Список версий продукта изменился. Родительская версия обновлена, проверьте новый номер и повторите попытку.",
     "ProductVersionState": "Статус",
     "SearchProduct": "Найти продукт...",
     "CreateProduct": "Создать продукт",

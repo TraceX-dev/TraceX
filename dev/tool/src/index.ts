@@ -89,6 +89,7 @@ import core, {
   type Tx,
   type Version,
   type WorkspaceDataId,
+  type WorkspaceIds,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { consoleModelLogger, type MigrateOperation } from '@hcengineering/model'
@@ -126,6 +127,7 @@ import { parseIncludedWorkspaces } from './meeting-room-command'
 import { withAccountDatabaseCommand } from './account-database-command'
 import { recomputeSpaceMembers } from './space-members'
 import { cleanupSpaceCollaborators } from './space-collaborators'
+import { printContentAttrsReport, scanContentAttributes, workspaceIdsFromUuid } from './content-attrs'
 import { parseDocumentCleanupSelection } from './document-cleanup'
 import { applyDocumentCleanupPlan, createDocumentCleanupPlan, parseDocumentCleanupPlan } from './document-cleanup-plan'
 import {
@@ -624,6 +626,55 @@ export function devTool (
       }
       await storageAdapter.close()
     })
+
+  program
+    .command('scan-content-attrs [workspace]')
+    .description(
+      'Read-only: find collaborative documents with attribute values the editor rejects (documents that open read-only)'
+    )
+    .option(
+      '--uuid <uuid>',
+      'Workspace UUID, instead of its name. Does not connect to the account database (connecting applies migrations)'
+    )
+    .option('--data-id <dataId>', 'With --uuid: legacy storage id of the workspace, if it has one')
+    .option('--limit <limit>', 'Stop after this many documents (0 = all)', '0')
+    .option('--list <list>', 'Number of affected documents to print', '50')
+    .option('--verbose', 'Also print where in the document every value is', false)
+    .action(
+      async (
+        workspace: string | undefined,
+        cmd: { uuid?: string, dataId?: string, limit: string, list: string, verbose: boolean }
+      ) => {
+        const scan = async (wsIds: WorkspaceIds): Promise<void> => {
+          await withStorage(async (storage) => {
+            const report = await scanContentAttributes(toolCtx, storage, wsIds, { limit: parseInt(cmd.limit) })
+            console.log(`workspace ${wsIds.url !== '' ? wsIds.url : wsIds.uuid} (${wsIds.uuid})`)
+            printContentAttrsReport(report, parseInt(cmd.list), cmd.verbose)
+          })
+        }
+
+        if (cmd.uuid !== undefined) {
+          if (workspace !== undefined) {
+            throw new Error('pass either a workspace name or --uuid, not both')
+          }
+          if ((process.env.STORAGE_CONFIG ?? '').trim() === '') {
+            throw new Error('please provide STORAGE_CONFIG')
+          }
+          await scan(workspaceIdsFromUuid(cmd.uuid, cmd.dataId))
+          return
+        }
+        if (workspace === undefined) {
+          throw new Error('pass a workspace name or --uuid')
+        }
+        await withAccountDatabase(async (db) => {
+          const ws = await getWorkspace(db, workspace)
+          if (ws === null) {
+            throw new Error(`workspace ${workspace} not found`)
+          }
+          await scan({ uuid: ws.uuid, dataId: ws.dataId, url: ws.url ?? '' })
+        })
+      }
+    )
 
   program
     .command('validate-workspace <workspace>')

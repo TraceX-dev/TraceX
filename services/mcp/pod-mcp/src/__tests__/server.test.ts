@@ -59,6 +59,11 @@ describe('MCP tool naming', () => {
         expect.objectContaining({ annotations: expect.objectContaining({ readOnlyHint: true }) }),
         expect.any(Function)
       )
+      expect(register).toHaveBeenCalledWith(
+        'card_type_list_views',
+        expect.objectContaining({ annotations: expect.objectContaining({ readOnlyHint: true }) }),
+        expect.any(Function)
+      )
       for (const name of [
         'card_create_enum',
         'card_type_create',
@@ -74,7 +79,11 @@ describe('MCP tool naming', () => {
         'card_type_move_field',
         'card_type_create_relation',
         'card_type_create_tag',
-        'card_type_set_tag_parent'
+        'card_type_set_tag_parent',
+        'card_type_set_view_fields',
+        'card_type_add_default_discussion',
+        'process_rename',
+        'process_edit_actions'
       ]) {
         expect(register).toHaveBeenCalledWith(
           name,
@@ -89,10 +98,12 @@ describe('MCP tool naming', () => {
         'package_authoring_guide',
         'package_contracts',
         'package_create_version_draft',
+        'package_delete_draft',
         'package_edit_card_draft',
         'package_get_draft',
         'package_inspect',
         'package_inspect_installed',
+        'package_install_draft',
         'package_installed',
         'package_list_drafts',
         'package_releases',
@@ -107,14 +118,22 @@ describe('MCP tool naming', () => {
         const writes = [
           'package_save_draft',
           'package_create_version_draft',
+          'package_delete_draft',
           'package_edit_card_draft',
           'package_add_dependency',
-          'package_attach_processes'
+          'package_attach_processes',
+          'package_install_draft'
         ].includes(name)
         expect(definition.annotations).toEqual({
           readOnlyHint: !writes,
-          destructiveHint: ['package_save_draft', 'package_add_dependency', 'package_edit_card_draft'].includes(name),
-          idempotentHint: !writes || name === 'package_attach_processes'
+          destructiveHint: [
+            'package_save_draft',
+            'package_add_dependency',
+            'package_edit_card_draft',
+            'package_delete_draft'
+          ].includes(name),
+          idempotentHint:
+            !writes || ['package_attach_processes', 'package_delete_draft', 'package_install_draft'].includes(name)
         })
         expect(JSON.stringify(definition)).not.toMatch(/(?:package|my|card)\.[a-z_]+/)
       }

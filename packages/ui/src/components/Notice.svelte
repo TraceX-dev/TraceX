@@ -27,6 +27,7 @@
   export let kind: NoticeKind = 'info'
   export let icon: AnySvelteComponent | undefined = undefined
   export let iconSize: 'small' | 'medium' | 'large' = 'small'
+  export let wrap: boolean = false
 
   // Reuses the same tinted label colors as tag/status pills elsewhere in the app
   const colorByKind: Record<NoticeKind, 'green' | 'blue' | 'orange' | 'red'> = {
@@ -54,7 +55,7 @@
   style:border-color="var(--theme-label-{color}-border-color)"
 >
   <svelte:component this={resolvedIcon} size={iconSize} />
-  <span class="overflow-label"><Label {label} {params} /></span>
+  <span class:overflow-label={!wrap}><Label {label} {params} /></span>
 </div>
 
 <style lang="scss">

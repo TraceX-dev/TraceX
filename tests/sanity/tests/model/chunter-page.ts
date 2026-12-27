@@ -11,11 +11,10 @@ export class ChunterPage {
   readonly buttonChannelBrowser = (): Locator => this.page.locator('.hulyNavPanel-header > button.type-button-icon')
   readonly buttonNewChannelHeader = (): Locator => this.page.getByRole('button', { name: 'New channel' })
   readonly buttonNewDirectChatHeader = (): Locator => this.page.getByRole('button', { name: 'New direct chat' })
-  readonly inputNewChannelName = (): Locator => this.page.getByPlaceholder('New channel')
+  readonly inputNewChannelName = (): Locator => this.page.locator('[data-id="channel-name"] input')
   readonly inputDescription = (): Locator => this.page.getByPlaceholder('Description (optional)')
-  readonly checkboxMakePublic = (): Locator => this.page.getByRole('button', { name: 'Public' })
-  readonly checkboxMakePrivate = (): Locator => this.page.getByRole('button', { name: 'Private' })
-  readonly buttonCreateChannel = (): Locator => this.page.getByRole('button', { name: 'Create', exact: true })
+  readonly buttonAccessPrivate = (): Locator => this.page.locator('[data-id="channel-access-private"]')
+  readonly buttonCreateChannel = (): Locator => this.page.getByRole('button', { name: 'Create channel', exact: true })
   readonly buttonOpenChannel = (): Locator => this.page.locator('div.antiNav-element__dropbox span.an-element__label')
   readonly inputNewDirectChatEmployee = (): Locator => this.page.locator('.popup input[placeholder="Search..."]')
   readonly rowEmployeeInNewDirectChatModal = (): Locator => this.page.locator('.popup .users button.row')
@@ -43,8 +42,7 @@ export class ChunterPage {
   async createPrivateChannel (channelName: string, privateChannel: boolean): Promise<void> {
     await this.inputNewChannelName().fill(channelName)
     if (privateChannel) {
-      await this.checkboxMakePublic().click()
-      await this.checkboxMakePrivate().click()
+      await this.buttonAccessPrivate().click()
     }
     await this.buttonCreateChannel().click()
   }

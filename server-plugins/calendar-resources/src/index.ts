@@ -13,7 +13,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import calendar, { AccessLevel, Calendar, Event, getPrimaryCalendar } from '@hcengineering/calendar'
+import calendar, {
+  AccessLevel,
+  Calendar,
+  DEFAULT_CALENDAR_NAME,
+  Event,
+  getPrimaryCalendar
+} from '@hcengineering/calendar'
 import contactPlugin, { Employee, Person } from '@hcengineering/contact'
 import core, {
   AccountUuid,
@@ -265,7 +271,7 @@ async function createCalendar (control: TriggerControl, account: AccountUuid, so
     calendar.class.Calendar,
     calendar.space.Calendar,
     {
-      name: 'HULY',
+      name: DEFAULT_CALENDAR_NAME,
       hidden: false,
       visibility: 'public',
       user: socialId,

@@ -165,7 +165,9 @@
     "LiveNow": "Právě probíhá",
     "Upcoming": "Nadcházející",
     "Past": "Minulé",
-    "AllMeetings": "Všechny schůzky",
+    "Meetings": "Schůzky",
+    "MyMeetings": "Moje schůzky",
+    "SharedRooms": "Společné místnosti",
     "Overview": "Přehled",
     "Rooms": "Místnosti",
     "NewRoom": "Nová místnost",
@@ -178,13 +180,15 @@
     "Call": "Zavolat",
     "NewMeeting": "Nová schůzka",
     "Purpose": "Účel",
+    "MeetingOf": "Schůzka: {name}",
+    "CallTitle": "Hovor",
     "Participants": "Účastníci",
     "PrivateMeeting": "Soukromá schůzka",
     "StartNow": "Začít hned",
     "ReturnToMeeting": "Vrátit se",
     "DurationMinutes": "{count} min",
     "Empty": "Prázdná",
-    "Alone": "Jedna osoba",
+    "RoomLiveNow": "Právě probíhá",
     "InCallCount": "Hovor · {count}",
     "YouAreHere": "Jste zde",
     "StartsInMinutes": "Začíná za {count} min",
@@ -195,6 +199,8 @@
     "ScheduledAt": "{title} v {time}",
     "NotAvailable": "Nedostupné",
     "DeleteRoom": "Smazat místnost",
-    "DeleteRoomConfirm": "Smazat místnost „{name}“? Minulé schůzky zůstanou dostupné."
+    "DeleteRoomConfirm": "Smazat místnost „{name}“? Minulé schůzky zůstanou dostupné.",
+    "ShowAll": "Zobrazit vše",
+    "MoreInCalendar": "Dalších {count} v kalendáři"
   }
 }

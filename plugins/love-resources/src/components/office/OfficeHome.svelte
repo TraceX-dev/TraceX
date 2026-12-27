@@ -17,7 +17,6 @@
   import contact, { type Employee } from '@hcengineering/contact'
   import { SelectUsersPopup } from '@hcengineering/contact-resources'
   import { type Ref } from '@hcengineering/core'
-  import { type Room } from '@hcengineering/love'
   import {
     Breadcrumbs,
     eventToHTMLElement,
@@ -25,22 +24,24 @@
     IconAdd,
     IconCalendar,
     ModernButton,
+    ModeSelector,
     Scroller,
+    SearchInput,
     SelectPopup,
     showPopup,
     type BreadcrumbItem,
+    type IModeSelector,
     type SelectPopupValueType
   } from '@hcengineering/ui'
+  import { FilterButton } from '@hcengineering/view-resources'
   import { onDestroy } from 'svelte'
 
   import { canStartCalls } from '../../invites'
   import { callPersons } from '../../meetings'
-  import { getSharedRooms } from '../../office'
   import love from '../../plugin'
-  import { myOffice, rooms } from '../../stores'
-  import { type OfficeView } from '../../types'
-  import MeetingMinutesTable from '../MeetingMinutesTable.svelte'
+  import { type MeetingsMode, type OfficeView } from '../../types'
   import LiveNowSection from './LiveNowSection.svelte'
+  import MeetingsList from './MeetingsList.svelte'
   import NewMeetingPopup from './NewMeetingPopup.svelte'
   import PastList from './PastList.svelte'
   import RoomsSection from './RoomsSection.svelte'
@@ -63,12 +64,29 @@
   })
 
   let breadcrumbs: BreadcrumbItem[]
-  $: breadcrumbs = view === 'home' ? [{ label: love.string.Office }] : [{ label: love.string.AllMeetings }]
+  $: breadcrumbs = view === 'home' ? [{ label: love.string.Office }] : [{ label: love.string.Meetings }]
 
-  // Meetings of shared rooms and of my own office; calls in offices of other people are not listed
-  function getMeetingRooms (rooms: Room[], myOffice: Room | undefined): Room[] {
-    const shared = getSharedRooms(rooms)
-    return myOffice !== undefined ? [...shared, myOffice] : shared
+  let search = ''
+  let mode: MeetingsMode = 'my'
+
+  // The page always opens with my meetings: Show all of the Past list promises the rest of that list
+  $: if (view === 'home') {
+    mode = 'my'
+    search = ''
+  }
+
+  // Guests see only the meetings they took part in, so they have nothing to switch
+  const canSeeShared = canCall
+  let modes: IModeSelector
+  $: modes = {
+    mode,
+    config: [
+      ['my', love.string.MyMeetings, {}],
+      ['shared', love.string.SharedRooms, {}]
+    ],
+    onChange: (value) => {
+      mode = value === 'shared' ? 'shared' : 'my'
+    }
   }
 
   function call (): void {
@@ -106,8 +124,19 @@
   }
 </script>
 
-<Header adaptive={'disabled'}>
+<Header
+  adaptive={view === 'meetings' ? 'doubleRow' : 'disabled'}
+  hideSearch={view !== 'meetings'}
+  hideExtra={view !== 'meetings' || !canSeeShared}
+>
   <Breadcrumbs items={breadcrumbs} selected={0} />
+  <svelte:fragment slot="search">
+    <SearchInput bind:value={search} collapsed />
+    <FilterButton _class={love.class.MeetingMinutes} />
+  </svelte:fragment>
+  <svelte:fragment slot="extra">
+    <ModeSelector kind={'subtle'} props={modes} />
+  </svelte:fragment>
   <svelte:fragment slot="actions">
     {#if canCall}
       <ModernButton icon={contact.icon.Phone} label={love.string.Call} size={'small'} on:click={call} />
@@ -123,9 +152,7 @@
   </svelte:fragment>
 </Header>
 {#if view === 'meetings'}
-  <div class="hulyComponent-content__column content">
-    <MeetingMinutesTable rooms={getMeetingRooms($rooms, $myOffice)} on:open />
-  </div>
+  <MeetingsList {mode} {search} />
 {:else}
   <div class="page">
     <Scroller>

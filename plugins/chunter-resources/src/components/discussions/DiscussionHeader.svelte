@@ -37,7 +37,7 @@
     canChangeDiscussionVisibility,
     canEditDiscussionMembers,
     canRenameDiscussion,
-    canSetDiscussionWaiting,
+    canSetDiscussionStatus,
     getDiscussionVisibility,
     getDiscussionVisibilityLevels,
     normalizeDiscussionMembers,
@@ -65,7 +65,7 @@
 
   $: resolved = discussion.status === DiscussionStatus.Resolved
   $: waiting = discussion.status === DiscussionStatus.Waiting
-  $: canClearWaiting = canSetDiscussionWaiting()
+  $: canClearWaiting = canSetDiscussionStatus()
 
   async function clearWaiting (): Promise<void> {
     await setDiscussionStatus(discussion, DiscussionStatus.Open)

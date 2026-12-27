@@ -47,6 +47,7 @@
     getAccount,
     getAccountDisplayName,
     getHref,
+    fetchLoginCapabilities,
     getWorkspaces,
     goTo,
     isReadOnlyGuestAccount,
@@ -63,6 +64,7 @@
   let accountPromise: Promise<LoginInfo | null>
   let account: LoginInfo | null | undefined = undefined
   let isReadOnlyGuest: boolean = true
+  let workspaceCreationAllowed: boolean | undefined = undefined
 
   let flagToUpdateWorkspaces = false
 
@@ -70,6 +72,8 @@
     accountPromise = getAccount()
     account = await accountPromise
     isReadOnlyGuest = await isReadOnlyGuestAccount(account)
+    const capabilities = await fetchLoginCapabilities(account?.token)
+    workspaceCreationAllowed = capabilities.workspaceCreationAllowed
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -169,6 +173,8 @@
     <Scroller padding={'.125rem 0'} maxHeight={22}>
       {#if workspaces.length === 0 && account?.token != null && isReadOnlyGuest}
         <span class="readonly-warning"><Label label={login.string.SignUpToCreateWorkspace} /></span>
+      {:else if workspaces.length === 0 && account?.token != null && workspaceCreationAllowed === false}
+        <span class="readonly-warning"><Label label={login.string.WorkspaceCreationRestricted} /></span>
       {/if}
       <div class="form">
         {#each workspaces.filter((it) => matchWorkspaceSearch(it, search)).slice(0, 500) as workspace (workspace.uuid)}
@@ -198,7 +204,7 @@
           </div>
         {/each}
 
-        {#if workspaces.length === 0 && account?.token != null}
+        {#if workspaces.length === 0 && account?.token != null && (isReadOnlyGuest || workspaceCreationAllowed === true)}
           <div class="form-row send">
             <Button
               label={isReadOnlyGuest ? login.string.SignUp : login.string.CreateWorkspace}
@@ -214,7 +220,7 @@
     </Scroller>
     <div class="grow-separator" />
     <div class="footer">
-      {#if workspaces.length > 0 && !isReadOnlyGuest}
+      {#if workspaces.length > 0 && !isReadOnlyGuest && workspaceCreationAllowed === true}
         <div>
           <span><Label label={login.string.WantAnotherWorkspace} /></span>
           <NavLink

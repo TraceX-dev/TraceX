@@ -165,7 +165,9 @@
     "LiveNow": "Сейчас идут",
     "Upcoming": "Предстоящие",
     "Past": "Прошедшие",
-    "AllMeetings": "Все встречи",
+    "Meetings": "Встречи",
+    "MyMeetings": "Мои встречи",
+    "SharedRooms": "Общие комнаты",
     "Overview": "Обзор",
     "Rooms": "Комнаты",
     "NewRoom": "Новая комната",
@@ -178,13 +180,15 @@
     "Call": "Позвонить",
     "NewMeeting": "Новая встреча",
     "Purpose": "Цель",
+    "MeetingOf": "Встреча {name}",
+    "CallTitle": "Звонок",
     "Participants": "Участники",
     "PrivateMeeting": "Приватная встреча",
     "StartNow": "Начать сейчас",
     "ReturnToMeeting": "Вернуться",
     "DurationMinutes": "{count} мин",
     "Empty": "Пусто",
-    "Alone": "Один участник",
+    "RoomLiveNow": "Идёт встреча",
     "InCallCount": "Звонок · {count}",
     "YouAreHere": "Вы здесь",
     "StartsInMinutes": "Начнётся через {count} мин",
@@ -195,6 +199,8 @@
     "ScheduledAt": "{title} в {time}",
     "NotAvailable": "Недоступно",
     "DeleteRoom": "Удалить комнату",
-    "DeleteRoomConfirm": "Удалить комнату «{name}»? Прошедшие встречи останутся доступны."
+    "DeleteRoomConfirm": "Удалить комнату «{name}»? Прошедшие встречи останутся доступны.",
+    "ShowAll": "Показать все",
+    "MoreInCalendar": "Ещё {count} в календаре"
   }
 }

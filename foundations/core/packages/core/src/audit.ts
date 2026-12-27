@@ -55,6 +55,8 @@ export const AUDIT_EVENT_CATALOG = {
   'integration.secret.update': 'owner',
   'integration.secrets.list': 'technical',
   'integration.update': 'owner',
+  'meeting.guest.invite.create': 'owner',
+  'meeting.guest.invite.revoke': 'owner',
   'person.merge': 'technical',
   'person.social.add': 'technical',
   'person.social.update': 'technical',

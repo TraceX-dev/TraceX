@@ -163,6 +163,7 @@ function makeMiddleware ({
     // Like `ToDo.doneOn`, rule attributes may be undeclared in the model: the rule must not depend on it.
     findAttribute: () => undefined,
     getAncestors: (_class: Ref<Class<Doc>>) => [_class],
+    hasClass: () => true,
     classHierarchyMixin: () => undefined
   }
   const modelDb = {

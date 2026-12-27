@@ -20,7 +20,8 @@
   import { onDestroy, onMount } from 'svelte'
   import { Doc as Ydoc, encodeStateAsUpdate, applyUpdate } from 'yjs'
 
-  import { Editor, Extension, mergeAttributes } from '@tiptap/core'
+  import { sanitizeYFragment } from '@hcengineering/text-ydoc'
+  import { Editor, Extension, getSchema, mergeAttributes } from '@tiptap/core'
   import { Plugin, PluginKey } from '@tiptap/pm/state'
   import { DecorationSet } from '@tiptap/pm/view'
 
@@ -100,11 +101,17 @@
       }
     })
 
+    // The copy is local, so repairing it never touches the stored document.
+    sanitizeYFragment(ydocCopy.getXmlFragment(field ?? 'default'), {
+      schema: getSchema([kit, DecorationExtension])
+    })
+
     editor = new Editor({
       editorProps: { attributes: mergeAttributes(defaultEditorAttributes, { class: 'flex-grow' }) },
       element,
       editable: false,
       extensions: [kit, DecorationExtension],
+      enableContentCheck: true,
       onContentError: ({ error, disableCollaboration }) => {
         disableCollaboration()
         Analytics.handleError(error)

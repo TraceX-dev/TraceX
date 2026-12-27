@@ -19,12 +19,14 @@
   import { Channel } from '@hcengineering/chunter'
   import { ActivityMessagesFilter, WithReferences } from '@hcengineering/activity'
   import { Button } from '@hcengineering/ui'
+  import { createEventDispatcher } from 'svelte'
   import contact from '@hcengineering/contact'
   import view from '@hcengineering/view'
   import Header from './Header.svelte'
   import chunter from '../plugin'
   import { getObjectIcon, getChannelName } from '../utils'
   import PinnedMessages from './PinnedMessages.svelte'
+  import PrivateChannelChip from './PrivateChannelChip.svelte'
 
   export let _id: Ref<Doc>
   export let _class: Ref<Class<Doc>>
@@ -40,6 +42,7 @@
   export let closeOnEscape: boolean = true
 
   const client = getClient()
+  const dispatch = createEventDispatcher()
   const hierarchy = client.getHierarchy()
 
   let title: string | undefined = undefined
@@ -67,6 +70,11 @@
     hierarchy.isDerived(_class, chunter.class.DirectMessage) || hierarchy.isDerived(_class, contact.class.Person)
 
   $: isChannel = hierarchy.isDerived(_class, chunter.class.Channel)
+  $: privateChannel = isChannel && (object as Channel | undefined)?.private === true ? (object as Channel) : undefined
+
+  function openSettings (): void {
+    if (!isAsideShown) dispatch('aside-toggled')
+  }
 
   function copyChannelLink (): void {
     if (object === undefined) return
@@ -92,10 +100,16 @@
   {withPresence}
   {canOpenInSidebar}
   {closeOnEscape}
+  withAfterTitle={privateChannel !== undefined}
   bind:realWidth
   on:aside-toggled
   on:close
 >
+  <svelte:fragment slot="afterTitle">
+    {#if privateChannel}
+      <PrivateChannelChip channel={privateChannel} clickable={withAside} on:click={openSettings} />
+    {/if}
+  </svelte:fragment>
   {#if object}
     <PinnedMessages
       {_id}

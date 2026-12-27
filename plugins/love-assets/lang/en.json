@@ -165,7 +165,9 @@
     "LiveNow": "Live now",
     "Upcoming": "Upcoming",
     "Past": "Past",
-    "AllMeetings": "All meetings",
+    "Meetings": "Meetings",
+    "MyMeetings": "My meetings",
+    "SharedRooms": "Shared rooms",
     "Overview": "Overview",
     "Rooms": "Rooms",
     "NewRoom": "New room",
@@ -178,13 +180,15 @@
     "Call": "Call",
     "NewMeeting": "New meeting",
     "Purpose": "Purpose",
+    "MeetingOf": "{name}'s meeting",
+    "CallTitle": "Call",
     "Participants": "Participants",
     "PrivateMeeting": "Private meeting",
     "StartNow": "Start now",
     "ReturnToMeeting": "Return",
     "DurationMinutes": "{count} min",
     "Empty": "Empty",
-    "Alone": "Alone",
+    "RoomLiveNow": "Live now",
     "InCallCount": "In call · {count}",
     "YouAreHere": "You’re here",
     "StartsInMinutes": "Starts in {count} min",
@@ -195,6 +199,8 @@
     "ScheduledAt": "{title} at {time}",
     "NotAvailable": "Not available",
     "DeleteRoom": "Delete room",
-    "DeleteRoomConfirm": "Delete the room “{name}”? Past meetings stay available."
+    "DeleteRoomConfirm": "Delete the room “{name}”? Past meetings stay available.",
+    "ShowAll": "Show all",
+    "MoreInCalendar": "+{count} more in the calendar"
   }
 }

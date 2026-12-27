@@ -165,7 +165,9 @@
     "LiveNow": "Şu anda canlı",
     "Upcoming": "Yaklaşan",
     "Past": "Geçmiş",
-    "AllMeetings": "Tüm toplantılar",
+    "Meetings": "Toplantılar",
+    "MyMeetings": "Toplantılarım",
+    "SharedRooms": "Ortak odalar",
     "Overview": "Genel bakış",
     "Rooms": "Odalar",
     "NewRoom": "Yeni oda",
@@ -178,13 +180,15 @@
     "Call": "Ara",
     "NewMeeting": "Yeni toplantı",
     "Purpose": "Amaç",
+    "MeetingOf": "{name} toplantısı",
+    "CallTitle": "Arama",
     "Participants": "Katılımcılar",
     "PrivateMeeting": "Özel toplantı",
     "StartNow": "Şimdi başlat",
     "ReturnToMeeting": "Geri dön",
     "DurationMinutes": "{count} dk",
     "Empty": "Boş",
-    "Alone": "Tek kişi",
+    "RoomLiveNow": "Şu anda canlı",
     "InCallCount": "Görüşmede · {count}",
     "YouAreHere": "Buradasınız",
     "StartsInMinutes": "{count} dk sonra başlıyor",
@@ -195,6 +199,8 @@
     "ScheduledAt": "{title}, {time}",
     "NotAvailable": "Kullanılamıyor",
     "DeleteRoom": "Odayı sil",
-    "DeleteRoomConfirm": "\"{name}\" odası silinsin mi? Geçmiş toplantılar erişilebilir kalır."
+    "DeleteRoomConfirm": "\"{name}\" odası silinsin mi? Geçmiş toplantılar erişilebilir kalır.",
+    "ShowAll": "Tümünü göster",
+    "MoreInCalendar": "Takvimde {count} tane daha"
   }
 }

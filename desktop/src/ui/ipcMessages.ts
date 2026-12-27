@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -39,10 +40,15 @@ export const IpcMessage = {
   GetMainConfig: 'get-main-config',
   SetCombinedConfig: 'set-combined-config',
   GetHost: 'get-host',
+  GetRegionState: 'get-region-state',
+  SelectRegion: 'select-region',
+  TakePendingInvite: 'take-pending-invite',
   HandleDeepLink: 'handle-deep-link',
   OnDeepLinkHandler: 'on-deep-link-handler',
   HandleNotificationNavigation: 'handle-notification-navigation',
   HandleUpdateDownloadProgress: 'handle-update-download-progress',
+  RequestUpdateCheck: 'request-update-check',
+  SetDarkTheme: 'set-dark-theme',
   HandleAuth: 'handle-auth',
   OpenFindBar: 'open-find-bar',
   FindInPage: 'find-in-page',

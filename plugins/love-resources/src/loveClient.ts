@@ -118,6 +118,10 @@ export class LoveClient {
         y
       })
     })
+    if (!res.ok) {
+      // The service refused or failed: an empty body must not be passed on as a room token
+      throw new Error(`Failed to get a room token: ${res.status}`)
+    }
     return await res.text()
   }
 

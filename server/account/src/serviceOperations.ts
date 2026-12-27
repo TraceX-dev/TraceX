@@ -261,6 +261,45 @@ export async function updateWorkspaceRoleBySocialKey (
   await updateWorkspaceRole(ctx, db, branding, token, { targetAccount: socialId.personUuid as AccountUuid, targetRole })
 }
 
+/** Upper bound of accounts accepted by a single raiseWorkspaceMembersUnread call. */
+export const MAX_UNREAD_ACCOUNTS_PER_CALL = 1000
+
+/**
+ * Raises the cross-workspace "has unread notifications" flag for a batch of members
+ * of the token's workspace. Service-only: used by the workspace upgrade to backfill
+ * the flag from inbox notifications that already existed before the flag was introduced
+ * (new notifications raise it through the WorkspaceMemberUnread queue instead).
+ * Raise-only on purpose — clearing stays self-service via setWorkspaceMemberUnread.
+ */
+export async function raiseWorkspaceMembersUnread (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  params: {
+    accounts: AccountUuid[]
+  }
+): Promise<void> {
+  const { accounts } = params
+  const { extra, workspace } = decodeTokenVerbose(ctx, token)
+  verifyAllowedServices(['workspace', 'tool'], extra)
+
+  if (
+    workspace == null ||
+    !Array.isArray(accounts) ||
+    accounts.length > MAX_UNREAD_ACCOUNTS_PER_CALL ||
+    accounts.some((it) => typeof it !== 'string' || it === '')
+  ) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+
+  const targets = Array.from(new Set(accounts)).filter((it) => it !== readOnlyGuestAccountUuid)
+  if (targets.length === 0) return
+
+  await db.setWorkspaceMembersUnread(targets, workspace, true)
+  ctx.info('cross-workspace unread: backfilled', { workspace, accounts: targets.length })
+}
+
 /**
  * Retrieves one workspace for which there are things to process.
  *
@@ -1178,6 +1217,7 @@ export type AccountServiceMethods =
   | 'listWorkspaces'
   | 'performWorkspaceOperation'
   | 'updateWorkspaceRoleBySocialKey'
+  | 'raiseWorkspaceMembersUnread'
   | 'addSocialIdToPerson'
   | 'updateSocialId'
   | 'getPersonInfo'
@@ -1213,6 +1253,7 @@ export function getServiceMethods (): Partial<Record<AccountServiceMethods, Acco
     listWorkspaces: wrap(listWorkspaces),
     performWorkspaceOperation: wrap(performWorkspaceOperation),
     updateWorkspaceRoleBySocialKey: wrap(updateWorkspaceRoleBySocialKey),
+    raiseWorkspaceMembersUnread: wrap(raiseWorkspaceMembersUnread),
     addSocialIdToPerson: wrap(addSocialIdToPerson),
     updateSocialId: wrap(updateSocialId),
     getPersonInfo: wrap(getPersonInfo),

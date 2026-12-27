@@ -24,6 +24,7 @@
     "OpenInNewTab": "Открыть в новой вкладке",
     "NewVersionAvailable": "Доступна новая версия",
     "PleaseUpdate": "Пожалуйста, обновите приложение",
+    "WaitingForUpdate": "Версия сервера {serverVersion}, версия приложения {frontVersion}. Ожидаем обновление...",
     "ServerUnderMaintenance": "Подготовка рабочего пространства для новой версии...",
     "WorkspaceCreating": "Пространство создается...",
     "AccessDenied": "Объект не существует или у вас нет прав доступа.",

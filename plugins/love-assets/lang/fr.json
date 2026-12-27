@@ -165,7 +165,9 @@
     "LiveNow": "En cours",
     "Upcoming": "À venir",
     "Past": "Passées",
-    "AllMeetings": "Toutes les réunions",
+    "Meetings": "Réunions",
+    "MyMeetings": "Mes réunions",
+    "SharedRooms": "Salles partagées",
     "Overview": "Aperçu",
     "Rooms": "Salles",
     "NewRoom": "Nouvelle salle",
@@ -178,13 +180,15 @@
     "Call": "Appeler",
     "NewMeeting": "Nouvelle réunion",
     "Purpose": "Objet",
+    "MeetingOf": "Réunion de {name}",
+    "CallTitle": "Appel",
     "Participants": "Participants",
     "PrivateMeeting": "Réunion privée",
     "StartNow": "Démarrer maintenant",
     "ReturnToMeeting": "Revenir",
     "DurationMinutes": "{count} min",
     "Empty": "Vide",
-    "Alone": "Seul",
+    "RoomLiveNow": "En cours",
     "InCallCount": "En appel · {count}",
     "YouAreHere": "Vous êtes ici",
     "StartsInMinutes": "Commence dans {count} min",
@@ -195,6 +199,8 @@
     "ScheduledAt": "{title} à {time}",
     "NotAvailable": "Indisponible",
     "DeleteRoom": "Supprimer la salle",
-    "DeleteRoomConfirm": "Supprimer la salle « {name} » ? Les réunions passées restent disponibles."
+    "DeleteRoomConfirm": "Supprimer la salle « {name} » ? Les réunions passées restent disponibles.",
+    "ShowAll": "Tout afficher",
+    "MoreInCalendar": "{count} de plus dans le calendrier"
   }
 }

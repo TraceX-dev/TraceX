@@ -42,14 +42,19 @@ import { registerCardEnumTools } from './tools/card/enums'
 import { registerCardTypeDefinitionTools } from './tools/card/type-definitions'
 import { registerCardTypeTools } from './tools/card/type-fields'
 import { registerCardTypeRelationTool } from './tools/card/type-relations'
+import { registerCardTypeSettingsTools } from './tools/card/type-settings'
 import { registerCardTypeTagTools } from './tools/card/type-tags'
 import { adaptCardTool } from './tools/card/card-adapters'
 import { registerMeWorkspacesTool } from './tools/me/workspaces'
+import { PROCESS_EDIT_ACTIONS_TOOL, registerProcessActionTools } from './tools/process/actions'
 import { meWorkspacesToolId } from './tools/me/tool-ids'
 import {
   packageAddDependencyToolId,
   packageAttachProcessesToolId,
   packageAuthoringGuideToolId,
+  packageDeleteDraftToolId,
+  packageGetDraftToolId,
+  packageInstallDraftToolId,
   packageListDraftsToolId
 } from './tools/package/tool-ids'
 import type { WorkspaceConnection, WorkspaceManager } from './workspace'
@@ -71,6 +76,12 @@ Call ${meWorkspacesToolId} to discover workspaces authorized by this connection.
 For packages, read ${packageAuthoringGuideToolId}, then only relevant sections and installed contracts. Find an existing private draft by name with ${packageListDraftsToolId} when its ID is unknown. Own technical choices; do not ask managers to select triggers, storage keys or process architecture. Record reasonable assumptions in the draft review. Ask concise business questions only for material contradictions, outcome-changing missing rules or unconfirmed required capabilities. Search reusable packages before new logic; never invent APIs or runtime behavior. Follow Reusing a Marketplace process. Use ${packageAttachProcessesToolId} for an existing card type and ${packageAddDependencyToolId} to save a verified release lock and parent bindings in a private draft. Validate and save the requested draft with its dependencies. MCP package tools do not start executions or publish releases. The guide distinguishes draft edits from new package versions.
 
 In sequential card ID examples such as CH-XXX, repeated Xs usually stand for digits. Preserve the requested prefix and use the number of Xs as the minimum counter width unless the user specifies another format. CH-XXX gives CH-001 and CH-002. When the user requests only a prefix, use an unpadded counter such as CH-1 and CH-2.
+
+When the user asks to install a private draft, read ${packageGetDraftToolId} for its revision and required destinations. Resolve the requested targets and bindings in the workspace, then call ${packageInstallDraftToolId} and verify the resulting installation. Saving a draft keeps installation a separate action. For an explicit draft deletion, use ${packageListDraftsToolId} to find its exact ID and current revision, then call ${packageDeleteDraftToolId}. For a Marketplace process rename, use the local process ID from package_inspect_installed with process_rename. Read card_type_list_views before changing the fields on a view.
+
+To set a displayed To-do title during import, read todoActions from package_inspect or ${packageGetDraftToolId}. Pass todoTitles keyed by actionId to ${packageAttachProcessesToolId} or ${packageInstallDraftToolId}. The title is the CreateToDo action's params.title.
+
+To change actions after installation, inspect the local process with package_inspect_installed, resolve method contracts and card fields, then call ${PROCESS_EDIT_ACTIONS_TOOL} on the selected transition. Use the current transition timestamp and existing action IDs to place edits in the requested order.
 
 Prefer narrow queries, practical limits and structuredContent. Reuse retrieved guidance and contracts during the task instead of repeatedly loading whole documents or unchanged YAML. Correct invalid arguments from tool diagnostics.`
 
@@ -165,7 +176,9 @@ export function createMcpServer (
   registerCardTypeDefinitionTools(server, auth, workspaceManager, ctx)
   registerCardTypeTools(server, auth, workspaceManager)
   registerCardTypeRelationTool(server, auth, workspaceManager)
+  registerCardTypeSettingsTools(server, auth, workspaceManager)
   registerCardTypeTagTools(server, auth, workspaceManager)
+  registerProcessActionTools(server, auth, workspaceManager)
   registerPackageAuthoringTools(server, auth, workspaceManager, authorizePackages, ctx, marketplaceUrl)
 
   for (const sharedTool of tools) {

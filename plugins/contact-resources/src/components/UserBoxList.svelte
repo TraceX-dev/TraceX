@@ -16,10 +16,10 @@
 <script lang="ts">
   import contact, { Person } from '@hcengineering/contact'
   import type { Class, Doc, DocumentQuery, Ref } from '@hcengineering/core'
-  import type { IntlString } from '@hcengineering/platform'
+  import type { Asset, IntlString } from '@hcengineering/platform'
   import { ObjectCreate, getClient } from '@hcengineering/presentation'
   import { ObjectsTooltipWrapper } from '@hcengineering/view-resources'
-  import type { ButtonKind, ButtonSize, TooltipAlignment } from '@hcengineering/ui'
+  import type { AnySvelteComponent, ButtonKind, ButtonSize, TooltipAlignment } from '@hcengineering/ui'
   import { Button, Label, showPopup } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import plugin from '../plugin'
@@ -44,6 +44,8 @@
   export let create: ObjectCreate | undefined = undefined
   export let dataId: string | undefined = undefined
   export let withSelectAll: boolean = false
+  export let emptyIcon: Asset | AnySvelteComponent | undefined = undefined
+  export let dimEmpty: boolean = true
 
   export let sort: ((a: Person, b: Person) => number) | undefined = undefined
 
@@ -102,9 +104,9 @@
   width={width ?? 'min-content'}
 >
   <Button
-    icon={persons.length === 0 ? Members : undefined}
+    icon={persons.length === 0 ? (emptyIcon ?? Members) : undefined}
     label={persons.length === 0 ? emptyLabel : undefined}
-    notSelected={persons.length === 0}
+    notSelected={dimEmpty && persons.length === 0}
     width={'100%'}
     {kind}
     {size}

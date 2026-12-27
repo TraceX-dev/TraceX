@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -31,7 +32,9 @@ export async function setupTitleBarMenu (ipcMain: IPCMainExposed, root: HTMLElem
   const themeManager = new ThemeManager()
   const minimizeToTrayEnabled = await ipcMain.isMinimizeToTrayEnabled()
   const isAutoLaunchEnabled = await ipcMain.isAutoLaunchEnabled()
-  const menuManager = new MenuBarManager(root, minimizeToTrayEnabled, isAutoLaunchEnabled)
+  const { regions, current } = await ipcMain.getRegionState()
+  const canChangeRegion = regions.some((it) => it.id !== current?.id)
+  const menuManager = new MenuBarManager(root, minimizeToTrayEnabled, isAutoLaunchEnabled, canChangeRegion)
 
   const menuBar = menuManager.getView()
 
@@ -90,13 +93,21 @@ export class MenuBar {
   }
 }
 
-export function buildHulyApplicationMenu (minimizeToTrayEnabled: boolean, autoLaunchEnabled: boolean): HTMLElement {
+export function buildHulyApplicationMenu (
+  minimizeToTrayEnabled: boolean,
+  autoLaunchEnabled: boolean,
+  canChangeRegion: boolean = false
+): HTMLElement {
   const menuBuilder = new MenuBuilder()
 
   const MenuFileIndex = 0
   menuBuilder.addTopLevelMenu('File', 'f')
     .addMenuItem(MenuFileIndex, 'Settings', 'settings', undefined, 's')
     .addMenuItem(MenuFileIndex, 'Select Workspace', 'select-workspace', undefined, 'w')
+  if (canChangeRegion) {
+    menuBuilder.addMenuItem(MenuFileIndex, 'Change Region…', 'change-region', undefined, 'r')
+  }
+  menuBuilder
     .addMenuItem(MenuFileIndex, 'Logout', 'logout', undefined, 'l')
     .addSeparator(MenuFileIndex)
     .addMenuItem(MenuFileIndex, 'Exit', 'exit', 'Alt+F4', 'x')
@@ -325,7 +336,8 @@ class MenuBarManager {
   constructor (
     private readonly root: HTMLElement,
     minimizeToTrayEnabled: boolean,
-    autoLaunchEnabled: boolean
+    autoLaunchEnabled: boolean,
+    canChangeRegion: boolean
   ) {
     this.state = new TitleBarMenuState(
       () => this.topLevelMenus().length,
@@ -335,7 +347,7 @@ class MenuBarManager {
       }
     )
 
-    this.view = buildHulyApplicationMenu(minimizeToTrayEnabled, autoLaunchEnabled)
+    this.view = buildHulyApplicationMenu(minimizeToTrayEnabled, autoLaunchEnabled, canChangeRegion)
   }
 
   public getView (): HTMLElement {

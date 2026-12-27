@@ -9,6 +9,7 @@
     "ProductVersions": "Verze produktů",
     "ProductVersionDescriptionPlaceholder": "Přidat popis...",
     "ProductVersionParent": "Nadřazená verze",
+    "ProductVersionParentOutdated": "Verze produktu se změnily. Nadřazená verze byla aktualizována, zkontrolujte nové číslo a zkuste to znovu.",
     "ProductVersionState": "Stav",
     "SearchProduct": "Hledat produkt...",
     "CreateProduct": "Vytvořit produkt",

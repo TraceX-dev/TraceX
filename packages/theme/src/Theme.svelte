@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +16,7 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import platform, { loadPluginStrings, setMetadata } from '@hcengineering/platform'
-  import { onMount, setContext } from 'svelte'
+  import { onDestroy, onMount, setContext } from 'svelte'
   import { writable } from 'svelte/store'
   import { ThemeVariant } from './variants'
   import {
@@ -121,6 +122,11 @@
   $: if ($currentTheme === 'theme-system') {
     checkSystemTheme()
   }
+
+  onDestroy(() => {
+    remove?.()
+    remove = null
+  })
 
   const setDocumentLanguage = (): void => {
     document.documentElement.lang = $currentLanguage

@@ -890,6 +890,21 @@ export function setDownloadProgress (percent: number): void {
   upgradeDownloadProgress.set(Math.round(percent))
 }
 
+let updateCheckHandler: (() => void) | undefined
+
+/**
+ * Registered by the desktop application, which has its own bundle and updates it by itself.
+ * @public
+ */
+export function setUpdateCheckHandler (handler: () => void): void {
+  updateCheckHandler = handler
+}
+
+/** @public */
+export function getUpdateCheckHandler (): (() => void) | undefined {
+  return updateCheckHandler
+}
+
 export async function loadServerConfig (url: string): Promise<any> {
   let retries = 5
   let res: Response | undefined

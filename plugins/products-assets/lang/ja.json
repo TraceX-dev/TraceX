@@ -9,6 +9,7 @@
     "ProductVersions": "製品バージョン",
     "ProductVersionDescriptionPlaceholder": "説明を追加...",
     "ProductVersionParent": "親バージョン",
+    "ProductVersionParentOutdated": "製品バージョンが変更されました。親バージョンが更新されました。新しい番号を確認して、もう一度お試しください。",
     "ProductVersionState": "状態",
     "SearchProduct": "製品を検索...",
     "CreateProduct": "製品を作成",

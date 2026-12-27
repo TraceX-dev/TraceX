@@ -21,9 +21,18 @@ import { DOMParser, DOMSerializer, ParseOptions, Node as ProseMirrorNode, Schema
 import { VHTMLDocument, createHTMLDocument, parseHTML } from 'zeed-dom'
 
 import { defaultExtensions } from '../extensions'
+import { sanitizeMarkupJSON } from './sanitize'
 
-/** @public */
 const defaultSchema = getSchema(defaultExtensions)
+
+/**
+ * Schema of the default (server) extensions.
+ *
+ * @public
+ */
+export function getDefaultSchema (): Schema {
+  return defaultSchema
+}
 
 /** @public */
 export function getMarkup (editor?: Editor): Markup {
@@ -35,7 +44,15 @@ export function getMarkup (editor?: Editor): Markup {
 /** @public */
 export function jsonToPmNode (json: MarkupNode, schema?: Schema, extensions?: Extensions): ProseMirrorNode {
   schema ??= extensions == null ? defaultSchema : getSchema(extensions ?? defaultExtensions)
-  return ProseMirrorNode.fromJSON(schema, json)
+  try {
+    return ProseMirrorNode.fromJSON(schema, json)
+  } catch (err: unknown) {
+    // Content saved before attribute validation existed may hold values the schema now rejects.
+    if (!(err instanceof RangeError)) throw err
+    const sanitized = sanitizeMarkupJSON(json, schema)
+    if (!sanitized.fixes.some((fix) => fix.resolved)) throw err
+    return ProseMirrorNode.fromJSON(schema, sanitized.json)
+  }
 }
 
 /** @public */
@@ -84,7 +101,7 @@ export function jsonToHTML (json: MarkupNode, extensions?: Extensions): string {
 
 export function generateHTML (doc: JSONContent, extensions: Extensions): string {
   const schema = getSchema(extensions)
-  const contentNode = ProseMirrorNode.fromJSON(schema, doc)
+  const contentNode = jsonToPmNode(doc as MarkupNode, schema)
 
   return getHTMLFromFragment(contentNode, schema)
 }

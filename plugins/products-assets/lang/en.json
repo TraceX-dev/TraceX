@@ -9,6 +9,7 @@
     "ProductVersions": "Product versions",
     "ProductVersionDescriptionPlaceholder": "Add description...",
     "ProductVersionParent": "Parent version",
+    "ProductVersionParentOutdated": "Product versions have changed. The parent version was updated, check the new number and try again.",
     "ProductVersionState": "State",
     "SearchProduct": "Search product...",
     "CreateProduct": "Create product",

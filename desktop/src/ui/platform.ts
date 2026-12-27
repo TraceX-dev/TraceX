@@ -75,7 +75,7 @@ import { testManagementId } from '@hcengineering/test-management'
 import { timeId } from '@hcengineering/time'
 import tracker, { trackerId } from '@hcengineering/tracker'
 import { trainingId } from '@hcengineering/training'
-import uiPlugin, { getCurrentLocation, locationStorageKeyId, navigate, setLocationStorageKey } from '@hcengineering/ui'
+import uiPlugin, { getCurrentLocation, locationStorageKeyId, navigate, parseLocation, setLocationStorageKey } from '@hcengineering/ui'
 import { mediaId } from '@hcengineering/media'
 import { uploaderId } from '@hcengineering/uploader'
 import recorder, { recorderId } from '@hcengineering/recorder'
@@ -229,6 +229,7 @@ import { initThemeStore, setDefaultLanguage } from '@hcengineering/theme'
 import { configureNotifications } from './notifications'
 import { configureAnalyticsProviders } from '@hcengineering/analytics-providers'
 import { Branding, Config } from './types'
+import { configureRegion } from './region'
 import { ipcMainExposed } from './typesUtils'
 
 import { preferenceId } from '@hcengineering/preference'
@@ -327,6 +328,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
   configureI18n()
 
   const ipcMain = ipcMainExposed()
+  await configureRegion(ipcMain)
   const config: Config = await ipcMain.config()
   const myBranding: Branding = await ipcMain.branding()
   // await (await fetch(devConfig? '/config-dev.json' : '/config.json')).json()
@@ -560,6 +562,7 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
   }
 
   const last = localStorage.getItem(locationStorageKeyId)
+  const invitePath = config.INITIAL_URL === '' ? await ipcMain.takePendingInvite() : undefined
 
   // Replace the initial history entry: it has no platform location to go back to
   if (config.INITIAL_URL !== '') {
@@ -571,6 +574,8 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
     // Should consifer if we want to fix this
     // setMetadata(workbench.metadata.NavigationExpandedDefault, false)
     navigate({ path: config.INITIAL_URL.split('/') }, true)
+  } else if (invitePath !== undefined) {
+    navigate(parseLocation(new URL(invitePath, config.FRONT_URL)), true)
   } else if (last !== null) {
     navigate(JSON.parse(last), true)
   } else {

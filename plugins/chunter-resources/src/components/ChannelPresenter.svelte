@@ -14,20 +14,16 @@
 -->
 <script lang="ts">
   import { Channel, chunterId } from '@hcengineering/chunter'
-  import { getClient } from '@hcengineering/presentation'
-  import { Icon, tooltip } from '@hcengineering/ui'
+  import { tooltip } from '@hcengineering/ui'
   import { NavLink } from '@hcengineering/view-resources'
   import { getEmbeddedLabel } from '@hcengineering/platform'
   import { ObjectPresenterType } from '@hcengineering/view'
+  import ChannelIcon from './ChannelIcon.svelte'
 
   export let value: Channel
   export let inline: boolean = false
   export let shouldShowAvatar = true
   export let type: ObjectPresenterType = 'link'
-
-  const client = getClient()
-
-  $: icon = client.getHierarchy().getClass(value._class).icon
 </script>
 
 {#if value}
@@ -36,9 +32,7 @@
       <div class="flex-presenter">
         {#if !inline && shouldShowAvatar}
           <div class="icon">
-            {#if icon}
-              <Icon {icon} size={'small'} />
-            {/if}
+            <ChannelIcon {value} size={'small'} />
           </div>
         {/if}
         <span class="label">{value.name}</span>

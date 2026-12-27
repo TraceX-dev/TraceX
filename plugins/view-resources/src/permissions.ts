@@ -12,7 +12,9 @@ import core, {
   type Permission,
   type Ref,
   type Space,
-  type TypedSpace
+  type TypedSpace,
+  type AccountUuid,
+  type DocumentUpdate
 } from '@hcengineering/core'
 import { type Restrictions } from '@hcengineering/guest'
 import { getMetadata, getResource } from '@hcengineering/platform'
@@ -218,7 +220,46 @@ export function isSpaceOwner (space: Space, account: Account): boolean {
   if (account.role === AccountRole.Owner) return true
   const owners = space.owners ?? []
   if (owners.includes(account.uuid)) return true
-  return owners.length === 0 && isDocCreatedByAccount(space, account)
+  if (owners.length > 0 || !isDocCreatedByAccount(space, account)) return false
+  // The creator who left a private channel does not manage it any more.
+  return !isManagerInvitedSpace(space) || space.members.includes(account.uuid)
+}
+
+/**
+ * A private space only its managers invite to (a channel). Mirrors SpaceSettingsMiddleware.isManagerInvited.
+ * @public
+ */
+export function isManagerInvitedSpace (space: Space): boolean {
+  if (!space.private) return false
+  const _class: Ref<Class<Doc>> = space._class
+  const policy = getClient().getHierarchy().classHierarchyMixin(_class, core.mixin.ManagerInvitedSpace)
+  return policy?.invitedByManagers === true
+}
+
+/**
+ * The only owner among the members of a private space managed by its owners: the server does not let it go until
+ * another owner is assigned.
+ * @public
+ */
+export function getSoleOwner (space: Space): AccountUuid | undefined {
+  if (!isManagerInvitedSpace(space)) return undefined
+  const owners = (space.owners ?? []).filter((it) => space.members.includes(it))
+  return owners.length === 1 ? owners[0] : undefined
+}
+
+/**
+ * Removes the accounts from the direct members. An owner who leaves a private space managed by its owners stops
+ * being an owner: otherwise it could add itself back.
+ * @public
+ */
+export function getRemoveMembersUpdate (space: Space, accounts: AccountUuid[]): DocumentUpdate<Space> {
+  const owners = isManagerInvitedSpace(space) ? accounts.filter((it) => space.owners?.includes(it)) : []
+  return {
+    $pull: {
+      members: { $in: accounts },
+      ...(owners.length > 0 ? { owners: { $in: owners } } : {})
+    }
+  }
 }
 
 /**
@@ -281,8 +322,9 @@ function buildPermissions (
     if (space === undefined || isReadOnly || isGuest) return false
     if (canEditSpace(space)) return true
     if (hasAccountRole(account, AccountRole.Maintainer)) return true
-    if (space.createdBy !== undefined && account.socialIds.includes(space.createdBy)) return true
-    return false
+    // The creator of a private channel hands it over to its owners, see canEditSpace for a space without owners.
+    if (isManagerInvitedSpace(space)) return false
+    return space.createdBy !== undefined && account.socialIds.includes(space.createdBy)
   }
 
   const canAddMembers = (space: Space | undefined): boolean => {
@@ -290,7 +332,8 @@ function buildPermissions (
     if (canRemoveMembers(space)) return true
     // Spaces without a space type are not permission controlled, same as the whitelist in
     // PermissionsStore. Their members may invite other users, but removing members remains
-    // restricted to owners, maintainers and space creators.
+    // restricted to owners, maintainers and space creators. Only managers invite to a private channel.
+    if (isManagerInvitedSpace(space)) return false
     return !isTypedSpace(space) && (space.members ?? []).includes(account.uuid)
   }
 

@@ -99,7 +99,7 @@
       <Label label={chunter.string.ViewingArchivedChannel} />
       <span class="info">
         {#if icon}
-          <Icon {icon} size="x-small" />
+          <Icon {icon} size="x-small" iconProps={{ value: object }} />
         {/if}
         {#await getName(object) then data}
           {#if data.name}

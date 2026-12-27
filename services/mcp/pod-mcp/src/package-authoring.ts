@@ -10,7 +10,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import contact from '@hcengineering/contact'
+import contact, { type PersonSpace } from '@hcengineering/contact'
 import {
   generateId,
   SortingOrder,
@@ -54,6 +54,13 @@ import { jsonStructuredText, jsonText } from './mcp'
 import { readPackageAuthoringGuide } from './package-authoring-guide'
 import type { PackageAuthorizer } from './package-authoring-access'
 import { registerPackageAttachmentTool } from './package-attachment'
+import { describePackageToDoActions, todoTitlesSchema } from './package-todo-titles'
+import {
+  draftDestinationRequirements,
+  installPackageDraft,
+  PACKAGE_DRAFT_SCOPE,
+  type DraftDestinationInput
+} from './package-installation'
 import type { WorkspaceConnection, WorkspaceManager } from './workspace'
 import {
   PackageDiscoveryError,
@@ -66,8 +73,10 @@ import {
   packageAttachProcessesToolId,
   packageContractsToolId,
   packageCreateVersionDraftToolId,
+  packageDeleteDraftToolId,
   packageEditCardDraftToolId,
   packageGetDraftToolId,
+  packageInstallDraftToolId,
   packageInspectInstalledToolId,
   packageInspectToolId,
   packageListDraftsToolId,
@@ -76,7 +85,7 @@ import {
   packageAddDependencyToolId
 } from './tools/package/tool-ids'
 import { meWorkspacesToolId } from './tools/me/tool-ids'
-import { CardTypeError } from './tools/card/type-access'
+import { CardTypeError, requireCardTypeEditor } from './tools/card/type-access'
 import { cardDraftEditsSchema, editCardDraftSource, type CardDraftEditInput } from './tools/package/card-draft-edits'
 
 interface DraftInput {
@@ -110,6 +119,8 @@ interface AddDependencyInput {
 
 const PACKAGE_AUTHORING_CAPABILITIES: Readonly<Record<string, boolean>> = {
   savePrivateDrafts: true,
+  deletePrivateDrafts: true,
+  installPrivateDrafts: true,
   prepareInstalledProcessSlotBindings: true,
   installPackages: true,
   attachProcessesToCardTypes: true,
@@ -196,6 +207,46 @@ async function loadDraft (
   return draft
 }
 
+async function getPrivateDraftSpace ({ client, token: { account } }: WorkspaceConnection): Promise<PersonSpace> {
+  const person = await client.findOne(contact.class.Person, { personUuid: account })
+  const space =
+    person === undefined ? undefined : await client.findOne(contact.class.PersonSpace, { person: person._id })
+  if (space === undefined || !space.private || !space.members.includes(account)) {
+    throw new PackageAuthoringError(
+      'private_space_required',
+      'Sign in to the TraceX UI to initialize your private person space'
+    )
+  }
+  return space
+}
+
+async function deletePackageDraft (
+  connection: WorkspaceConnection,
+  draftId: string,
+  expectedRevision: number
+): Promise<Record<string, unknown>> {
+  const author = connection.token.account
+  const draft = await loadDraft(connection, author, draftId)
+  const conflict = (): PackageAuthoringError =>
+    new PackageAuthoringError('draft_conflict', `The draft changed; reload it with ${packageGetDraftToolId}`)
+  if (draft.revision !== expectedRevision) throw conflict()
+  const space = await getPrivateDraftSpace(connection)
+  if (draft.space !== space._id) {
+    throw new PackageAuthoringError('invalid_draft_space', 'The draft is outside your private person space')
+  }
+  const batch = connection.client.apply(PACKAGE_DRAFT_SCOPE)
+  batch.match(marketplace.class.DefinitionPackageDraft, {
+    _id: draft._id,
+    space: space._id,
+    author,
+    revision: expectedRevision,
+    modifiedOn: draft.modifiedOn
+  })
+  await batch.remove(draft)
+  if (!(await batch.commit()).result) throw conflict()
+  return { draftId: draft._id, name: draft.name, revision: draft.revision, deleted: true }
+}
+
 /** Saves only a private draft, retaining package identity across optimistic draft revisions. */
 export async function savePackageDraft (
   args: DraftInput,
@@ -250,17 +301,7 @@ export async function savePackageDraft (
   })
   await validatePackageDependencies(artifact, connection, marketplaceUrl, accountToken)
   const release = serializeDefinitionPackageRelease(artifact)
-  const person = await connection.client.findOne(contact.class.Person, { personUuid: author })
-  const space =
-    person === undefined
-      ? undefined
-      : await connection.client.findOne(contact.class.PersonSpace, { person: person._id })
-  if (space === undefined || !space.private || !space.members.includes(author)) {
-    throw new PackageAuthoringError(
-      'private_space_required',
-      'Sign in to the TraceX UI to initialize your private person space'
-    )
-  }
+  const space = await getPrivateDraftSpace(connection)
   const storedDraft = current ?? base?.draft
   if (storedDraft !== undefined && storedDraft.space !== space._id) {
     throw new PackageAuthoringError('invalid_draft_space', 'The draft is outside your private person space')
@@ -268,7 +309,7 @@ export async function savePackageDraft (
   const id = current?._id ?? generateId<DefinitionPackageDraft>()
   const revision = (current?.revision ?? 0) + 1
   const updates: Omit<Data<DefinitionPackageDraft>, 'author'> = { name, review: args.review.trim(), release, revision }
-  const apply = connection.client.apply('Save package draft')
+  const apply = connection.client.apply(PACKAGE_DRAFT_SCOPE)
   if (current === undefined) {
     if (base?.draft !== undefined) {
       apply.match(base.draft._class, {
@@ -400,9 +441,9 @@ export function registerPackageAuthoringTools (
       }
       try {
         const connection = await ctx.with('connect', {}, async () => {
-          // The REST client holds a model snapshot. Attachment and inspection need current definitions.
+          // Installation and inspection need a current model snapshot.
           const args = [auth.extra.accountToken, workspace, auth.extra.workspaceId] as const
-          return tool === packageAttachProcessesToolId || tool === packageInspectInstalledToolId
+          return [packageAttachProcessesToolId, packageInstallDraftToolId, packageInspectInstalledToolId].includes(tool)
             ? await manager.getConnection(...args, true)
             : await manager.getConnection(...args)
         })
@@ -519,7 +560,7 @@ export function registerPackageAuthoringTools (
       title: 'Validate package definition',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       description:
-        'Compile a plain version: 2 card module or process bundle against installed operation contracts without writing. Returns portable YAML with explicit outputs. This does not prove runtime behavior or destination bindings; UI installation review and manual execution are still required.',
+        'Compile a plain version: 2 card module or process bundle against installed operation contracts without writing. Returns portable YAML with explicit outputs. Verify destination bindings at installation and check runtime behavior separately.',
       inputSchema: fromJsonSchema<{ workspace: string, source: string }>({
         type: 'object',
         properties: { workspace, source: { type: 'string', minLength: 1, maxLength: 1048576 } },
@@ -598,7 +639,7 @@ export function registerPackageAuthoringTools (
     {
       title: 'Get package draft',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      description: `Read your private package draft and its revision before making changes. If the user supplied a name or you lack the draft ID, find it with ${packageListDraftsToolId} first.`,
+      description: `Read your private package draft, its revision, its installation destination requirements and its To-do action IDs and titles. If the user supplied a name or you lack the draft ID, find it with ${packageListDraftsToolId} first. For an explicit install request, use ${packageInstallDraftToolId}.`,
       inputSchema: fromJsonSchema<{ workspace: string, draftId: string }>({
         type: 'object',
         properties: {
@@ -623,10 +664,106 @@ export function registerPackageAuthoringTools (
           name: draft.name,
           review: draft.review,
           package: release.package,
+          kind: release.definition.kind,
+          destinationRequirements: draftDestinationRequirements(release),
+          todoActions: describePackageToDoActions(release.definition),
           dependencies: release.dependencies ?? {},
           source: release.source
         }
       })
+  )
+  server.registerTool(
+    packageInstallDraftToolId,
+    {
+      title: 'Install a private package draft',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      description: `Install an exact revision of your private package draft and its locked dependencies after the user explicitly requests installation. Requires a workspace maintainer or owner. Read ${packageGetDraftToolId} for draftId, expectedRevision (its revision) and destinationRequirements. For each required member, pass its local card type or tag ID as masterTag and any external bindings by slot key. Use stored field keys for attribute slots and compatible local IDs for model slots. A self-contained card module needs no destinations. To customize displayed To-do titles during import, pass todoTitles keyed by actionId from the draft's todoActions. Returns installation and local definition IDs for ${packageInspectInstalledToolId}. Installed processes retain their configured auto-start behavior.`,
+      inputSchema: fromJsonSchema<{
+        workspace: string
+        draftId: string
+        expectedRevision: number
+        destinations?: Record<string, DraftDestinationInput>
+        todoTitles?: Record<string, string>
+      }>({
+        type: 'object',
+        properties: {
+          workspace,
+          draftId: { type: 'string', minLength: 1 },
+          expectedRevision: { type: 'integer', minimum: 1 },
+          todoTitles: todoTitlesSchema,
+          destinations: {
+            type: 'object',
+            additionalProperties: {
+              type: 'object',
+              properties: {
+                masterTag: { type: 'string', minLength: 1 },
+                bindings: { type: 'object', additionalProperties: { type: 'string', minLength: 1 } }
+              },
+              required: ['masterTag'],
+              additionalProperties: false
+            }
+          }
+        },
+        required: ['workspace', 'draftId', 'expectedRevision'],
+        additionalProperties: false
+      })
+    },
+    async (args) =>
+      await execute(packageInstallDraftToolId, args.workspace, async (connection) => {
+        requireCardTypeEditor(connection.role)
+        const author = connection.token.account
+        const draft = await loadDraft(connection, author, args.draftId)
+        if (draft.revision !== args.expectedRevision) {
+          throw new PackageAuthoringError(
+            'draft_conflict',
+            `The draft changed; reload it with ${packageGetDraftToolId}`
+          )
+        }
+        const space = await getPrivateDraftSpace(connection)
+        if (draft.space !== space._id) {
+          throw new PackageAuthoringError('invalid_draft_space', 'The draft is outside your private person space')
+        }
+        const release = await parseDefinitionPackageRelease(draft.release)
+        if (release.package.author !== author) {
+          throw new PackageAuthoringError(
+            'draft_author_mismatch',
+            'The package metadata does not match the draft author'
+          )
+        }
+        return await installPackageDraft(
+          connection,
+          draft,
+          release,
+          args.destinations ?? {},
+          marketplaceUrl,
+          auth.extra.accountToken,
+          args.todoTitles
+        )
+      })
+  )
+  server.registerTool(
+    packageDeleteDraftToolId,
+    {
+      title: 'Delete a private package draft',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+      description: `Permanently delete your private package draft after explicit user intent. Find an exact draft with ${packageListDraftsToolId} and use its draftId and revision as expectedRevision. If several drafts match, resolve which one the user wants. This operation targets one private draft document.`,
+      inputSchema: fromJsonSchema<{ workspace: string, draftId: string, expectedRevision: number }>({
+        type: 'object',
+        properties: {
+          workspace,
+          draftId: { type: 'string', minLength: 1 },
+          expectedRevision: { type: 'integer', minimum: 1 }
+        },
+        required: ['workspace', 'draftId', 'expectedRevision'],
+        additionalProperties: false
+      })
+    },
+    async (args) =>
+      await execute(
+        packageDeleteDraftToolId,
+        args.workspace,
+        async (connection) => await deletePackageDraft(connection, args.draftId, args.expectedRevision)
+      )
   )
   server.registerTool(
     packageEditCardDraftToolId,

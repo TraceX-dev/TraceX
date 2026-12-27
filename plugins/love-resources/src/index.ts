@@ -20,6 +20,7 @@ import EditMeetingMinutes from './components/EditMeetingMinutes.svelte'
 import EditRoom from './components/EditRoom.svelte'
 import FloorAttributePresenter from './components/FloorAttributePresenter.svelte'
 import MeetingMinutesTable from './components/MeetingMinutesTable.svelte'
+import MeetingRoomFilter from './components/office/MeetingRoomFilter.svelte'
 import RoomPresenter from './components/RoomPresenter.svelte'
 import MeetingMinutesDocEditor from './components/MeetingMinutesDocEditor.svelte'
 import MeetingMinutesStatusPresenter from './components/MeetingMinutesStatusPresenter.svelte'
@@ -83,6 +84,7 @@ export default async (): Promise<Resources> => ({
     EditRoom,
     FloorAttributePresenter,
     MeetingMinutesTable,
+    MeetingRoomFilter,
     RoomPresenter,
     MeetingMinutesDocEditor,
     MeetingMinutesStatusPresenter,

@@ -14,7 +14,7 @@
 //
 
 import { Mark } from '@tiptap/core'
-import { enumValidator, getDataAttribute } from '../nodes/utils'
+import { getEnumDataAttribute } from '../nodes/utils'
 
 export const name = 'note'
 export enum NoteKind {
@@ -71,7 +71,7 @@ export const NoteBaseExtension = Mark.create({
         default: null,
         validate: 'string|null'
       },
-      kind: getDataAttribute('kind', { default: NoteKind.Neutral, validate: enumValidator(Object.values(NoteKind)) })
+      kind: getEnumDataAttribute('kind', Object.values(NoteKind), { default: NoteKind.Neutral })
     }
   }
 })

@@ -102,7 +102,7 @@ Collab tool-execution failures use the MCP error channel (`isError: true`) with 
 
 `outcome: "not_applied"` means the request was rejected before changing the document. A failed atomic batch includes the zero-based `error.opIndex`; other failures omit it. `outcome: "unknown"` means a write may have reached the document: read its current state before deciding on another write. No collab error permits automatic retry. Confirmed `collab_apply` success returns `{ "ok": true, "results": [...] }`.
 
-For `paragraph` and `heading`, `textAlign` is a nullable string whose enum is derived from the configured TextAlign extension. The shared profile allows `left`, `center`, and `right`, with `null` restoring the default. Table cell text alignment has the same values. Attribute updates and inserted JSON are checked against these native validators. `collab_schema` also includes a minimal valid `paragraph.example` that can be used with `insert_node`.
+For `paragraph` and `heading`, `textAlign` is a nullable string whose enum is derived from the configured TextAlign extension. The shared profile allows `left`, `center`, and `right`, with `null` restoring the default. Table cell text alignment additionally allows `justify`. Attribute updates and inserted JSON are checked against these native validators. `collab_schema` also includes a minimal valid `paragraph.example` that can be used with `insert_node`.
 
 ## API contracts
 

@@ -173,6 +173,7 @@
     "Leave": "Quitter",
     "LeaveSpaceGroupsRemain": "Vous resterez membre de {space} via les groupes : {groups}. Quitter quand même ?",
     "LeaveSpaceGroupsOnly": "Vous êtes membre de {space} via les groupes : {groups}. Demandez à un administrateur de l'espace de travail de modifier les groupes.",
+    "LeaveSpaceSoleOwner": "Vous êtes le seul propriétaire de {space}. Désignez un autre propriétaire avant de quitter.",
     "Join": "Rejoindre",
     "Copied": "Copié",
     "Title": "Titre",

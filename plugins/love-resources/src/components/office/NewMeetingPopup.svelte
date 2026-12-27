@@ -13,15 +13,18 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import contact, { type Employee } from '@hcengineering/contact'
-  import { CombineAvatars, SelectUsersPopup } from '@hcengineering/contact-resources'
-  import { type Ref } from '@hcengineering/core'
+  import contact, { getCurrentEmployee, getFirstName, type Employee } from '@hcengineering/contact'
+  import { CombineAvatars, employeeByIdStore, SelectUsersPopup } from '@hcengineering/contact-resources'
+  import { type IdMap, type Ref } from '@hcengineering/core'
   import { MeetingStatus, RoomAccess } from '@hcengineering/love'
+  import { getEmbeddedLabel, translate, type IntlString } from '@hcengineering/platform'
+  import { getCurrentLanguage } from '@hcengineering/theme'
   import { Card } from '@hcengineering/presentation'
   import { Button, CheckBox, EditBox, IconAdd, Label, showPopup } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
 
   import { startAdHocMeeting } from '../../meetings'
+  import { formatNamesTitle } from '../../office'
   import love from '../../plugin'
   import { meetings, myOffice } from '../../stores'
 
@@ -39,6 +42,27 @@
   if (current !== undefined) {
     title = current.title
   }
+
+  const me = getCurrentEmployee()
+
+  function firstName (person: Ref<Employee>, names: IdMap<Employee>): string {
+    const name = names.get(person)?.name
+    return name !== undefined ? getFirstName(name) : ''
+  }
+
+  // The purpose is optional. Without it the meeting is named after its participants,
+  // after me when nobody is invited, and a private meeting is a neutral "Call",
+  // so that names of its participants do not get into search.
+  $: myName = firstName(me, $employeeByIdStore)
+  $: namesTitle = formatNamesTitle([myName, ...participants.map((it) => firstName(it, $employeeByIdStore))])
+  let defaultTitle: { label: IntlString, params: Record<string, any> }
+  $: defaultTitle = isPrivate
+    ? { label: love.string.CallTitle, params: {} }
+    : participants.length > 0 && namesTitle !== ''
+      ? { label: getEmbeddedLabel(namesTitle), params: {} }
+      : myName !== ''
+        ? { label: love.string.MeetingOf, params: { name: myName } }
+        : { label: love.string.CallTitle, params: {} }
 
   // Nobody, the owner included, can start a meeting in an office that is set to "Do not disturb"
   $: locked = $myOffice === undefined || $myOffice.access === RoomAccess.DND
@@ -63,7 +87,15 @@
   }
 
   async function start (): Promise<void> {
-    await startAdHocMeeting(title.trim(), participants, isPrivate)
+    let purpose = title.trim()
+    if (purpose === '') {
+      purpose = (await translate(defaultTitle.label, defaultTitle.params, getCurrentLanguage())).trim()
+    }
+    // An empty title in an office would start a direct call
+    if (purpose === '') {
+      purpose = await translate(love.string.CallTitle, {}, getCurrentLanguage())
+    }
+    await startAdHocMeeting(purpose, participants, isPrivate)
   }
 </script>
 
@@ -71,12 +103,13 @@
   label={love.string.NewMeeting}
   okLabel={current !== undefined ? love.string.JoinMeeting : love.string.StartNow}
   okAction={start}
-  canSave={title.trim().length > 0 && !locked}
+  canSave={!locked}
   width={'small'}
   on:close={() => dispatch('close')}
 >
   <EditBox
-    placeholder={love.string.Purpose}
+    placeholder={current !== undefined ? love.string.Purpose : defaultTitle.label}
+    placeholderParam={current !== undefined ? undefined : defaultTitle.params}
     bind:value={title}
     kind={'large-style'}
     disabled={current !== undefined}
