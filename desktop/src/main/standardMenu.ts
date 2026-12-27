@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -20,7 +21,10 @@ import { openFindInPageBar } from './findInPage'
 const isMac = process.platform === 'darwin'
 const isLinux = process.platform === 'linux'
 
-export const addMenus = (sendCommand: (cmd: Command, ...args: any[]) => void): void => {
+export const addMenus = (sendCommand: (cmd: Command, ...args: any[]) => void, changeRegion?: () => void): void => {
+  const regionItems: MenuItemConstructorOptions[] = changeRegion !== undefined
+    ? [{ label: 'Change region…', click: () => { changeRegion() } }]
+    : []
   const template: MenuItemConstructorOptions[] = [
     {
       label: 'File',
@@ -34,6 +38,7 @@ export const addMenus = (sendCommand: (cmd: Command, ...args: any[]) => void): v
           label: 'Select workspace',
           click: () => { sendCommand(CommandSelectWorkspace) }
         },
+        ...regionItems,
         {
           label: 'Logout',
           click: () => { sendCommand(CommandLogout) }

@@ -197,6 +197,26 @@ describe('config', () => {
         )
       })
 
+      test('adds regions to the userData config of an older version', () => {
+        const oldConfig: PackedConfig = { server: 'https://app.tracex.co/', _version: '0.9.0' }
+        const bundledConfig: PackedConfig = {
+          server: 'https://app.tracex.co/',
+          regions: [{ id: 'eu', title: 'Europe', server: 'https://app.tracex.co', partition: 'persist:huly' }],
+          defaultRegion: 'eu'
+        }
+        let userDataContent = JSON.stringify(oldConfig)
+
+        mockFs.existsSync.mockReturnValue(true)
+        mockFs.readFileSync.mockImplementation((filePath: string) => {
+          return filePath === '/mock/userData/config.json' ? userDataContent : JSON.stringify(bundledConfig)
+        })
+        mockFs.writeFileSync.mockImplementation((_filePath: string, content: string) => {
+          userDataContent = content
+        })
+
+        expect(readPackedConfig()).toEqual({ ...bundledConfig, _version: '1.0.0' })
+      })
+
       test('does not update userData config when versions match', () => {
         const userDataConfig: PackedConfig = {
           server: 'https://user.server.com',

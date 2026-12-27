@@ -126,6 +126,10 @@
     "AuthorizationFailed": "Authorization failed or the request expired. Start the connection again in your MCP client.",
     "McpConnections": "MCP connections",
     "NoMcpConnections": "No MCP clients are connected.",
-    "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection."
+    "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection.",
+    "SelectRegion": "Seleccionar región",
+    "SelectRegionDescription": "Tus datos se almacenan en la región seleccionada. Cada región tiene sus propias cuentas y espacios de trabajo.",
+    "InviteLinkForRegion": "O pega un enlace de invitación",
+    "UnknownRegionLink": "Este enlace no pertenece a ninguna región disponible."
   }
 }

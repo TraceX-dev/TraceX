@@ -1,5 +1,20 @@
 {
   "server": "https://stg.tracex.co/",
+  "regions": [
+    {
+      "id": "stg",
+      "title": "Staging",
+      "server": "https://stg.tracex.co",
+      "partition": "persist:huly"
+    },
+    {
+      "id": "us",
+      "title": "United States",
+      "server": "https://app-us.tracex.co",
+      "partition": "persist:tracex-us"
+    }
+  ],
+  "defaultRegion": "stg",
   "updatesChannel": "tracex-staging",
   "updatesUrl": "https://dist.tracex.co",
   "_version": "1.0.0"

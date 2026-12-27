@@ -85,5 +85,7 @@ export interface BottomAction {
 }
 
 export * from './utils'
+export type { LoginRegion } from './regions'
+export { showRegionSelect, type RegionSelectOptions } from './regionSelect'
 export { loginTheme, loginThemeName, setLoginTheme } from './theme'
 export type { LoginTheme, LoginThemeName } from './theme'
