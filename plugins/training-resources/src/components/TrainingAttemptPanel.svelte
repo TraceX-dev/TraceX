@@ -1,6 +1,7 @@
 <!--
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -170,7 +171,9 @@
       <svelte:fragment slot="title">
         <PanelTitle training={trainingObject}>
           <TrainingAttemptNumberPresenter slot="extra" value={object} showLabel />
-          <TrainingAttemptStatePresenter slot="state" value={object.state} />
+          <span data-id="training-attempt-state" slot="state">
+            <TrainingAttemptStatePresenter value={object.state} />
+          </span>
         </PanelTitle>
       </svelte:fragment>
 
@@ -180,6 +183,7 @@
             icon={training.icon.Retry}
             label={training.string.TrainingRetake}
             kind="primary"
+            dataId="training-retry"
             on:click={retakeTraining}
           />
         {/if}

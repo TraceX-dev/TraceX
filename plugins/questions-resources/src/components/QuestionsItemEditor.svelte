@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -83,7 +84,7 @@
   }
 </script>
 
-<form class="pt-1 pb-6">
+<form class="pt-1 pb-6" data-id={`question-item-${index}`} data-question-class={question._class}>
   <LayoutRow baseline>
     <svelte:fragment slot="drag">
       <Button
@@ -104,7 +105,7 @@
     </svelte:fragment>
 
     <svelte:fragment slot="label">
-      <span class="text-xl font-medium caption-color">
+      <span class="text-xl font-medium caption-color" data-id="question-title">
         <LabelEditor bind:value={draft.title} on:change={onTitleChange} {readonly} />
       </span>
     </svelte:fragment>

@@ -1,7 +1,9 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 <script lang="ts">
+  import { permissionsStore } from '@hcengineering/contact-resources'
   import { DocumentQuery } from '@hcengineering/core'
   import { type IModeSelector, navigate, rawLocation } from '@hcengineering/ui'
   import { SpecialView } from '@hcengineering/workbench-resources'
@@ -50,7 +52,8 @@
     }
   }
 
-  const canCreate = canCreateTraining()
+  let canCreate = false
+  $: canCreate = $permissionsStore !== undefined && canCreateTraining()
 </script>
 
 <SpecialView

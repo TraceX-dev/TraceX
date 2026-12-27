@@ -70,7 +70,7 @@ export const trainingQuestionReorderTool = createTool({
     const tx = beginWrite(ctx, doc, args.expectedModifiedOn)
     const id = await reorderTrainingQuestions(tx, access, doc, ordered, {
       guard: (candidate) => {
-        guardDocument(tx, candidate, expected.get(candidate._id as string) ?? candidate.modifiedOn)
+        guardDocument(tx, candidate, expected.get(candidate._id) ?? candidate.modifiedOn)
       }
     })
     await commit(tx)

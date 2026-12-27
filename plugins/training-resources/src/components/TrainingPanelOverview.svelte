@@ -1,5 +1,6 @@
 <!--
   Copyright © 2023 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -37,11 +38,11 @@
 </script>
 
 <div class="pl-6 pr-6 pb-16" bind:this={boundary}>
-  <div class="title font-semi-bold pt-6 pb-6 caption-color relative overflow-label">
+  <div class="title font-semi-bold pt-6 pb-6 caption-color relative overflow-label" data-id="training-overview-title">
     <AttributeBarEditor showHeader={false} {object} _class={object._class} key="title" {readonly} />
   </div>
 
-  <div class="text-base">
+  <div class="text-base" data-id="training-overview-description">
     {#if readonly}
       <StyledTextBox
         mode={1}

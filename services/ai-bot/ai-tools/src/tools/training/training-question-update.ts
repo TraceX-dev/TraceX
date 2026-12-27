@@ -14,13 +14,7 @@
 //
 
 import { type PlatformContext, createTool, toolOk } from '@hcengineering/ai-core'
-import {
-  findQuestions,
-  loadTraining,
-  requireCondition,
-  updateTrainingQuestion,
-  type QuestionContent
-} from '@hcengineering/training-common'
+import { findQuestions, loadTraining, requireCondition, updateTrainingQuestion } from '@hcengineering/training-common'
 import { type Question } from '@hcengineering/questions'
 import { Type, type Static } from 'typebox'
 import { trainingQuestionUpdateToolId } from './tool-ids'
@@ -70,7 +64,7 @@ export const trainingQuestionUpdateTool = createTool({
     const question: Question<unknown> | undefined = items.find((q) => q._id === args.questionId)
     requireCondition(question !== undefined, 'Question not found in this training', 'not_found')
     const tx = beginWrite(ctx, doc, args.expectedModifiedOn)
-    const id = await updateTrainingQuestion(tx, access, doc, question, args.content as QuestionContent, {
+    const id = await updateTrainingQuestion(tx, access, doc, question, args.content, {
       guard: (candidate) => {
         guardDocument(tx, candidate, args.expectedQuestionModifiedOn)
       }

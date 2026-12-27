@@ -14,7 +14,7 @@
 //
 
 import { type PlatformContext, createTool, toolOk } from '@hcengineering/ai-core'
-import { createTrainingQuestion, loadTraining, type QuestionContent } from '@hcengineering/training-common'
+import { createTrainingQuestion, loadTraining } from '@hcengineering/training-common'
 import { Type, type Static } from 'typebox'
 import { trainingQuestionCreateToolId } from './tool-ids'
 import { getAccess } from './access'
@@ -54,7 +54,7 @@ export const trainingQuestionCreateTool = createTool({
     const doc = await loadTraining(ctx, args.trainingId)
     const access = await getAccess(ctx, doc.space)
     const tx = beginWrite(ctx, doc, args.expectedModifiedOn)
-    const id = await createTrainingQuestion(ctx, tx, access, doc, args.content as QuestionContent)
+    const id = await createTrainingQuestion(ctx, tx, access, doc, args.content)
     await commit(tx)
     return toolOk({ id })
   }

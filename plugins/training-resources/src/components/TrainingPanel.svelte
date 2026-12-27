@@ -1,5 +1,6 @@
 <!--
   Copyright © 2023 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -138,17 +139,25 @@
   >
     <svelte:fragment slot="title">
       <PanelTitle training={object}>
-        <TrainingStatePresenter slot="state" value={object.state} />
+        <span data-id="training-state" slot="state">
+          <TrainingStatePresenter value={object.state} />
+        </span>
       </PanelTitle>
     </svelte:fragment>
 
     <svelte:fragment slot="pre-utils">
-      <ActionButton id={assignRequestAction} {object} kind="primary" />
-      <ActionButton id={releaseAction} {object} />
+      <ActionButton id={assignRequestAction} {object} kind="primary" dataId="training-assign" />
+      <ActionButton id={releaseAction} {object} dataId="training-release" />
     </svelte:fragment>
 
     <svelte:fragment slot="post-utils">
-      <Button icon={IconMoreH} iconProps={{ size: 'medium' }} kind={'icon'} on:click={showContextMenu} />
+      <Button
+        icon={IconMoreH}
+        iconProps={{ size: 'medium' }}
+        kind={'icon'}
+        dataId="training-more"
+        on:click={showContextMenu}
+      />
     </svelte:fragment>
     <svelte:fragment slot="aside">
       <TrainingAttributes {object} />
