@@ -78,6 +78,7 @@
     "SetPasswordNow": "Vou definir uma senha agora",
     "LoginAsGuest": "Continuar como convidado",
     "SignUpToCreateWorkspace": "Não há espaços de trabalho com acesso de convidado. Por favor, cadastre-se para criar o seu.",
+    "WorkspaceCreationRestricted": "A criação de espaços de trabalho está restrita. Peça a um administrador que o convide para um espaço de trabalho.",
     "WhatIsYourName": "Qual é o seu nome?",
     "AccessExpired": "O tempo de acesso expirou. Por favor, solicite um novo link de acesso.",
     "AccessNotActive": "O tempo de acesso ainda não começou. Começa em: ",

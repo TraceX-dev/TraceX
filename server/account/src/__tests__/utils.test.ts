@@ -84,6 +84,7 @@ import { randomBytes } from 'crypto'
 
 import { type AccountDB, type AccountEvent, AccountEventType, type Workspace, type WorkspaceInvite } from '../types'
 import { accountPlugin } from '../plugin'
+import * as admin from '../admin'
 
 // Mock platform with minimum required functionality
 jest.mock('@hcengineering/platform', () => {
@@ -2104,6 +2105,7 @@ describe('account utils', () => {
   describe('loginOrSignUpWithProvider', () => {
     const mockCtx = {
       info: jest.fn(),
+      warn: jest.fn(),
       error: jest.fn()
     } as unknown as MeasureContext
 
@@ -2187,6 +2189,101 @@ describe('account utils', () => {
       )
 
       expect(result).toBeNull()
+    })
+
+    describe('admin claim', () => {
+      const adminEmail = 'admin@example.com'
+      const providerPerson = 'provider-person' as PersonUuid
+      const emailPerson = 'email-person' as PersonUuid
+      let isAdminEmailSpy: jest.SpyInstance
+
+      beforeEach(() => {
+        isAdminEmailSpy = jest.spyOn(admin, 'isAdminEmail').mockImplementation((email) => email === adminEmail)
+        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ firstName: 'Ada', lastName: 'Lovelace' })
+      })
+
+      afterEach(() => {
+        isAdminEmailSpy.mockRestore()
+      })
+
+      function mockSocialIds (provider: any, email: any): void {
+        ;(mockDb.socialId.findOne as jest.Mock).mockImplementation(async (query) => {
+          if (query.type === SocialIdType.GOOGLE) return provider
+          if (query.type === SocialIdType.EMAIL) return email
+          return { personUuid: provider?.personUuid ?? email?.personUuid, verifiedOn: Date.now() }
+        })
+      }
+
+      async function loginWithAdminEmail (): Promise<any> {
+        return await loginOrSignUpWithProvider(
+          mockCtx,
+          mockDb,
+          mockBranding,
+          adminEmail,
+          'Ada',
+          'Lovelace',
+          mockSocialId
+        )
+      }
+
+      test('is issued when the admin email belongs to the person logging in', async () => {
+        mockSocialIds(
+          { key: 'google-key', personUuid: emailPerson, verifiedOn: Date.now() },
+          { key: 'email-key', personUuid: emailPerson, verifiedOn: Date.now() }
+        )
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: emailPerson })
+
+        const result = await loginWithAdminEmail()
+
+        expect(result?.account).toBe(emailPerson)
+        expect(generateToken).toHaveBeenCalledWith(emailPerson, undefined, { admin: 'true' })
+      })
+
+      test('is issued when a new email identity is attached to the person logging in', async () => {
+        mockSocialIds({ key: 'google-key', personUuid: providerPerson, verifiedOn: Date.now() }, null)
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: providerPerson })
+
+        const result = await loginWithAdminEmail()
+
+        expect(result?.account).toBe(providerPerson)
+        expect(mockDb.socialId.insertOne).toHaveBeenCalledWith(
+          expect.objectContaining({ type: SocialIdType.EMAIL, value: adminEmail, personUuid: providerPerson })
+        )
+        expect(generateToken).toHaveBeenCalledWith(providerPerson, undefined, { admin: 'true' })
+      })
+
+      test('is not issued when the admin email belongs to another person', async () => {
+        mockSocialIds(
+          { key: 'google-key', personUuid: providerPerson, verifiedOn: Date.now() },
+          { key: 'email-key', personUuid: emailPerson, verifiedOn: undefined }
+        )
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: providerPerson })
+
+        const result = await loginWithAdminEmail()
+
+        expect(result?.account).toBe(providerPerson)
+        expect(generateToken).toHaveBeenCalledWith(providerPerson, undefined, {})
+        // The other person's email identity is neither attached nor confirmed
+        expect(mockDb.socialId.update).not.toHaveBeenCalledWith({ key: 'email-key' }, expect.anything())
+        expect(mockDb.socialId.insertOne).not.toHaveBeenCalled()
+      })
+
+      test('is not issued for a non-admin email', async () => {
+        mockSocialIds({ key: 'google-key', personUuid: providerPerson, verifiedOn: Date.now() }, null)
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: providerPerson })
+
+        await loginOrSignUpWithProvider(
+          mockCtx,
+          mockDb,
+          mockBranding,
+          'user@example.com',
+          'Ada',
+          'Lovelace',
+          mockSocialId
+        )
+
+        expect(generateToken).toHaveBeenCalledWith(providerPerson, undefined, {})
+      })
     })
   })
 

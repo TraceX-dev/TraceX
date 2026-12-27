@@ -1894,6 +1894,19 @@ export async function loginOrSignUpWithProvider (
       normalizedEmail !== ''
         ? await db.socialId.findOne({ type: SocialIdType.EMAIL, value: normalizedEmail })
         : undefined
+    const socialIdEmailConflict =
+      targetSocialId?.personUuid != null &&
+      emailSocialId?.personUuid != null &&
+      targetSocialId.personUuid !== emailSocialId.personUuid
+    if (socialIdEmailConflict) {
+      ctx.warn('Provider email belongs to another person', {
+        socialIdPersonUuid: targetSocialId?.personUuid,
+        emailPersonUuid: emailSocialId?.personUuid
+      })
+    }
+
+    // A provider identity is authoritative when it already exists. In particular,
+    // never attach or confirm an email social id owned by another person.
     let personUuid = targetSocialId?.personUuid ?? emailSocialId?.personUuid
 
     if (personUuid == null) {
@@ -1942,6 +1955,7 @@ export async function loginOrSignUpWithProvider (
       socialIdId = targetSocialId._id
     }
 
+    let emailSocialIdBelongsToPerson = emailSocialId?.personUuid === personUuid
     if (emailSocialId == null) {
       if (normalizedEmail !== '') {
         await db.socialId.insertOne({
@@ -1950,13 +1964,16 @@ export async function loginOrSignUpWithProvider (
           personUuid,
           verifiedOn: Date.now()
         })
+        emailSocialIdBelongsToPerson = true
       }
-    } else if (emailSocialId.verifiedOn == null) {
+    } else if (!socialIdEmailConflict && emailSocialId.verifiedOn == null) {
       await db.socialId.update({ key: emailSocialId.key }, { verifiedOn: Date.now() })
     }
 
     await confirmHulyIds(ctx, db, personUuid as AccountUuid)
-    const extraToken: Record<string, string> = isAdminEmail(normalizedEmail) ? { admin: 'true' } : {}
+    // The admin claim is only issued when the email identity belongs to the person that is logging in
+    const extraToken: Record<string, string> =
+      emailSocialIdBelongsToPerson && isAdminEmail(normalizedEmail) ? { admin: 'true' } : {}
     ctx.info('Provider login succeeded', { email, normalizedEmail, emailSocialId, socialId, ...extraToken })
 
     return {
