@@ -40,6 +40,7 @@
     defineSeparators,
     twoPanelsSeparators
   } from '@hcengineering/ui'
+  import { isManagerInvitedSpace } from '@hcengineering/view-resources'
   import workbench, {
     type Application,
     type ApplicationNavModel,
@@ -196,7 +197,12 @@
   }
 
   // The access table edits direct members; members given by groups follow the groups column.
-  async function updateMembers (space: Space, members: AccountUuid[], owners?: AccountUuid[]): Promise<boolean> {
+  async function updateMembers (space: Space, members: AccountUuid[]): Promise<boolean> {
+    // An owner removed from a private channel stops being its owner; the server keeps the last one.
+    const removed = new Set((space.directMembers ?? space.members).filter((it) => !members.includes(it)))
+    const kept = (space.owners ?? []).filter((it) => !removed.has(it))
+    const owners =
+      isManagerInvitedSpace(space) && kept.length > 0 && kept.length !== space.owners?.length ? kept : undefined
     return await runSpaceOperation(space, 'members', async () => {
       await client.updateDoc(space._class, space.space, space._id, {
         directMembers: members,

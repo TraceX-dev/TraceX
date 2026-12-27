@@ -67,6 +67,7 @@
     "AddNewEmployees": "添加新员工",
     "AddNewEmployeesDescr": "每位新员工都会自动加入频道",
     "PrivateChannelNewEmployeesWarning": "这是私有频道：所有新员工都将获得访问权限",
+    "ChannelNeedsOwner": "频道至少需要一位所有者。",
     "Advanced": "高级",
     "AddGuests": "添加访客",
     "AddGuestsDescr": "工作区访客在激活时会被加入频道",

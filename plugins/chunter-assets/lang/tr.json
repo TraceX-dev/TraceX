@@ -67,6 +67,7 @@
     "AddNewEmployees": "Yeni çalışanları ekle",
     "AddNewEmployeesDescr": "Her yeni çalışan kanala otomatik olarak eklenir",
     "PrivateChannelNewEmployeesWarning": "Kanal özel: tüm yeni çalışanlar kanala erişim kazanacak",
+    "ChannelNeedsOwner": "Bir kanalın en az bir sahibi olmalıdır.",
     "Advanced": "Gelişmiş",
     "AddGuests": "Misafirleri ekle",
     "AddGuestsDescr": "Çalışma alanı misafirleri etkinleştirildiğinde kanala eklenir",

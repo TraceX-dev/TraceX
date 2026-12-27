@@ -178,6 +178,7 @@
     "Leave": "Verlassen",
     "LeaveSpaceGroupsRemain": "Sie bleiben über Gruppen Mitglied von {space}: {groups}. Trotzdem verlassen?",
     "LeaveSpaceGroupsOnly": "Sie sind über Gruppen Mitglied von {space}: {groups}. Bitten Sie einen Workspace-Administrator, die Gruppen zu ändern.",
+    "LeaveSpaceSoleOwner": "Sie sind der einzige Eigentümer von {space}. Bestimmen Sie vor dem Verlassen einen weiteren Eigentümer.",
     "Join": "Beitreten",
     "Copied": "Kopiert",
     "Title": "Titel",

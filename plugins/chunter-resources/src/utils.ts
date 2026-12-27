@@ -72,7 +72,8 @@ import {
   confirmLeaveSpace,
   decideLeaveSpace,
   getDocLinkTitle,
-  getDocTitle
+  getDocTitle,
+  getRemoveMembersUpdate
 } from '@hcengineering/view-resources'
 import { type IconProps } from '@hcengineering/view'
 import type { ApplicationNotificationState } from '@hcengineering/workbench'
@@ -549,10 +550,10 @@ export async function leaveChannel (channel: Channel | undefined, value: Account
 
   if (Array.isArray(value)) {
     if (value.length > 0) {
-      await client.update(channel, { $pull: { members: { $in: value } } })
+      await client.update(channel, getRemoveMembersUpdate(channel, value))
     }
   } else {
-    await client.update(channel, { $pull: { members: value } })
+    await client.update(channel, getRemoveMembersUpdate(channel, [value]))
     await resetChunterLocIfEqual(channel._id, channel._class, channel)
   }
 }

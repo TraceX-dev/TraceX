@@ -116,6 +116,7 @@ export default mergeIds(chunterId, chunter, {
     AddNewEmployees: '' as IntlString,
     AddNewEmployeesDescr: '' as IntlString,
     PrivateChannelNewEmployeesWarning: '' as IntlString,
+    ChannelNeedsOwner: '' as IntlString,
     Advanced: '' as IntlString,
     AddGuests: '' as IntlString,
     AddGuestsDescr: '' as IntlString,

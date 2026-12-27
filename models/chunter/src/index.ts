@@ -141,6 +141,11 @@ export function createModel (builder: Builder): void {
     managedByMembers: true
   })
 
+  // Owners of a private channel decide who gets into it.
+  builder.mixin(chunter.class.Channel, core.class.Class, core.mixin.ManagerInvitedSpace, {
+    invitedByManagers: true
+  })
+
   // Object access (foundations/server/docs/object-access-control.md).
   builder.mixin(chunter.class.Discussion, core.class.Class, core.mixin.ClassAccessPolicy, {
     membersField: 'members',

@@ -27,6 +27,7 @@ import {
   type Class,
   type ClassPermission,
   type GuestAssigneePolicy,
+  type ManagerInvitedSpace,
   type MemberManagedSpace,
   type CollectionSize,
   type Doc,
@@ -265,6 +266,12 @@ export class TSpacesTypeData extends TSpace implements RolesAssignment {
 @Mixin(core.mixin.MemberManagedSpace, core.class.Class)
 export class TMemberManagedSpace extends TClass implements MemberManagedSpace {
   managedByMembers!: boolean
+}
+
+// Declared on a class of spaces (e.g. channels by the chunter model), read by SpaceSettingsMiddleware.
+@Mixin(core.mixin.ManagerInvitedSpace, core.class.Class)
+export class TManagerInvitedSpace extends TClass implements ManagerInvitedSpace {
+  invitedByManagers!: boolean
 }
 
 @Mixin(core.mixin.TxAccessLevel, core.class.Class)
