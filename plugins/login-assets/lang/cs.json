@@ -79,6 +79,7 @@
     "SetPasswordNow": "Nastavím heslo nyní",
     "LoginAsGuest": "Pokračovat jako host",
     "SignUpToCreateWorkspace": "Neexistují žádné pracovní prostory s přístupem pro hosty. Prosím, zaregistrujte se a vytvořte si vlastní.",
+    "WorkspaceCreationRestricted": "Vytváření pracovních prostorů je omezeno. Požádejte správce o pozvání do pracovního prostoru.",
     "WhatIsYourName": "Jak se jmenujete?",
     "AccessExpired": "Doba přístupu vypršela. Požádejte prosím o nový odkaz pro přístup.",
     "AccessNotActive": "Doba přístupu ještě nezačala. Začíná za: ",
@@ -127,6 +128,10 @@
     "AuthorizationFailed": "Authorization failed or the request expired. Start the connection again in your MCP client.",
     "McpConnections": "MCP connections",
     "NoMcpConnections": "No MCP clients are connected.",
-    "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection."
+    "DisconnectApplicationConfirm": "Disconnect {name}? New requests and access renewal will be blocked for this connection.",
+    "SelectRegion": "Vyberte region",
+    "SelectRegionDescription": "Vaše data jsou uložena ve vybraném regionu. Každý region má vlastní účty a pracovní prostory.",
+    "InviteLinkForRegion": "Nebo vložte odkaz s pozvánkou",
+    "UnknownRegionLink": "Tento odkaz nepatří k žádnému dostupnému regionu."
   }
 }

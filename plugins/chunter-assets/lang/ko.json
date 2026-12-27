@@ -67,6 +67,7 @@
         "AddNewEmployees": "새 직원 추가",
         "AddNewEmployeesDescr": "새 직원은 자동으로 채널에 추가됩니다",
         "PrivateChannelNewEmployeesWarning": "비공개 채널입니다: 모든 새 직원이 액세스 권한을 갖게 됩니다",
+        "ChannelNeedsOwner": "채널에는 소유자가 한 명 이상 필요합니다.",
         "Advanced": "고급",
         "AddGuests": "게스트 추가",
         "AddGuestsDescr": "워크스페이스 게스트는 활성화 시 채널에 추가됩니다",

@@ -581,6 +581,15 @@ export interface MemberManagedSpace extends Class<Space> {
 }
 
 /**
+ * Only managers invite to private spaces of the class: owners of the space and workspace maintainers, not every
+ * member. Such a space always keeps an owner among its members. Checked by SpaceSettingsMiddleware.
+ * @public
+ */
+export interface ManagerInvitedSpace extends Class<Space> {
+  invitedByManagers: boolean
+}
+
+/**
  * @public
  */
 export interface SystemSpace extends Space {}

@@ -67,6 +67,7 @@
     "AddNewEmployees": "新しい社員を追加",
     "AddNewEmployeesDescr": "新しい社員は自動的にチャンネルに追加されます",
     "PrivateChannelNewEmployeesWarning": "非公開チャンネルです：新しい社員全員がアクセスできるようになります",
+    "ChannelNeedsOwner": "チャンネルには少なくとも 1 人の所有者が必要です。",
     "Advanced": "詳細設定",
     "AddGuests": "ゲストを追加",
     "AddGuestsDescr": "ワークスペースのゲストは有効化時にチャンネルに追加されます",

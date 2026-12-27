@@ -136,6 +136,15 @@ const expose: IPCMainExposed = {
     const host = await ipcRenderer.invoke(IpcMessage.GetHost)
     return branding[host] ?? {}
   },
+  getRegionState: async () => {
+    return await ipcRenderer.invoke(IpcMessage.GetRegionState)
+  },
+  selectRegion: async (id: string, inviteLink?: string) => {
+    return await ipcRenderer.invoke(IpcMessage.SelectRegion, id, inviteLink)
+  },
+  takePendingInvite: async () => {
+    return await ipcRenderer.invoke(IpcMessage.TakePendingInvite)
+  },
   on: (event: string, op: (...args: any[]) => void) => {
     ipcRenderer.on(event, (channel: any, args: any[]) => {
       console.log('on handle', args)

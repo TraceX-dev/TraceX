@@ -196,6 +196,8 @@ services:
       - ADMIN_EMAILS=admin,${PLATFORM_ADMIN_EMAILS}
       - STATS_URL=http://tracex.local:4900
       - WORKSPACE_LIMIT_PER_USER=10000
+      # Allow only ADMIN_EMAILS accounts to create workspaces (default: all)
+      # - WORKSPACE_CREATION=admin
       - DB_URL=${DB_URL_PG}
       # - DB_NS=account-2
       # Pass only one region to disallow selection for new workspaces.
