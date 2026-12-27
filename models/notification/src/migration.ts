@@ -1010,12 +1010,14 @@ export const notificationOperation: MigrateOperation = {
         state: 'migrate-reaction-notifications',
         mode: 'upgrade',
         func: migrateReactionNotifications
-      },
-      {
-        state: 'backfill-workspace-unread-v1',
-        mode: 'upgrade',
-        func: backfillWorkspaceUnread
       }
+      // Temporarily disabled. Keep the state name when enabling it again: workspaces that
+      // have already run the backfill will skip it, the others will run it on upgrade.
+      // {
+      //   state: 'backfill-workspace-unread-v1',
+      //   mode: 'upgrade',
+      //   func: backfillWorkspaceUnread
+      // }
     ])
   },
   async upgrade (state: Map<string, Set<string>>, client: () => Promise<MigrationUpgradeClient>): Promise<void> {}
