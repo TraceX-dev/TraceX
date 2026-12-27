@@ -7,9 +7,11 @@
 //
 
 import 'dotenv/config'
-import { setMetadata } from '@hcengineering/platform'
+import { addStringsLoader, setMetadata } from '@hcengineering/platform'
 import { createOpenTelemetryMetricsContext, SplitLogger } from '@hcengineering/analytics-service'
 import { newMetrics } from '@hcengineering/core'
+import { processId } from '@hcengineering/process'
+import processEn from '@hcengineering/process-assets/lang/en.json'
 import serverClient from '@hcengineering/server-client'
 import { initStatisticsContext } from '@hcengineering/server-core'
 import { registerServerPlugins, registerStringLoaders } from '@hcengineering/server-pipeline'
@@ -27,6 +29,7 @@ setMetadata(serverClient.metadata.UserAgent, config.ServiceID)
 setMetadata(serverClient.metadata.Endpoint, config.AccountsURL)
 
 registerStringLoaders()
+addStringsLoader(processId, async () => processEn)
 registerServerPlugins()
 
 const ctx = initStatisticsContext(config.ServiceID, {

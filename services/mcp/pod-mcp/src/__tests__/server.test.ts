@@ -144,6 +144,47 @@ describe('MCP tool naming', () => {
     }
   })
 
+  it('returns accepted false output as structured content', () => {
+    const tool: Partial<Parameters<typeof toToolResult>[0]> = {
+      name: 'process_complete_task',
+      outputSchema: {}
+    }
+    const output = {
+      accepted: false,
+      error: {
+        code: 'input_invalid',
+        message: 'Correct the invalid or unknown inputs and retry.',
+        details: { invalid: [{ key: 'typo', reason: 'not_requested', message: 'Not requested' }] }
+      }
+    }
+    const result: Parameters<typeof toToolResult>[1] = { ok: true, output }
+    const response = toToolResult(tool as Parameters<typeof toToolResult>[0], result)
+
+    expect(response.isError).toBeUndefined()
+    expect(response.structuredContent).toEqual(output)
+    expect(response.content).toEqual([
+      {
+        type: 'text',
+        text: JSON.stringify(output, null, 2)
+      }
+    ])
+  })
+
+  it('returns failures without output schema as MCP errors', () => {
+    const tool: Partial<Parameters<typeof toToolResult>[0]> = { name: 'process_complete_task' }
+    const error = { code: 'input_invalid', message: 'Invalid input' }
+    const output = toToolResult(tool as Parameters<typeof toToolResult>[0], { ok: false, error })
+
+    expect(output.isError).toBe(true)
+    expect(output.structuredContent).toBeUndefined()
+    expect(output.content).toEqual([
+      {
+        type: 'text',
+        text: JSON.stringify({ error }, null, 2)
+      }
+    ])
+  })
+
   it.each([
     ['input_format_error', 'not_applied'],
     ['STALE_REFERENCE', 'unknown']

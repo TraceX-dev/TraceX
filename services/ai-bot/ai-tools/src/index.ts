@@ -20,6 +20,7 @@ import { chatTools } from './tools/chat'
 import { fulltextTools } from './tools/fulltext'
 import { meTools } from './tools/me'
 import { objectTools } from './tools/object'
+import { processTools } from './tools/process'
 
 export { cardTools } from './tools/card'
 export { collabTools } from './tools/collab'
@@ -27,6 +28,7 @@ export { chatTools } from './tools/chat'
 export { fulltextTools } from './tools/fulltext'
 export { meTools } from './tools/me'
 export { objectTools } from './tools/object'
+export { processTools } from './tools/process'
 
 export const tools: Tool<any, any, PlatformContext, any>[] = [
   ...cardTools,
@@ -34,5 +36,6 @@ export const tools: Tool<any, any, PlatformContext, any>[] = [
   ...collabTools,
   ...fulltextTools,
   ...objectTools,
-  ...meTools
+  ...meTools,
+  ...processTools
 ]
