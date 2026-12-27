@@ -1,5 +1,7 @@
 //
+// Copyright @ 2024 Hardcore Engineering Inc.
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,9 +15,10 @@
 // limitations under the License.
 //
 
-import { TrainingState, type Training } from '@hcengineering/training'
-import { getCurrentEmployeeRef } from './getCurrentEmployeeRef'
+import { canReleaseTraining as canReleaseTrainingAccess } from '@hcengineering/training-common'
+import { type Training } from '@hcengineering/training'
+import { getTrainingAccess } from './training-access'
 
 export function canReleaseTraining (object: Training): boolean {
-  return object.owner === getCurrentEmployeeRef() && object.state === TrainingState.Draft
+  return canReleaseTrainingAccess(getTrainingAccess(), object)
 }

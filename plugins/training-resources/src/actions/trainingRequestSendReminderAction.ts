@@ -15,15 +15,16 @@
 
 import contact, { type Employee } from '@hcengineering/contact'
 import { type AccountUuid, type Ref } from '@hcengineering/core'
-import notification from '@hcengineering/notification'
 import { translate } from '@hcengineering/platform'
 import { getClient, MessageBox } from '@hcengineering/presentation'
 import { focusActionWithAvailability } from '@hcengineering/questions-resources'
 import { getCurrentLanguage } from '@hcengineering/theme'
 import { type TrainingRequest, TrainingAttemptState } from '@hcengineering/training'
+import { sendTrainingRequestReminder } from '@hcengineering/training-common'
 import { addNotification, showPopup } from '@hcengineering/ui'
 import ReminderSentNotification from '../components/ReminderSentNotification.svelte'
-import { canSendTrainingReminder } from '../utils/canSendTrainingReminder'
+import { canSendTrainingReminder } from '../utils'
+import { getTrainingAccess, getTrainingContext } from '../utils/training-access'
 import training from '../plugin'
 
 /**
@@ -55,19 +56,12 @@ export const trainingRequestSendReminderAction = focusActionWithAvailability<Tra
       message: training.string.ConfirmSendReminder,
       params: { count: targets.length },
       action: async () => {
-        await client.createDoc(notification.class.OnDemandNotification, object.space, {
-          targets,
-          objectId: object._id,
-          objectClass: object._class,
-          objectSpace: object.space,
-          notificationType: training.ids.TrainingDeadlineReminder,
-          header: training.string.TrainingDeadlineReminder,
-          message: training.string.TrainingDeadlineReminder,
-          icon: training.icon.TrainingRequest
-        })
+        const ops = client.apply()
+        const result = await sendTrainingRequestReminder(getTrainingContext(), ops, getTrainingAccess(), object)
+        if (result.queued) await ops.commit()
 
         addNotification(
-          await translate(training.string.ReminderSent, { count: targets.length }, getCurrentLanguage()),
+          await translate(training.string.ReminderSent, { count: result.recipientCount }, getCurrentLanguage()),
           '',
           ReminderSentNotification
         )

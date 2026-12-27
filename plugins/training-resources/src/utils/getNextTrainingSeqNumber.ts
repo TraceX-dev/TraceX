@@ -1,20 +1,22 @@
 //
+// Copyright © 2026 TraceX SAS.
 // Copyright @ 2024 Hardcore Engineering Inc.
 //
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 
-import { getClient } from '@hcengineering/presentation'
-import core, { type Sequence } from '@hcengineering/core'
-import training from '../plugin'
+import { nextTrainingSequence } from '@hcengineering/training-common'
+import { getTrainingContext } from './training-access'
 
 export async function getNextTrainingSeqNumber (): Promise<number> {
-  const client = getClient()
-
-  const sequence = await client.findOne(core.class.Sequence, { attachedTo: training.class.Training })
-  if (sequence === undefined) {
-    throw new Error(`Sequence for ${training.class.Training} not found`)
-  }
-
-  const inc = await client.update(sequence, { $inc: { sequence: 1 } }, true)
-
-  return (inc as { object: Sequence }).object.sequence
+  return await nextTrainingSequence(getTrainingContext())
 }

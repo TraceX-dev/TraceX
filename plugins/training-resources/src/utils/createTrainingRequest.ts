@@ -1,16 +1,26 @@
 //
+// Copyright © 2026 TraceX SAS.
 // Copyright @ 2024 Hardcore Engineering Inc.
 //
-import { get } from 'svelte/store'
-import { type Employee } from '@hcengineering/contact'
-import { employeeRefByAccountUuidStore } from '@hcengineering/contact-resources'
-import type { Training, TrainingRequest } from '@hcengineering/training'
-import core, { notEmpty, type AttachedData, type Ref, type Role, type RolesAssignment } from '@hcengineering/core'
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+
+import { type Training, type TrainingRequest } from '@hcengineering/training'
+import { createTrainingRequest as createTrainingRequestShared } from '@hcengineering/training-common'
+import { type AttachedData, type Ref, type Role } from '@hcengineering/core'
 import { getClient } from '@hcengineering/presentation'
 import { navigate } from '@hcengineering/ui'
-import training from '../plugin'
 import { trainingRequestRoute } from '../routing/routes/trainingRequestRoute'
-import { getCurrentEmployeeRef } from './getCurrentEmployeeRef'
+import { getTrainingAccessForSpace, getTrainingContext } from './training-access'
 
 export type CreateTrainingRequestData = Required<
   Omit<AttachedData<TrainingRequest>, 'owner' | 'attempts' | 'canceledOn' | 'canceledBy'> & { roles: Array<Ref<Role>> }
@@ -21,66 +31,15 @@ export async function createTrainingRequest (
   data: CreateTrainingRequestData
 ): Promise<Ref<TrainingRequest>> {
   const client = getClient()
-
-  const { roles, ...attachedData } = data
-  if (roles.length > 0) {
-    const traineesMap = new Map<Ref<Employee>, boolean>(attachedData.trainees.map((employeeRef) => [employeeRef, true]))
-
-    const space = await client.findOne(
-      core.class.TypedSpace,
-      {
-        _id: parent.space
-      },
-      {
-        lookup: {
-          type: core.class.SpaceType
-        }
-      }
-    )
-
-    if (space === undefined) {
-      throw new Error(`Space #${parent.space} not found`)
-    }
-
-    const spaceType = space.$lookup?.type
-
-    if (spaceType === undefined) {
-      throw new Error(`Space type #${space.type} not found`)
-    }
-
-    const mixin = client.getHierarchy().as(space, spaceType.targetClass) as unknown as RolesAssignment
-    const personRefByAccountUuid = get(employeeRefByAccountUuidStore)
-    const employeeRefs = new Set(
-      roles
-        .map((roleId) => mixin[roleId] ?? [])
-        .flat()
-        .map((acc) => personRefByAccountUuid.get(acc))
-        .filter(notEmpty)
-    )
-
-    for (const employeeRef of employeeRefs) {
-      traineesMap.set(employeeRef, true)
-    }
-
-    attachedData.trainees = [...traineesMap.keys()]
-  }
-
-  const id = await client.addCollection(
-    training.class.TrainingRequest,
-    parent.space,
-    parent._id,
-    parent._class,
-    'requests',
-    {
-      ...attachedData,
-      owner: getCurrentEmployeeRef(),
-      attempts: 0,
-      canceledBy: null,
-      canceledOn: null
-    }
-  )
-
+  const ops = client.apply()
+  const access = await getTrainingAccessForSpace(parent.space)
+  const id = await createTrainingRequestShared(getTrainingContext(), ops, access, parent, {
+    traineeIds: data.trainees,
+    roleIds: data.roles,
+    dueDate: data.dueDate,
+    maxAttempts: data.maxAttempts
+  })
+  await ops.commit()
   navigate(trainingRequestRoute.build({ id, tab: null }))
-
   return id
 }

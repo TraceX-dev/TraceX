@@ -23,6 +23,18 @@ import type { TraceXAuthInfo } from '../auth'
 import { createMcpServer, createServer, toToolResult } from '../server'
 import type { WorkspaceManager } from '../workspace'
 
+interface JsonSchemaSummary {
+  properties?: Record<string, unknown>
+  required?: string[]
+}
+
+function readInputJsonSchema (inputSchema: unknown): JsonSchemaSummary {
+  const standard = inputSchema as {
+    '~standard': { jsonSchema: { input: () => JsonSchemaSummary } }
+  }
+  return standard['~standard'].jsonSchema.input()
+}
+
 jest.mock('@hcengineering/ai-tools', () => ({ tools: [] }))
 
 describe('MCP tool naming', () => {
@@ -183,6 +195,36 @@ describe('MCP tool naming', () => {
         text: JSON.stringify({ error }, null, 2)
       }
     ])
+  })
+
+  it('registers training tools with workspace input, titles and annotations', async () => {
+    const actual = jest.requireActual<{
+      trainingTools: Array<(typeof tools)[number]>
+    }>('@hcengineering/ai-tools')
+    expect(actual.trainingTools).toHaveLength(21)
+    const auth: Partial<TraceXAuthInfo> = { resource: new URL('https://mcp.test/mcp') }
+    const manager: Partial<WorkspaceManager> = {}
+    const context: Partial<MeasureContext> = {}
+    const register = jest.spyOn(McpServer.prototype, 'registerTool')
+    let server: McpServer | undefined
+    tools.push(...actual.trainingTools)
+    try {
+      server = createMcpServer(auth as TraceXAuthInfo, manager as WorkspaceManager, context as MeasureContext)
+      const trainingCalls = register.mock.calls.filter(([name]) => String(name).startsWith('training_'))
+      expect(trainingCalls).toHaveLength(21)
+      for (const [name, definition] of trainingCalls) {
+        expect(name).toMatch(/^training_[a-z_]+$/)
+        expect(definition.title?.length).toBeGreaterThan(0)
+        expect(definition.annotations?.readOnlyHint).toBeDefined()
+        const schema = readInputJsonSchema(definition.inputSchema)
+        expect(schema.properties).toHaveProperty('workspace')
+        expect(schema.required).toContain('workspace')
+      }
+    } finally {
+      tools.splice(tools.length - actual.trainingTools.length)
+      register.mockRestore()
+      await server?.close()
+    }
   })
 
   it.each([

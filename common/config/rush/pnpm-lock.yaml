@@ -29599,6 +29599,71 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  ../../plugins/training-common:
+    dependencies:
+      '@hcengineering/attachment':
+        specifier: workspace:^0.7.0
+        version: link:../attachment
+      '@hcengineering/contact':
+        specifier: workspace:^0.7.0
+        version: link:../contact
+      '@hcengineering/core':
+        specifier: workspace:^0.7.26
+        version: link:../../foundations/core/packages/core
+      '@hcengineering/notification':
+        specifier: workspace:^0.7.0
+        version: link:../notification
+      '@hcengineering/questions':
+        specifier: workspace:^0.7.0
+        version: link:../questions
+      '@hcengineering/training':
+        specifier: workspace:^0.7.0
+        version: link:../training
+      lexorank:
+        specifier: ~1.0.4
+        version: 1.0.5
+    devDependencies:
+      '@hcengineering/platform-rig':
+        specifier: workspace:^0.7.21
+        version: link:../../foundations/utils/packages/platform-rig
+      '@types/jest':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@typescript-eslint/eslint-plugin':
+        specifier: ^8.67.0
+        version: 8.72.0(@typescript-eslint/parser@8.72.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      '@typescript-eslint/parser':
+        specifier: ^8.67.0
+        version: 8.72.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      eslint:
+        specifier: ^9.39.5
+        version: 9.39.5(jiti@2.7.0)
+      eslint-config-love:
+        specifier: ^157.0.0
+        version: 157.0.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      eslint-plugin-n:
+        specifier: ^18.3.0
+        version: 18.5.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
+      eslint-plugin-promise:
+        specifier: ^7.3.0
+        version: 7.3.0(eslint@9.39.5(jiti@2.7.0))
+      eslint-plugin-svelte:
+        specifier: ^3.23.0
+        version: 3.23.1(eslint@9.39.5(jiti@2.7.0))(svelte@4.2.20)(ts-node@10.9.2(@types/node@26.6.5)(typescript@5.9.3))
+      jest:
+        specifier: ^30.4.2
+        version: 30.5.2(@types/node@26.6.5)(ts-node@10.9.2(@types/node@26.6.5)(typescript@5.9.3))
+      prettier:
+        specifier: ^3.6.2
+        version: 3.9.10
+      ts-jest:
+        specifier: ^29.4.15
+        version: 29.4.15(@babel/core@7.29.7)(@jest/transform@30.5.2)(@jest/types@30.5.1)(babel-jest@30.5.2(@babel/core@7.29.7))(jest-util@30.5.1)(jest@30.5.2(@types/node@26.6.5)(ts-node@10.9.2(@types/node@26.6.5)(typescript@5.9.3)))(typescript@5.9.3)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+
   ../../plugins/training-resources:
     dependencies:
       '@hcengineering/activity':
@@ -29652,6 +29717,9 @@ importers:
       '@hcengineering/training':
         specifier: workspace:^0.7.0
         version: link:../training
+      '@hcengineering/training-common':
+        specifier: workspace:^0.7.0
+        version: link:../training-common
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui
@@ -29667,9 +29735,6 @@ importers:
       fast-equals:
         specifier: ^5.2.2
         version: 5.4.5
-      lexorank:
-        specifier: ~1.0.4
-        version: 1.0.5
       svelte:
         specifier: ^4.2.20
         version: 4.2.20
@@ -38078,6 +38143,9 @@ importers:
       '@hcengineering/process':
         specifier: workspace:^0.7.0
         version: link:../../../plugins/process
+      '@hcengineering/questions':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/questions
       '@hcengineering/server-client':
         specifier: workspace:^0.7.16
         version: link:../../../foundations/server/packages/client
@@ -38087,6 +38155,9 @@ importers:
       '@hcengineering/server-token':
         specifier: workspace:^0.7.18
         version: link:../../../foundations/core/packages/token
+      '@hcengineering/setting':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/setting
       '@hcengineering/text':
         specifier: workspace:^0.7.19
         version: link:../../../foundations/core/packages/text
@@ -38099,6 +38170,12 @@ importers:
       '@hcengineering/text-markdown':
         specifier: workspace:^0.7.21
         version: link:../../../foundations/core/packages/text-markdown
+      '@hcengineering/training':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/training
+      '@hcengineering/training-common':
+        specifier: workspace:^0.7.0
+        version: link:../../../plugins/training-common
       '@hcengineering/view':
         specifier: workspace:^0.7.0
         version: link:../../../plugins/view
