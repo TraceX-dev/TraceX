@@ -7,6 +7,7 @@ const Type = {
     enum: values,
     type: values.every((value) => typeof value === 'string') ? 'string' : undefined
   }),
+  Integer: (options = {}) => ({ ...options, type: 'integer' }),
   Null: (options = {}) => ({ ...options, type: 'null' }),
   Number: (options = {}) => ({ ...options, type: 'number' }),
   Object: (properties, options = {}) => ({
@@ -18,6 +19,11 @@ const Type = {
     type: 'object'
   }),
   Optional: (schema) => ({ ...schema, optional: true }),
+  Record: (keySchema, valueSchema, options = {}) => ({
+    ...options,
+    additionalProperties: valueSchema,
+    type: 'object'
+  }),
   String: (options = {}) => ({ ...options, type: 'string' }),
   Union: (schemas, options = {}) => ({ ...options, anyOf: schemas }),
   Unknown: (options = {}) => ({ ...options }),

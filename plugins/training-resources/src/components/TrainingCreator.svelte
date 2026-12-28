@@ -1,5 +1,6 @@
 <!--
   Copyright © 2023 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -32,5 +33,7 @@
 </script>
 
 <Card accentHeader thinHeader label={training.string.TrainingCreate} {canSave} {okAction} on:close>
-  <EditBox focusIndex={1} bind:value={object.title} kind="large-style" autoFocus fullSize disabled={isSubmitting} />
+  <div data-id="training-create-title">
+    <EditBox focusIndex={1} bind:value={object.title} kind="large-style" autoFocus fullSize disabled={isSubmitting} />
+  </div>
 </Card>

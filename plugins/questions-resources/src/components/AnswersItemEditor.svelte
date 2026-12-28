@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -77,7 +78,7 @@
   }
 </script>
 
-<form class="pt-1 pb-6 pr-2">
+<form class="pt-1 pb-6 pr-2" data-id={`question-item-${index}`} data-question-class={question._class}>
   <LayoutRow baseline>
     <svelte:fragment slot="bullet">
       <span class="text-xl font-medium">

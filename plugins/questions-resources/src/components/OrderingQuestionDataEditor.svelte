@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -214,6 +215,7 @@
         size="inline"
         padding="0 0"
         disabled={submit === undefined}
+        dataId={`ordering-correct-position-${index}`}
         on:click={(event) => {
           changePosition(event, index)
         }}

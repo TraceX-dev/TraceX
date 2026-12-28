@@ -1,5 +1,7 @@
 //
+// Copyright @ 2024 Hardcore Engineering Inc.
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,10 +15,9 @@
 // limitations under the License.
 //
 
-import { checkMyPermission, permissionsStore } from '@hcengineering/contact-resources'
-import { get } from 'svelte/store'
-import training from '../plugin'
+import { canCreateTraining as canCreateTrainingAccess } from '@hcengineering/training-common'
+import { getTrainingAccess } from './training-access'
 
 export function canCreateTraining (): boolean {
-  return checkMyPermission(training.permission.CreateTraining, training.space.Trainings, get(permissionsStore))
+  return canCreateTrainingAccess(getTrainingAccess())
 }

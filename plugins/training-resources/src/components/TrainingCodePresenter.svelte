@@ -1,5 +1,6 @@
 <!--
   Copyright © 2023 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -13,7 +14,7 @@
 {#if value}
   <div class="content-halfcontent-color">
     <DocNavLink object={value} {disabled} noOverflow accent>
-      <span class="whitespace-nowrap fs-bold">
+      <span class="whitespace-nowrap fs-bold" data-id="training-code">
         {value.code}
       </span>
     </DocNavLink>

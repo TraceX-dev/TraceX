@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -50,23 +51,25 @@
 
 <OptionsList items={questionData.options} showBullet showCorrect={assessmentData !== null && showDiff}>
   <svelte:fragment slot="bullet" let:index>
-    {#if assessmentData !== null && showDiff}
-      <CheckBox
-        size="medium"
-        checked={answerData?.selectedIndices.includes(index)}
-        kind={answerData?.selectedIndices.includes(index) && !assessmentData.correctIndices.includes(index)
-          ? 'negative'
-          : 'default'}
-        readonly
-      />
-    {:else}
-      <CheckBox
-        size="medium"
-        checked={answerData?.selectedIndices.includes(index)}
-        readonly={submit === null}
-        on:value={(event) => toggleIndex(index, event.detail)}
-      />
-    {/if}
+    <span data-id={`multiple-choice-answer-${index}`}>
+      {#if assessmentData !== null && showDiff}
+        <CheckBox
+          size="medium"
+          checked={answerData?.selectedIndices.includes(index)}
+          kind={answerData?.selectedIndices.includes(index) && !assessmentData.correctIndices.includes(index)
+            ? 'negative'
+            : 'default'}
+          readonly
+        />
+      {:else}
+        <CheckBox
+          size="medium"
+          checked={answerData?.selectedIndices.includes(index)}
+          readonly={submit === null}
+          on:value={(event) => toggleIndex(index, event.detail)}
+        />
+      {/if}
+    </span>
   </svelte:fragment>
 
   <svelte:fragment slot="correct" let:index>

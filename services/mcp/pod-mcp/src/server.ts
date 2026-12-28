@@ -68,7 +68,12 @@ const CURRENT_CARD_MODEL_TOOLS = new Set([
   'card_master_tag_details',
   'card_create',
   'card_update',
-  'card_change_type'
+  'card_change_type',
+  'process_card_actions',
+  'process_complete_task',
+  'process_decide_approval',
+  'process_trigger_event',
+  'process_rollback'
 ])
 const SERVER_INSTRUCTIONS = `Use only authorized TraceX workspaces. Never request or expose tokens. Discover IDs and fields through read-only tools and follow their schemas. Mutate only with user intent, reload existing objects, respect readonly/history errors and report the target workspace.
 
@@ -82,6 +87,10 @@ When the user asks to install a private draft, read ${packageGetDraftToolId} for
 To set a displayed To-do title during import, read todoActions from package_inspect or ${packageGetDraftToolId}. Pass todoTitles keyed by actionId to ${packageAttachProcessesToolId} or ${packageInstallDraftToolId}. The title is the CreateToDo action's params.title.
 
 To change actions after installation, inspect the local process with package_inspect_installed, resolve method contracts and card fields, then call ${PROCESS_EDIT_ACTIONS_TOOL} on the selected transition. Use the current transition timestamp and existing action IDs to place edits in the requested order.
+
+For live card processes, use process_card_actions to read active execution summaries with parentId/isSubprocess hierarchy, header actions available to the authenticated user, action relations and resolved waiting-dependency diagnostics. Execute only IDs returned by that snapshot with process_complete_task, process_decide_approval, process_trigger_event, or process_rollback. Inputs are requested on demand: call the action first, then if needed retry with inputs built from input_required or input_invalid details.inputs using keys, types, selectionSpace and classParent exactly. Pass only added or changed inputs; valid prefilled values (prefilled=true) are applied automatically when omitted. Validation failures return a normal structured result with accepted=false and error and nothing is written; accepted=true means the write succeeded and must never be repeated, including when settled=false. settled=true means card executions and actions, including spawned subprocesses, stabilized within waitMs; settled=false only means the wait ended before stabilization. If snapshotUnavailable or warning is returned, call process_card_actions later instead of repeating the action. Task completion, approval decisions, events and rollback are side-effecting actions and require user intent. These tools perform legitimate user header actions and never start processes or bypass transitions; they act as the authenticated user and preserve guest restrictions.
+
+Training tools use the training_ prefix and cover author/organizer workflows only: creating and editing training drafts, managing assessment questions, publishing revisions, assigning trainees, reminders and results. Trainee attempts, answers and submissions are not exposed. Reload the current modifiedOn and question versions before mutations and pass expected versions; do not blindly retry writes after an uncertain result. Confirm user intent before publishing, deleting, cancelling assignments, changing recipients or sending reminders. Assignment listing uses ViewSomeoneElsesSentRequest; results and attempts use ViewSomeoneElsesTraineesResults.
 
 Prefer narrow queries, practical limits and structuredContent. Reuse retrieved guidance and contracts during the task instead of repeatedly loading whole documents or unchanged YAML. Correct invalid arguments from tool diagnostics.`
 
@@ -273,6 +282,7 @@ function createToolContext (ctx: MeasureContext, connection: WorkspaceConnection
     token: connection.token,
     rawToken: connection.rawToken,
     workspace: connection.workspace,
+    role: connection.role,
     workspaceIds: connection.workspaceIds,
     client: connection.client,
     hierarchy: connection.client.getHierarchy(),

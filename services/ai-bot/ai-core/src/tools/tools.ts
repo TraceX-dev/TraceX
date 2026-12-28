@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -20,6 +21,7 @@ import {
   type ToolExecutorContext,
   type ToolInputSchema,
   type ToolMetadata,
+  type ToolAnnotations,
   type ToolOutputSchema,
   ToolExecutorError,
   ToolExecutorResult
@@ -37,6 +39,7 @@ class ToolImpl<
   readonly inputSchema: TInputSchema
   readonly outputSchema?: TOutputSchema | undefined
   readonly metadata?: TMetadata
+  readonly annotations?: ToolAnnotations
 
   readonly execute: ToolAction<TInputSchema, TOutputSchema, TContext, TMetadata>['execute']
 
@@ -48,6 +51,7 @@ class ToolImpl<
     this.title = opts.title
     this.description = opts.description
     this.metadata = opts.metadata
+    this.annotations = opts.annotations
     this.inputSchema = opts.inputSchema
     this.outputSchema = opts.outputSchema
 

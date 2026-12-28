@@ -13,16 +13,10 @@
 // limitations under the License.
 //
 
-import { checkMyPermission, permissionsStore } from '@hcengineering/contact-resources'
+import { canSendTrainingReminder as canSendTrainingReminderAccess } from '@hcengineering/training-common'
 import type { TrainingRequest } from '@hcengineering/training'
-import { get } from 'svelte/store'
-import { getCurrentEmployeeRef } from './getCurrentEmployeeRef'
-import training from '../plugin'
+import { getTrainingAccess } from './training-access'
 
 export function canSendTrainingReminder (object: TrainingRequest): boolean {
-  return (
-    object.canceledOn === null &&
-    (object.owner === getCurrentEmployeeRef() ||
-      checkMyPermission(training.permission.SendTrainingRequestReminder, object.space, get(permissionsStore)))
-  )
+  return canSendTrainingReminderAccess(getTrainingAccess(), object)
 }

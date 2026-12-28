@@ -1,6 +1,7 @@
 <!--
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -205,7 +206,9 @@
     <svelte:fragment slot="title">
       {#if isOwner}
         <PanelTitle training={trainingObject}>
-          <SentRequestStatePresenter slot="state" value={object} />
+          <span data-id="training-request-state" slot="state">
+            <SentRequestStatePresenter value={object} />
+          </span>
         </PanelTitle>
       {:else}
         <PanelTitle training={trainingObject} />
@@ -215,26 +218,43 @@
       <div class="flex-row-center flex-gap-3">
         {#if latestOwnAttempt !== null}
           {#if latestOwnAttempt.state === TrainingAttemptState.Draft}
-            <Button label={training.string.TrainingAttemptMyCurrentDraft} kind="primary" on:click={openLatestAttempt} />
+            <Button
+              label={training.string.TrainingAttemptMyCurrentDraft}
+              kind="primary"
+              dataId="training-open-attempt"
+              on:click={openLatestAttempt}
+            />
           {:else}
-            <Button label={training.string.TrainingAttemptMyLatestResult} kind="regular" on:click={openLatestAttempt} />
+            <Button
+              label={training.string.TrainingAttemptMyLatestResult}
+              kind="regular"
+              dataId="training-open-attempt"
+              on:click={openLatestAttempt}
+            />
           {/if}
         {/if}
         {#if canTakeTraining}
-          <Button kind="primary" label={training.string.TrainingTake} on:click={takeTraining} />
+          <Button kind="primary" label={training.string.TrainingTake} dataId="training-take" on:click={takeTraining} />
         {/if}
         {#if canRetakeTraining}
           <Button
             icon={training.icon.Retry}
             label={training.string.TrainingRetake}
             kind="primary"
+            dataId="training-retry"
             on:click={retakeTraining}
           />
         {/if}
       </div>
     </svelte:fragment>
     <svelte:fragment slot="post-utils">
-      <Button icon={IconMoreH} iconProps={{ size: 'medium' }} kind={'icon'} on:click={showContextMenu} />
+      <Button
+        icon={IconMoreH}
+        iconProps={{ size: 'medium' }}
+        kind={'icon'}
+        dataId="training-request-more"
+        on:click={showContextMenu}
+      />
     </svelte:fragment>
     <svelte:fragment slot="aside">
       <TrainingAttributes object={trainingObject} showHeader />

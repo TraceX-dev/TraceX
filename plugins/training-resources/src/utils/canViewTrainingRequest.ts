@@ -1,17 +1,16 @@
 //
 // Copyright @ 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 
-import { checkMyPermission, permissionsStore } from '@hcengineering/contact-resources'
+import { canViewTrainingRequest as canViewTrainingRequestAccess } from '@hcengineering/training-common'
 import type { TrainingRequest } from '@hcengineering/training'
-import { get } from 'svelte/store'
-import { getCurrentEmployeeRef } from './getCurrentEmployeeRef'
-import training from '../plugin'
+import { getTrainingAccess } from './training-access'
 
 export function canViewTrainingRequest (object: TrainingRequest): boolean {
+  const access = getTrainingAccess()
   return (
-    object.owner === getCurrentEmployeeRef() ||
-    checkMyPermission(training.permission.ViewSomeoneElsesSentRequest, object.space, get(permissionsStore)) ||
-    (object.trainees.includes(getCurrentEmployeeRef()) && object.canceledOn === null)
+    canViewTrainingRequestAccess(access, object) ||
+    (object.trainees.includes(access.employee) && object.canceledOn === null)
   )
 }

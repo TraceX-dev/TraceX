@@ -16,7 +16,11 @@
 module.exports = {
   testEnvironment: 'node',
   testMatch: ['**/src/**/*.test.ts'],
-  transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: { isolatedModules: true } }] },
+  transform: {
+    '^.+\\.ts$': ['ts-jest', { tsconfig: { isolatedModules: true } }],
+    '^.+\\.mjs$': '<rootDir>/../../ai-bot/ai-tools/jest.esm-transform.cjs'
+  },
+  transformIgnorePatterns: ['/node_modules/(?!.*typebox)'],
   moduleNameMapper: {
     '^@hcengineering/contact$': '<rootDir>/../../../plugins/contact/src/index.ts',
     '^@hcengineering/marketplace$': '<rootDir>/../../../plugins/marketplace/src/index.ts',

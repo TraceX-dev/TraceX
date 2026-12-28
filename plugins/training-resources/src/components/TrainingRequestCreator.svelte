@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -45,7 +46,7 @@
   on:close
 >
   <PanelTitle slot="subheader" training={parent} />
-  <div class="grid">
+  <div class="grid" data-id="training-request-creator">
     <span class="labelOnPanel">
       <Label label={training.string.TrainingRequestRoles} />
     </span>

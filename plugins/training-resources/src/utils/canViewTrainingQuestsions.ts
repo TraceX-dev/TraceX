@@ -1,5 +1,7 @@
 //
+// Copyright @ 2024 Hardcore Engineering Inc.
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,17 +15,10 @@
 // limitations under the License.
 //
 
-import { checkMyPermission, permissionsStore } from '@hcengineering/contact-resources'
+import { canViewTrainingQuestions as canViewTrainingQuestionsAccess } from '@hcengineering/training-common'
 import type { Training } from '@hcengineering/training'
-import { get } from 'svelte/store'
-import { canViewTraining } from './canViewTraining'
-import { getCurrentEmployeeRef } from './getCurrentEmployeeRef'
-import training from '../plugin'
+import { getTrainingAccess } from './training-access'
 
 export function canViewTrainingQuestions (object: Training): boolean {
-  return (
-    canViewTraining(object) &&
-    (object.owner === getCurrentEmployeeRef() ||
-      checkMyPermission(training.permission.ViewSomeoneElsesTrainingQuestions, object.space, get(permissionsStore)))
-  )
+  return canViewTrainingQuestionsAccess(getTrainingAccess(), object)
 }

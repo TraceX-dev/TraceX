@@ -2082,6 +2082,11 @@
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/training-common",
+      "projectFolder": "plugins/training-common",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/training-resources",
       "projectFolder": "plugins/training-resources",
       "shouldPublish": false
