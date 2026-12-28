@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -21,6 +22,7 @@ import { fulltextTools } from './tools/fulltext'
 import { meTools } from './tools/me'
 import { objectTools } from './tools/object'
 import { processTools } from './tools/process'
+import { trainingTools } from './tools/training'
 
 export { cardTools } from './tools/card'
 export { collabTools } from './tools/collab'
@@ -29,6 +31,7 @@ export { fulltextTools } from './tools/fulltext'
 export { meTools } from './tools/me'
 export { objectTools } from './tools/object'
 export { processTools } from './tools/process'
+export { trainingTools } from './tools/training'
 
 export const tools: Tool<any, any, PlatformContext, any>[] = [
   ...cardTools,
@@ -37,5 +40,6 @@ export const tools: Tool<any, any, PlatformContext, any>[] = [
   ...fulltextTools,
   ...objectTools,
   ...meTools,
-  ...processTools
+  ...processTools,
+  ...trainingTools
 ]

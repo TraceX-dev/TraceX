@@ -1,6 +1,7 @@
 <!--
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -57,6 +58,7 @@
           class="score"
           class:passed={attempt.state === TrainingAttemptState.Passed}
           class:failed={attempt.state === TrainingAttemptState.Failed}
+          data-id="training-attempt-score"
         >
           <span class="fs-bold text-base"><Label label={questions.string.Score} /></span>
           <span class="flex-grow"></span>
@@ -82,6 +84,7 @@
         <Button
           kind="primary"
           label={training.string.TrainingAttemptSubmit}
+          dataId="training-attempt-submit"
           on:click={() => submitTrainingAttempt(attempt, request, trainingObject)}
         />
       </div>

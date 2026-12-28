@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -161,15 +162,17 @@
 
   <svelte:fragment slot="bullet" let:index>
     {#if assessmentData !== null}
-      <RadioButton
-        group={assessmentData.correctIndex}
-        value={index}
-        labelOverflow
-        disabled={submit === undefined}
-        action={() => {
-          toggleIndex(index)
-        }}
-      />
+      <span data-id={`single-choice-correct-${index}`}>
+        <RadioButton
+          group={assessmentData.correctIndex}
+          value={index}
+          labelOverflow
+          disabled={submit === undefined}
+          action={() => {
+            toggleIndex(index)
+          }}
+        />
+      </span>
     {:else}
       <RadioButton group={null} value={index} disabled labelOverflow />
     {/if}

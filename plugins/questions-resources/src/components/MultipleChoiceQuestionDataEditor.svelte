@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -180,14 +181,16 @@
 
   <svelte:fragment slot="bullet" let:index>
     {#if assessmentData !== null}
-      <CheckBox
-        size="medium"
-        checked={assessmentData.correctIndices.includes(index)}
-        readonly={submit === undefined}
-        on:value={(event) => {
-          toggleIndex(index, event.detail)
-        }}
-      />
+      <span data-id={`multiple-choice-correct-${index}`}>
+        <CheckBox
+          size="medium"
+          checked={assessmentData.correctIndices.includes(index)}
+          readonly={submit === undefined}
+          on:value={(event) => {
+            toggleIndex(index, event.detail)
+          }}
+        />
+      </span>
     {:else}
       <CheckBox checked={false} readonly />
     {/if}

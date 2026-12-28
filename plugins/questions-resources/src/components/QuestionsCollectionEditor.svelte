@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -99,7 +100,7 @@
 <div class="antiSection pt-4 pb-4">
   {#each questionsCollection as question, index (question._id)}
     {#if index === 0}
-      <div class="divider">
+      <div class="divider" data-id="questions-divider-top">
         {#if !readonly}
           <div class="divider--button">
             <Button icon={IconAdd} shape="circle" kind="regular" size="small" on:click={(e) => onClickAdd(e, null)} />
@@ -110,7 +111,7 @@
 
     <QuestionsItemEditor {question} {index} bind:this={editors[question._id]} />
 
-    <div class="divider">
+    <div class="divider" data-id={`questions-divider-${index}`}>
       {#if !readonly}
         <div class="divider--button">
           <Button icon={IconAdd} shape="circle" kind="regular" size="small" on:click={(e) => onClickAdd(e, index)} />
@@ -124,6 +125,7 @@
           icon={IconAdd}
           shape="circle"
           size="small"
+          dataId="questions-add-empty"
           on:click={(e) => {
             void onClickAdd(e, null)
           }}

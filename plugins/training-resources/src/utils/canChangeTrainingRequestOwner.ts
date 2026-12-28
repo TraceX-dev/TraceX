@@ -1,16 +1,12 @@
 //
 // Copyright @ 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 
-import { checkMyPermission, permissionsStore } from '@hcengineering/contact-resources'
+import { canChangeTrainingRequestOwner as canChangeTrainingRequestOwnerAccess } from '@hcengineering/training-common'
 import type { TrainingRequest } from '@hcengineering/training'
-import { get } from 'svelte/store'
-import training from '../plugin'
-import { getCurrentEmployeeRef } from './getCurrentEmployeeRef'
+import { getTrainingAccess } from './training-access'
 
 export function canChangeTrainingRequestOwner (request: TrainingRequest): boolean {
-  return (
-    request.owner === getCurrentEmployeeRef() ||
-    checkMyPermission(training.permission.ChangeSomeoneElsesSentRequestOwner, request.space, get(permissionsStore))
-  )
+  return canChangeTrainingRequestOwnerAccess(getTrainingAccess(), request)
 }

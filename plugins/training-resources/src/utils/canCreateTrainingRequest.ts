@@ -1,17 +1,12 @@
 //
 // Copyright @ 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 
-import { checkMyPermission, permissionsStore } from '@hcengineering/contact-resources'
-import { type Training, TrainingState } from '@hcengineering/training'
-import { get } from 'svelte/store'
-import training from '../plugin'
-import { getCurrentEmployeeRef } from './getCurrentEmployeeRef'
+import { canCreateTrainingRequest as canCreateTrainingRequestAccess } from '@hcengineering/training-common'
+import { type Training } from '@hcengineering/training'
+import { getTrainingAccess } from './training-access'
 
 export function canCreateTrainingRequest (parent: Training): boolean {
-  return (
-    parent.state === TrainingState.Released &&
-    (checkMyPermission(training.permission.CreateRequestOnSomeoneElsesTraining, parent.space, get(permissionsStore)) ||
-      parent.owner === getCurrentEmployeeRef())
-  )
+  return canCreateTrainingRequestAccess(getTrainingAccess(), parent)
 }

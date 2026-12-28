@@ -1,5 +1,6 @@
 <!--
   Copyright @ 2024 Hardcore Engineering Inc.
+  Copyright © 2026 TraceX SAS.
 -->
 
 <script lang="ts">
@@ -44,25 +45,27 @@
 
 <OptionsList items={questionData.options} showBullet showCorrect={assessmentData !== null && showDiff}>
   <svelte:fragment slot="bullet" let:index>
-    {#if assessmentData !== null && showDiff}
-      <RadioButton
-        kind={answerData?.selectedIndex === index && assessmentData?.correctIndex !== index ? 'negative' : 'default'}
-        group={answerData?.selectedIndex}
-        value={index}
-        labelOverflow
-        disabled
-      />
-    {:else}
-      <RadioButton
-        group={answerData?.selectedIndex}
-        value={index}
-        labelOverflow
-        disabled={submit === null}
-        action={async () => {
-          await toggleIndex(index)
-        }}
-      />
-    {/if}
+    <span data-id={`single-choice-answer-${index}`}>
+      {#if assessmentData !== null && showDiff}
+        <RadioButton
+          kind={answerData?.selectedIndex === index && assessmentData?.correctIndex !== index ? 'negative' : 'default'}
+          group={answerData?.selectedIndex}
+          value={index}
+          labelOverflow
+          disabled
+        />
+      {:else}
+        <RadioButton
+          group={answerData?.selectedIndex}
+          value={index}
+          labelOverflow
+          disabled={submit === null}
+          action={async () => {
+            await toggleIndex(index)
+          }}
+        />
+      {/if}
+    </span>
   </svelte:fragment>
 
   <svelte:fragment slot="correct" let:index>
