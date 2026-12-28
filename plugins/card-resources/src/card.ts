@@ -21,6 +21,8 @@ interface CompactModeCardSection extends CardSection {
   hideInCompactMode?: boolean
 }
 
+export const processActionsAnchor = '__process_actions__'
+
 export async function getCardSections (card: Card, compactMode = false): Promise<CardSection[]> {
   const client = getClient()
   const sections: CompactModeCardSection[] = client

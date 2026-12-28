@@ -19,7 +19,15 @@
   import { AccountRole, Class, Doc, getCurrentAccount, hasAccountRole, Ref } from '@hcengineering/core'
   import { getEmbeddedLabel, setPlatformStatus, unknownError } from '@hcengineering/platform'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { ApproveRequest, EventButton, Execution, ExecutionStatus, Process, ProcessToDo } from '@hcengineering/process'
+  import {
+    ApproveRequest,
+    EventButton,
+    Execution,
+    ExecutionStatus,
+    Process,
+    ProcessToDo,
+    State
+  } from '@hcengineering/process'
   import { Button, showPopup } from '@hcengineering/ui'
   import RequestAttachments from './RequestAttachments.svelte'
   import process from '../plugin'
@@ -28,6 +36,7 @@
   import { canParticipateInProcessesStore } from '../guestParticipation'
 
   export let card: Card
+  export let onActionsChange: ((hasActions: boolean) => void) | undefined = undefined
 
   let docs: Execution[] = []
   let todos: ProcessToDo[] = []
@@ -156,56 +165,128 @@
     }
   }
 
-  function getExecutionLabel (execution: Execution): string {
-    const pr = client.getModel().findObject(execution.process)
-    if (pr !== undefined) {
-      return `${pr.name}: `
-    }
-    return ''
+  interface ExecutionActionGroup {
+    execution: Execution
+    process: Process | undefined
+    state: State | undefined
+    rollback: boolean
+    todos: ProcessToDo[]
+    actions: EventButton[]
   }
 
-  $: rollbacks = docs.filter((d) => d.rollback.length > 0)
   $: activeProcesses = new Set(docs.map((d) => d.process))
   $: activeExecutionIds = new Set(docs.map((d) => d._id))
   $: visibleHeaderProcesses = headerProcesses.filter(
     (value) => !value.parallelExecutionForbidden || !activeProcesses.has(value._id)
   )
+  $: activeActions = actions.filter(
+    (action) => activeExecutionIds.has(action.execution) && (action.user === undefined || action.user === emp)
+  )
+  $: executionGroups = docs
+    .map((execution): ExecutionActionGroup => {
+      const model = client.getModel()
+      return {
+        execution,
+        process: model.findObject(execution.process),
+        state: model.findObject(execution.currentState),
+        rollback: !isGuest && execution.rollback.length > 0,
+        todos: $canParticipateInProcessesStore ? todos.filter((todo) => todo.execution === execution._id) : [],
+        actions: isGuest ? [] : activeActions.filter((action) => action.execution === execution._id)
+      }
+    })
+    .filter((group) => group.rollback || group.todos.length > 0 || group.actions.length > 0)
+  $: hasActions = executionGroups.length > 0 || (!isGuest && visibleHeaderProcesses.length > 0)
+
+  let previousHasActions: boolean | undefined = undefined
+  $: if (previousHasActions !== hasActions) {
+    previousHasActions = hasActions
+    onActionsChange?.(hasActions)
+  }
 
   function isRequest (todo: ProcessToDo): todo is ApproveRequest {
     return todo._class === process.class.ApproveRequest
   }
 </script>
 
-{#if $canParticipateInProcessesStore}
-  {#each todos as todo (todo._id)}
-    {#if isRequest(todo)}
-      <ApproveRequestButtons {todo} />
-    {:else}
-      <Button
-        kind={'primary'}
-        label={getEmbeddedLabel(todo.title)}
-        loading={pendingButtons.has(todo._id)}
-        on:click={() => checkTodo(todo)}
-      />
+{#if hasActions}
+  <div class="no-print flex-col flex-gap-1 w-full pt-2 pb-2 pl-4 pr-8 bottom-divider">
+    {#each executionGroups as group (group.execution._id)}
+      <div class="process-row flex flex-wrap items-center justify-between w-full min-w-0">
+        <div class="process-context flex flex-wrap items-center min-w-0 text-md">
+          <span class="required-dot flex-no-shrink background-primary-color" />
+          {#if group.process?.name}
+            <span class="process-name caption-color font-medium">{group.process.name}</span>
+          {/if}
+          {#if group.state?.title}
+            <span class="process-separator content-color">·</span>
+            <span class="process-state content-color">{group.state.title}</span>
+          {/if}
+        </div>
+        <div class="flex flex-wrap items-center justify-end flex-gap-2 ml-auto min-w-0">
+          {#if group.rollback}
+            <Button
+              kind={'dangerous'}
+              label={process.string.Rollback}
+              on:click={() => performRollback(group.execution)}
+            />
+          {/if}
+          {#each group.todos as todo (todo._id)}
+            {#if isRequest(todo)}
+              <ApproveRequestButtons {todo} />
+            {:else}
+              <Button
+                kind={'primary'}
+                label={getEmbeddedLabel(todo.title)}
+                loading={pendingButtons.has(todo._id)}
+                on:click={() => checkTodo(todo)}
+              />
+            {/if}
+          {/each}
+          {#each group.actions as action (action._id)}
+            <Button
+              kind={'primary'}
+              label={getEmbeddedLabel(action.title)}
+              loading={pendingButtons.has(action._id)}
+              on:click={() => performAction(action)}
+            />
+          {/each}
+        </div>
+      </div>
+    {/each}
+    {#if !isGuest}
+      {#each visibleHeaderProcesses as headerProcess (headerProcess._id)}
+        <div class="process-row flex flex-wrap items-center justify-between w-full min-w-0">
+          <div class="process-context flex flex-wrap items-center min-w-0 text-md">
+            <span class="process-name content-color font-normal">{headerProcess.name}</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-end flex-gap-2 ml-auto min-w-0">
+            <Button kind={'primary'} label={process.string.RunProcess} on:click={() => runProcess(headerProcess)} />
+          </div>
+        </div>
+      {/each}
     {/if}
-  {/each}
+  </div>
 {/if}
-{#if !isGuest}
-  {#each actions as action (action._id)}
-    {#if activeExecutionIds.has(action.execution) && (action.user === undefined || action.user === emp)}
-      <Button
-        kind={'primary'}
-        label={getEmbeddedLabel(action.title)}
-        loading={pendingButtons.has(action._id)}
-        on:click={() => performAction(action)}
-      />
-    {/if}
-  {/each}
-  {#each visibleHeaderProcesses as headerProcess (headerProcess._id)}
-    <Button kind={'primary'} label={getEmbeddedLabel(headerProcess.name)} on:click={() => runProcess(headerProcess)} />
-  {/each}
-  {#each rollbacks as rollback}
-    {getExecutionLabel(rollback)}
-    <Button kind={'dangerous'} label={process.string.Rollback} on:click={() => performRollback(rollback)} />
-  {/each}
-{/if}
+
+<style lang="scss">
+  .process-row {
+    gap: 0.25rem 0.75rem;
+  }
+
+  .process-context {
+    flex: 1 1 10rem;
+    gap: 0.25rem 0.375rem;
+  }
+
+  .required-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+
+  .process-name,
+  .process-separator,
+  .process-state {
+    overflow-wrap: anywhere;
+  }
+</style>

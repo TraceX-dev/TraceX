@@ -91,18 +91,27 @@
       }}
     >
       {#if attribute.automationOnly || (icon && withIcon)}
-        <div class="flex flex-gap-1 items-center">
-          <Icon icon={icon ?? view.icon.Setting} size="small" />
-          <Label label={attribute.label} />
-          {#if attribute.required}
-            <span class="required-asterisk">*</span>
-          {/if}
+        <div class="flex items-center flex-gap-2 min-w-0">
+          <span class="flex flex-no-shrink items-center justify-center square-4">
+            <Icon icon={icon ?? view.icon.Setting} size="small" />
+          </span>
+          <span class="flex items-center min-w-0">
+            <Label label={attribute.label} />
+            {#if attribute.required}
+              <span class="required-asterisk">*</span>
+            {/if}
+          </span>
         </div>
       {:else}
-        <Label label={attribute.label} />
-        {#if attribute.required}
-          <span class="required-asterisk">*</span>
-        {/if}
+        <div class="flex items-center flex-gap-2 min-w-0">
+          <span class="flex flex-no-shrink items-center justify-center square-4" />
+          <span class="flex items-center min-w-0">
+            <Label label={attribute.label} />
+            {#if attribute.required}
+              <span class="required-asterisk">*</span>
+            {/if}
+          </span>
+        </div>
       {/if}
     </span>
     <div class="flex flex-grow min-w-0">

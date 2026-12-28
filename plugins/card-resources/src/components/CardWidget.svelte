@@ -80,12 +80,10 @@
       title = doc.title
     }
   }
-
-  let clientWidth = 0
 </script>
 
 {#if widget && tab?.id}
-  <div class="card-widget" style:height bind:clientWidth>
+  <div class="card-widget" style:height>
     <Header type={'type-panel'} noPrint adaptive="disabled">
       <svelte:fragment slot="beforeTitle">
         <Button
@@ -124,13 +122,12 @@
           }}
         />
       </div>
-      <svelte:fragment slot="extra">
-        {#if doc}
-          <TagsEditor {doc} dropdownTags={clientWidth < 512} id={'cardSidebar-tags'} />
-        {/if}
-      </svelte:fragment>
+      <svelte:fragment slot="extra"></svelte:fragment>
     </Header>
     {#if doc}
+      <div class="no-print flex items-center w-full min-w-0 flex-no-shrink pt-2 pb-2 pl-4 pr-4 bottom-divider">
+        <TagsEditor {doc} id={'cardSidebar-tags'} />
+      </div>
       <EditCardNewContent _id={doc._id} {doc} />
     {/if}
   </div>

@@ -17,14 +17,15 @@
 <script lang="ts">
   import card, { Card, CardSection, CardViewDefaults } from '@hcengineering/card'
   import { Ref } from '@hcengineering/core'
-  import { getClient } from '@hcengineering/presentation'
+  import { ComponentExtensions, getClient } from '@hcengineering/presentation'
   import { Heading } from '@hcengineering/text-editor'
   import { TableOfContents } from '@hcengineering/text-editor-resources'
   import { Component, Loading, Scroller } from '@hcengineering/ui'
   import { createEventDispatcher, SvelteComponent, tick } from 'svelte'
 
-  import { getCardSections, getCardToc } from '../card'
+  import { getCardSections, getCardToc, processActionsAnchor } from '../card'
   import { CardAsideAction, CardSectionAction } from '../types'
+  import cardResources from '../plugin'
 
   export let doc: Card
   export let readonly: boolean = false
@@ -32,9 +33,21 @@
   export let scrollDiv: HTMLDivElement | undefined | null = undefined
 
   const messagesId = card.section.OldMessages
+  const actionsAnchor = processActionsAnchor as Ref<CardSection>
   const client = getClient()
 
+  const actionsHeading: Heading = {
+    id: actionsAnchor,
+    titleIntl: cardResources.string.Actions,
+    level: 0,
+    group: actionsAnchor
+  }
+
   let selectedToc: Heading | undefined = undefined
+  let hasProcessActions = false
+  let hasUserNavigated = false
+  let lastLeadingId: string | undefined = undefined
+  let actionsElement: HTMLDivElement | undefined
 
   const sectionElement: Record<Ref<CardSection>, HTMLDivElement | undefined> = {}
   const sectionRef: Record<Ref<CardSection>, SvelteComponent | undefined> = {}
@@ -99,6 +112,12 @@
       await tick()
     }
     const sectionId = selectedToc.group as Ref<CardSection>
+    if (sectionId === actionsAnchor) {
+      actionsElement?.scrollIntoView()
+      isNavigating = false
+      isScrollInitialized = true
+      return
+    }
 
     const ref = sectionRef[sectionId]
     const isInnerNavigation = selectedToc.id !== sectionId || sectionId === messagesId
@@ -112,15 +131,28 @@
     isScrollInitialized = true
   }
 
-  function updateToc (sections: CardSection[], subTocBySection: Record<string, Heading[]>): void {
-    if (sections.length === 0) return
+  function syncSelection (headings: Heading[], leading: Heading[]): void {
+    if (headings.length === 0) return
 
-    toc = getCardToc(sections, subTocBySection)
+    const firstSectionId = sections[0]?._id
+    const defaultSectionId = defaults?.defaultSection
+    const defaultIsFirst = defaultSectionId === undefined || defaultSectionId === firstSectionId
+    const leadingHeading = defaultIsFirst ? leading[0] : undefined
+    const selectedMissing = selectedToc == null || !headings.some((it) => it.id === selectedToc?.id)
+    const leadingChanged = leadingHeading?.id !== lastLeadingId
+    lastLeadingId = leadingHeading?.id
 
-    if (selectedToc == null || toc.findIndex((it) => it.id === selectedToc?.id) === -1) {
-      selectedToc = toc.find((it) => it.group === defaults?.defaultSection) ?? toc[0]
+    if (selectedMissing) {
+      selectedToc = leadingHeading ?? headings.find((it) => it.group === defaultSectionId) ?? headings[0]
+    } else if (leadingChanged && leadingHeading != null && !hasUserNavigated && selectedToc?.group === firstSectionId) {
+      selectedToc = leadingHeading
+      if (scrollDiv != null) {
+        scrollDiv.scrollTop = 0
+      }
+    }
 
-      isScrollInitialized = isScrollInitialized || selectedToc.id === toc[0].id
+    if (selectedToc != null) {
+      isScrollInitialized = isScrollInitialized || selectedToc.id === headings[0].id
     }
   }
 
@@ -128,6 +160,7 @@
     if (heading.group !== messagesId) {
       renderTopSections = true
     }
+    hasUserNavigated = true
     selectedToc = heading
     void navigate()
   }
@@ -178,9 +211,14 @@
     const scrollTop = scrollDiv.scrollTop ?? 0
     const offsets: Array<{ _id: Ref<CardSection>, offsetTop: number }> = []
 
+    if (hasProcessActions && actionsElement != null) {
+      offsets.push({ _id: actionsAnchor, offsetTop: actionsElement.offsetTop ?? 0 })
+    }
+
     for (const t of toc) {
       const _id = t.group as Ref<CardSection>
       if (!renderTopSections && _id !== messagesId) continue
+      if (_id === actionsAnchor) continue
       if (offsets.some((it) => it._id === _id)) continue
       const ref = sectionElement[_id]
       if (ref != null) {
@@ -219,11 +257,17 @@
     return ref.canScrollDown?.() ?? false
   }
 
-  $: updateToc(sections, subTocBySection)
+  $: leadingToc = hasProcessActions ? [actionsHeading] : []
+  $: toc = [...leadingToc, ...getCardToc(sections, subTocBySection)]
+  $: syncSelection(toc, leadingToc)
   $: showOverlay = !isScrollInitialized || Object.values(sectionOverlays).some((it) => it)
 
   const onRenderTopChange = (active: boolean): void => {
     renderTopSections = active
+  }
+
+  const handleActionsChange = (value: boolean): void => {
+    hasProcessActions = value
   }
 </script>
 
@@ -255,6 +299,12 @@
       onScroll={handleScroll}
     >
       <div class="hulyComponent-content withoutMaxWidth" class:gap={renderTopSections}>
+        <div id={actionsAnchor} bind:this={actionsElement} class="no-print flex-col w-full min-w-0">
+          <ComponentExtensions
+            extension={card.extensions.EditCardHeaderExtension}
+            props={{ card: doc, onActionsChange: handleActionsChange }}
+          />
+        </div>
         {#each sections as section (section._id)}
           <div id={section._id} bind:this={sectionElement[section._id]} class="section">
             <Component

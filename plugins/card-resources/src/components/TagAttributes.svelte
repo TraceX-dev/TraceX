@@ -13,9 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Card, Tag } from '@hcengineering/card'
+  import cardPlugin, { Card, Tag } from '@hcengineering/card'
   import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
-  import { getClient } from '@hcengineering/presentation'
+  import { getClient, IconWithEmoji } from '@hcengineering/presentation'
   import setting, { settingId } from '@hcengineering/setting'
   import {
     Button,
@@ -23,6 +23,7 @@
     ExpandCollapse,
     getCurrentResolvedLocation,
     getPlatformColorDef,
+    Icon,
     IconAdd,
     Label,
     navigate,
@@ -30,6 +31,7 @@
     themeStore,
     tooltip
   } from '@hcengineering/ui'
+  import view from '@hcengineering/view'
   import { permissionsStore } from '@hcengineering/contact-resources'
   import { canLockSection, canUnlockSection } from '../utils'
   import CardAttributes from './CardAttributes.svelte'
@@ -58,6 +60,8 @@
   }
 
   $: color = getPlatformColorDef(tag.background ?? 0, $themeStore.dark).color
+  $: tagIcon = tag.icon === view.ids.IconWithEmoji ? IconWithEmoji : (tag.icon ?? cardPlugin.icon.Tag)
+  $: tagIconProps = tag.icon === view.ids.IconWithEmoji ? { icon: tag.color, size: 'small' } : {}
 
   $: isEditable = h.hasMixin(tag, setting.mixin.Editable) && h.as(tag, setting.mixin.Editable).value
 
@@ -73,24 +77,35 @@
   }
 </script>
 
-<div class="header flex flex-gap-2">
+<div
+  class="header flex flex-gap-2 items-center w-full mt-2 mb-3 border-radius-1"
+  class:dark={$themeStore.dark}
+  style="background: {color + '1f'}"
+>
   <div
-    class="label flex flex-gap-2"
-    style="background: {color + '33'}; border-color: {color}"
+    class="label flex flex-gap-2 flex-grow min-w-0 items-center cursor-pointer text-normal font-medium overflow-hidden"
     use:tooltip={{ label }}
     on:click={isCollapsed ? expand : collapse}
   >
+    <Icon icon={tagIcon} iconProps={tagIconProps} size="small" />
     <span class="overflow-label">
       <Label {label} />
     </span>
-    <Chevron expanded={!isCollapsed} outline fill={'var(--content-color'} />
+    <span class="chevron-wrap flex items-center">
+      <Chevron
+        expanded={!isCollapsed}
+        size="small"
+        outline
+        fill={$themeStore.dark ? 'var(--theme-caption-color)' : '#1f2430'}
+      />
+    </span>
   </div>
-  <div class="btns">
+  <div class="btns flex flex-nowrap items-center flex-gap-1 ml-auto">
     {#if (isLocked && canUnlock) || (!isLocked && canLock)}
       <div class="lock-btn">
         <Button
           icon={isLocked ? Lock : Unlock}
-          kind={'link'}
+          kind={'ghost'}
           disabled={readonly}
           size={'medium'}
           showTooltip={{ label: isLocked ? card.string.UnLockSection : card.string.LockSection }}
@@ -101,7 +116,7 @@
     {#if hasAccountRole(getCurrentAccount(), AccountRole.Maintainer) && isEditable}
       <Button
         icon={IconAdd}
-        kind={'link'}
+        kind={'ghost'}
         size={'medium'}
         showTooltip={{ label: setting.string.AddAttribute }}
         on:click={() => {
@@ -110,7 +125,7 @@
       />
       <Button
         icon={setting.icon.Setting}
-        kind={'link'}
+        kind={'ghost'}
         size={'medium'}
         showTooltip={{ label: setting.string.Setting }}
         on:click={(ev) => {
@@ -133,36 +148,29 @@
 </ExpandCollapse>
 
 <style lang="scss">
-  .label {
-    cursor: pointer;
-    padding: 0.25rem 1rem;
-    width: fit-content;
-    font-size: 1.25rem;
-    align-items: center;
-    font-weight: 500;
-    border: 1px solid;
-    border-radius: 6rem;
-    color: var(--theme-caption-color);
-    height: 2rem;
-    overflow: hidden;
-  }
-
   .header {
-    width: fit-content;
-    align-items: center;
-    margin-top: 0.5rem;
-    margin-bottom: 1rem;
-    max-width: 100%;
+    padding: 3px 8px;
 
-    &:hover {
+    .label {
+      color: #1f2430;
+    }
+
+    &.dark .label {
+      color: var(--theme-caption-color);
+    }
+
+    .chevron-wrap {
+      opacity: 0.75;
+    }
+
+    &:hover,
+    &:focus-within {
       .btns {
         visibility: visible;
       }
     }
 
     .btns {
-      display: flex;
-      align-items: center;
       visibility: hidden;
 
       .lock-btn {
@@ -172,6 +180,12 @@
           opacity: 1;
         }
       }
+    }
+  }
+
+  @media (hover: none) {
+    .header .btns {
+      visibility: visible;
     }
   }
 </style>

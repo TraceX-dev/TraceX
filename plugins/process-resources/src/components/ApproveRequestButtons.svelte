@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2026 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -42,9 +43,9 @@
   }
 </script>
 
+<Button label={process.string.Reject} kind="negative" on:click={(ev) => changeApprovalRequestState(ev, true)} />
 <Button
   label={todo.actionType === 'review' ? process.string.Review : process.string.Approve}
   kind="positive"
   on:click={(ev) => changeApprovalRequestState(ev, false)}
 />
-<Button label={process.string.Reject} kind="negative" on:click={(ev) => changeApprovalRequestState(ev, true)} />
