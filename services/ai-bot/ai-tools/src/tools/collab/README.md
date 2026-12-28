@@ -84,6 +84,27 @@ Always call `collab_read` immediately before deletion, inspect the complete subt
 
 The hash covers attributes, marks and nested content. A change after the read causes `STALE_REFERENCE`; read again before deciding on a new deletion. Never automatically retry a write after an uncertain timeout or connection failure. Read the current state first.
 
+## Insert a mention
+
+Insert a real mention into an editable textblock with `insert_mention`. Pass the textblock handle, a content offset, and only the target `id` and `class` resolved from workspace objects such as `object_lookup`:
+
+```json
+{
+  "workspace": "<workspace ID>",
+  "docName": "<returned docName>",
+  "ops": [
+    {
+      "op": "insert_mention",
+      "ref": "<textblock ref>",
+      "offset": 7,
+      "mention": { "id": "<person or organization ID>", "class": "<class ID>" }
+    }
+  ]
+}
+```
+
+The offset is zero-based within the textblock content: each text character and each embedded inline node counts as one. Targets must be accessible `Person`, `Employee`, or `Organization` objects. The server resolves and fills the canonical label; any supplied `label` is ignored. `@here`, `@everyone`, other target classes, and unavailable targets reject the entire batch without applying any operation.
+
 ## Common errors
 
 Collab tool-execution failures use the MCP error channel (`isError: true`) with the same JSON shape:

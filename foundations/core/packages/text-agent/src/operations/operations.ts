@@ -24,6 +24,7 @@ import { AgentOperationFailure, attributeReadonly, own, parseAgentNode } from '.
 import { AgentTextMatch, findAgentText } from './text'
 import type {
   AgentError,
+  AgentMentionReference,
   AgentOperation,
   AgentOperationResult,
   AgentPolicy,
@@ -64,11 +65,32 @@ interface ResolvedTarget {
   node: PMNode
 }
 
+function validMentionReference (mention: unknown): mention is AgentMentionReference {
+  if (typeof mention !== 'object' || mention === null) return false
+  return (
+    typeof Reflect.get(mention, 'id') === 'string' &&
+    typeof Reflect.get(mention, 'objectclass') === 'string' &&
+    typeof Reflect.get(mention, 'label') === 'string'
+  )
+}
+
 function validateOperation (op: AgentOperation): void {
   const invalid = (): never => {
     throw new AgentOperationFailure('INVALID_OPERATION', 'Malformed or unsupported operation.')
   }
   if (typeof op !== 'object' || op === null) invalid()
+  if (op.op === 'insert_mention') {
+    if (
+      typeof op.ref !== 'string' ||
+      op.ref.length === 0 ||
+      !Number.isSafeInteger(op.offset) ||
+      op.offset < 0 ||
+      !validMentionReference(op.mention)
+    ) {
+      invalid()
+    }
+    return
+  }
   if (op.op === 'insert_node') {
     if (
       typeof op.at !== 'object' ||
@@ -215,6 +237,48 @@ function assertAttributeEditable (ctx: OperationContext, type: NodeType, name: s
   }
 }
 
+function createMentionNode (awareness: Awareness, policy: AgentPolicy, mention: AgentMentionReference): PMNode {
+  const referenceType = own(awareness.schema.nodes, 'reference')
+  if (referenceType === undefined) {
+    throw new AgentOperationFailure('UNSUPPORTED_SCHEMA', 'The shared schema has no reference node.')
+  }
+  if (own(policy.nodes, referenceType.name)?.insertable !== true) {
+    throw new AgentOperationFailure('FORBIDDEN', 'Insertion of reference is not enabled.')
+  }
+  const attrs = referenceType.spec.attrs ?? {}
+  if (!Object.hasOwn(attrs, 'id') || !Object.hasOwn(attrs, 'objectclass') || !Object.hasOwn(attrs, 'label')) {
+    throw new AgentOperationFailure('UNSUPPORTED_SCHEMA', 'The reference node has no mention attributes.')
+  }
+  if (mention.id.trim() === '' || mention.objectclass.trim() === '' || mention.label.trim() === '') {
+    throw new AgentOperationFailure('INVALID_OPERATION', 'Mention target and label must be nonempty.')
+  }
+  const node = referenceType.create({
+    id: mention.id,
+    objectclass: mention.objectclass,
+    label: mention.label
+  })
+  assertInsertable(node, policy)
+  return node
+}
+
+function insertMention (ctx: OperationContext, op: Extract<AgentOperation, { op: 'insert_mention' }>): AgentTarget {
+  const { target, node } = resolveTarget(ctx, op.ref)
+  if (!node.isTextblock || own(ctx.policy.nodes, node.type.name)?.textEditable !== true) {
+    throw new AgentOperationFailure('FORBIDDEN', `Mention insertion in ${node.type.name} is not enabled.`)
+  }
+  if (op.offset > node.content.size) {
+    throw new AgentOperationFailure('POSITION_INVALID', 'Mention offset is outside the target content.')
+  }
+  const mention = createMentionNode(ctx.awareness, ctx.policy, op.mention)
+  const position = target.from + 1 + op.offset
+  const $position = ctx.tr.doc.resolve(position)
+  if (!$position.parent.canReplaceWith($position.index(), $position.index(), mention.type)) {
+    throw new AgentOperationFailure('POSITION_INVALID', `Cannot insert ${mention.type.name} at this position.`)
+  }
+  exactReplace(ctx.tr, position, position, Fragment.from(mention))
+  return target
+}
+
 function insertNode (ctx: OperationContext, op: Extract<AgentOperation, { op: 'insert_node' }>): AgentTarget {
   const { awareness, tr, policy, targets } = ctx
   canonicalAgentJSON(op.node)
@@ -316,6 +380,8 @@ function assertNever (_op: never): never {
 
 function applyOne (ctx: OperationContext, op: AgentOperation): AgentTarget {
   switch (op.op) {
+    case 'insert_mention':
+      return insertMention(ctx, op)
     case 'insert_node':
       return insertNode(ctx, op)
     case 'delete_node':

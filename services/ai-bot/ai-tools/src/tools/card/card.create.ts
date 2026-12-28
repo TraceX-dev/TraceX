@@ -39,7 +39,7 @@ import {
   isCreatableCardType,
   isSystemAttribute
 } from './utils'
-import { AttributeUpdateSchema, cardAttributeValueInstructions, createCardContentRef } from '../shared'
+import { AttributeUpdateSchema, MentionError, cardAttributeValueInstructions, createCardContentRef } from '../shared'
 import { type AttributeUpdate } from '../shared/attribute.update'
 import { prepareCardAttributes } from './attribute-values'
 
@@ -58,7 +58,11 @@ export const CreateCardInputSchema = Type.Object(
     ),
     content: Type.Optional(
       Type.String({
-        description: 'Initial card collaborative content as HTML.'
+        description:
+          'Initial card collaborative content as HTML. Create a mention with ' +
+          '<span data-type="reference" data-id="..." data-objectclass="..."></span> targeting an accessible ' +
+          'Person, Employee, or Organization; the server resolves and fills the label. @here, @everyone, ' +
+          'and other target classes are rejected.'
       })
     ),
     parentId: Type.Optional(
@@ -252,7 +256,8 @@ export const cardCreateTool = createTool({
     const cardId = generateId<Card>()
     try {
       dataWithDefaults.content = await createCardContentRef(toolCtx, masterTagId, cardId, args.content)
-    } catch {
+    } catch (error: unknown) {
+      if (error instanceof MentionError) return toolFail(error.message, error.code)
       return toolFail('Could not create card collaborative content', 'collaborative_content_failed')
     }
 

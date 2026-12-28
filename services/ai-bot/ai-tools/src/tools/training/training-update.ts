@@ -31,7 +31,12 @@ export const InputSchema = Type.Object(
     }),
     title: Type.Optional(Type.String({ minLength: 1 })),
     descriptionHtml: Type.Optional(
-      Type.String({ description: 'Training description as HTML; omitted keeps the current description.' })
+      Type.String({
+        description:
+          'Training description as HTML; omitted keeps the current description. Create a mention with ' +
+          '<span data-type="reference" data-id="..." data-objectclass="..."></span> targeting an accessible ' +
+          'Person, Employee, or Organization; the server resolves and fills the label.'
+      })
     ),
     passingScore: Type.Optional(
       Type.Number({
@@ -64,7 +69,8 @@ export const trainingUpdateTool = createTool({
     const tx = beginWrite(ctx, doc, args.expectedModifiedOn)
     const id = await updateTraining(tx, access, doc, {
       title: args.title,
-      description: args.descriptionHtml === undefined ? undefined : htmlToCollaborativeMarkup(args.descriptionHtml),
+      description:
+        args.descriptionHtml === undefined ? undefined : await htmlToCollaborativeMarkup(ctx, args.descriptionHtml),
       passingScore: args.passingScore
     })
     await commit(tx)

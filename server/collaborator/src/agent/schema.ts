@@ -272,6 +272,44 @@ export const ExpectSchema = Type.Object(
   }
 )
 
+export const MentionTargetSchema = Type.Object(
+  {
+    id: Type.String({
+      minLength: 1,
+      description: 'Stable identifier of an existing Person, Employee, or Organization visible to the caller.'
+    }),
+    class: Type.String({
+      minLength: 1,
+      description:
+        'Class or Employee mixin of the mention target. Only Person, Employee, and Organization targets are allowed.'
+    })
+  },
+  {
+    additionalProperties: false,
+    description: 'Mention target identified by ID and class. The server resolves the displayed label.'
+  }
+)
+
+export const InsertMentionOpSchema = Type.Object(
+  {
+    op: Type.Literal('insert_mention', { description: 'Insert one inline mention into a textblock.' }),
+    ref: NodeRefSchema,
+    offset: Type.Integer({
+      minimum: 0,
+      description:
+        'Zero-based content offset in the target textblock. Text characters and embedded inline nodes ' +
+        'each count as one.'
+    }),
+    mention: MentionTargetSchema
+  },
+  {
+    additionalProperties: false,
+    description:
+      'Insert a real mention reference at an offset inside an editable textblock. The server resolves ' +
+      'and validates the target and fills its canonical label. Invalid targets reject the whole batch.'
+  }
+)
+
 export const InsertNodeOpSchema = Type.Object(
   {
     op: Type.Literal('insert_node', { description: 'Insert a new non-text node.' }),
@@ -406,6 +444,7 @@ export const RemoveMarkOpSchema = Type.Object(
 
 export const OpSchema = Type.Union(
   [
+    InsertMentionOpSchema,
     InsertNodeOpSchema,
     UpdateAttrsOpSchema,
     ReplaceTextOpSchema,

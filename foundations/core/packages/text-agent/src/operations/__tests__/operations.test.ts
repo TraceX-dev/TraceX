@@ -63,7 +63,11 @@ const awareness = new Awareness([
     inline: true,
     atom: true,
     addAttributes () {
-      return { id: { default: undefined, isRequired: true } }
+      return {
+        id: { default: null, validate: 'string|null' },
+        objectclass: { default: null, validate: 'string|null' },
+        label: { default: null, validate: 'string|null' }
+      }
     }
   }),
   Mark.create({ name: 'bold' }),
@@ -592,6 +596,77 @@ describe('deletion preconditions and response finalization', () => {
     )
     expect(result.results[0]).not.toHaveProperty('ref')
     expect(() => finalizeAgentOperations(result, indexAgentDocument(input.doc, scope, references))).toThrow('differs')
+  })
+})
+
+describe('mentions', () => {
+  const mention = { id: 'person-1', objectclass: 'contact:class:Person', label: 'Alice Example' }
+
+  it('inserts a reference at a textblock content offset without changing existing text', () => {
+    const input = state(paragraph('Hello world'))
+    const ref = refAt(input.doc)
+    const result = success(
+      prepareAgentOperations(input, [{ op: 'insert_mention', ref, offset: 5, mention }], scope, policy)
+    )
+    expect(result.transaction.doc.firstChild?.toJSON()).toMatchObject({
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'Hello' },
+        { type: 'reference', attrs: mention },
+        { type: 'text', text: ' world' }
+      ]
+    })
+  })
+
+  it('inserts into an empty textblock and distinguishes offsets around existing inline nodes', () => {
+    const existing = schema.nodes.reference.create(mention)
+    const input = state(paragraph(''), schema.nodes.paragraph.create(null, [existing, schema.text('tail')]))
+    const [emptyRef, refWithMention] = [refAt(input.doc, '0'), refAt(input.doc, '1')]
+    const second = { id: 'person-2', objectclass: 'contact:class:Person', label: 'Bob Example' }
+    const result = success(
+      prepareAgentOperations(
+        input,
+        [
+          { op: 'insert_mention', ref: emptyRef, offset: 0, mention },
+          { op: 'insert_mention', ref: refWithMention, offset: 1, mention: second }
+        ],
+        scope,
+        policy
+      )
+    )
+    expect(result.transaction.doc.childCount).toBe(2)
+    expect(result.transaction.doc.child(0).toJSON().content).toEqual([{ type: 'reference', attrs: mention }])
+    expect(result.transaction.doc.child(1).toJSON()).toMatchObject({
+      type: 'paragraph',
+      content: [
+        { type: 'reference', attrs: { id: mention.id } },
+        { type: 'reference', attrs: { id: second.id } },
+        { type: 'text', text: 'tail' }
+      ]
+    })
+  })
+
+  it('rejects invalid offsets, non-textblock targets and malformed mentions', () => {
+    const input = state(paragraph('Hello'), schema.nodes.blockquote.create(null, [paragraph('Nested')]))
+    const textRef = refAt(input.doc, '0')
+    const quoteRef = refAt(input.doc, '1')
+    expect(
+      prepareAgentOperations(input, [{ op: 'insert_mention', ref: textRef, offset: 6, mention }], scope, policy)
+    ).toMatchObject({ ok: false, error: { code: 'POSITION_INVALID' } })
+    expect(
+      prepareAgentOperations(input, [{ op: 'insert_mention', ref: quoteRef, offset: 0, mention }], scope, policy)
+    ).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
+    expect(
+      prepareAgentOperations(input, [{ op: 'insert_mention', ref: textRef, offset: -1, mention }], scope, policy)
+    ).toMatchObject({ ok: false, error: { code: 'INVALID_OPERATION' } })
+    expect(
+      prepareAgentOperations(
+        input,
+        [{ op: 'insert_mention', ref: textRef, offset: 0, mention: { ...mention, label: '   ' } }],
+        scope,
+        policy
+      )
+    ).toMatchObject({ ok: false, error: { code: 'INVALID_OPERATION' } })
   })
 })
 

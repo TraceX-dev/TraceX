@@ -122,13 +122,13 @@ function getAttrs (el: HTMLSpanElement): Attrs | false {
   const objectclass = el.dataset.objectclass?.trim()
   const fixed = el.getAttribute('data-fixed') === 'true'
 
-  if (id == null || label == null || objectclass == null) {
+  if (id == null || objectclass == null) {
     return false
   }
 
   return {
     id,
-    label,
+    label: label ?? '',
     objectclass,
     fixed: fixed || null
   }

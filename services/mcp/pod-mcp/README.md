@@ -114,7 +114,7 @@ In `card_master_tag_details`, the attributes are ordered by field rank. The `man
 
 For Select fields, send the exact stored option from `type.values`. For Reference fields, pass the object ID. To resolve a name, call `object_lookup` with `classId` from `type.referenceOf.id` and the requested `name`. Use the returned ID when `nameMatch` is `unique`, and ask the user to clarify when it is `none` or `ambiguous`. `card_create` and `card_update` return `invalid_attribute_value` with the field key and reason in `error.details` when the value fails validation.
 
-`card_get`, `card_create`, and `card_update` support top-level collaborative card content as HTML. `card_update` also supports `TypeCollaborativeDoc` attribute updates through the collaborator service.
+`card_get`, `card_create`, and `card_update` support top-level collaborative card content as HTML. `card_update` also supports `TypeCollaborativeDoc` attribute updates through the collaborator service. HTML card content supports real mentions through `<span data-type="reference" data-id="<id>" data-objectclass="<class>"></span>` targeting an accessible `Person`, `Employee`, or `Organization`; the server resolves and fills the label, while `@here`, `@everyone`, other target classes, and unavailable targets reject the update.
 
 `card_change_type` takes `workspace`, `cardId`, and the target `masterTagId`. It uses the connected user's card update permissions and checks that the target type is enabled in the card's current space. It carries over compatible field values and applies defaults to missing fields in a single update that preserves the card ID and content. Use `previousMasterTagId` from the result to return to the original type, including a base type that is an ancestor of the current type. A repeat request for the current type returns `changed: false` without writing. Readonly cards and historical versions return `readonly_card`.
 
@@ -419,10 +419,13 @@ For example, read unread replies under a root message:
 Use the same target in `chat_send` with Markdown `content` or in `chat_mark_read`.
 The actual root class comes from tool results; do not infer it from a document title.
 
-Sending to archived chats is rejected. Native reference mentions become text, while plain
+Sending to archived chats is rejected. Real mentions use Markdown reference links
+`[label](ref://?_class=<class>&_id=<id>&label=<label>)` targeting an accessible `Person`,
+`Employee`, or `Organization`; the server validates the target, resolves and fills the canonical
+label, and rejects `@here`, `@everyone`, other target classes, and unavailable targets. Plain
 `@names` remain text. Sending has no idempotency guarantee: do not automatically retry an
-uncertain send. Message text search, conversation/participant management, editing/deletion,
-uploads and addressed mentions are outside this version.
+uncertain send. Message text search, conversation/participant management, editing/deletion and
+uploads are outside this version.
 
 Attachments include ids, blob ids, names, sizes and MIME types, plus storage-provided HTTP(S)
 URLs when available. URLs may expire or require authorization; metadata remains available
