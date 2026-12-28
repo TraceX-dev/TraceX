@@ -22,6 +22,7 @@ export type {
   AgentScope,
   AgentReferenceSource,
   AgentPosition,
+  AgentMentionReference,
   AgentOperation,
   AgentErrorCode,
   AgentError,

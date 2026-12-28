@@ -373,6 +373,20 @@ describe('htmlToJSON', () => {
     }
     expect(htmlToJSON(html)).toEqual(node)
   })
+
+  it('parses a reference span without a supplied label', () => {
+    const html =
+      '<p><span data-type="reference" data-id="person-1" data-objectclass="contact:class:Person">@Label</span></p>'
+    const node = htmlToJSON(html)
+    expect(node.content?.[0]?.content?.[0]).toMatchObject({
+      type: 'reference',
+      attrs: {
+        id: 'person-1',
+        objectclass: 'contact:class:Person',
+        label: ''
+      }
+    })
+  })
 })
 
 describe('jsonToHTML', () => {

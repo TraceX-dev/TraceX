@@ -31,6 +31,7 @@ import {
 } from '@hcengineering/text-agent'
 import type {
   AgentIndex,
+  AgentMentionReference,
   AgentNodeEntry,
   AgentOperation as NativeOperation,
   AgentPolicy,
@@ -58,8 +59,20 @@ interface DocumentSnapshot {
   initial: ReturnType<typeof initProseMirrorDoc>
 }
 
-function nativeOperation (op: AgentOperation): NativeOperation {
-  return op.op === 'delete_node' ? { op: op.op, ref: op.ref, expectedFingerprint: op.expect.hash } : op
+function nativeOperation (
+  op: AgentOperation,
+  opIndex: number,
+  mentions: ReadonlyMap<number, AgentMentionReference>
+): NativeOperation {
+  if (op.op === 'delete_node') return { op: op.op, ref: op.ref, expectedFingerprint: op.expect.hash }
+  if (op.op === 'insert_mention') {
+    const mention = mentions.get(opIndex)
+    if (mention === undefined) {
+      throw new AgentOperationFailure('INVALID_OPERATION', 'Mention target was not resolved.')
+    }
+    return { op: op.op, ref: op.ref, offset: op.offset, mention }
+  }
+  return op
 }
 
 function nameDistance (left: string, right: string): number {
@@ -222,14 +235,22 @@ export class AgentEditor {
   }
 
   /** Stage and commit synchronously so a conversion failure cannot partially modify the live document. */
-  apply (document: Doc, docName: string, ops: AgentOperation[], origin: unknown): ApplyAgentOpsResponse {
+  apply (
+    document: Doc,
+    docName: string,
+    ops: AgentOperation[],
+    origin: unknown,
+    mentions: ReadonlyMap<number, AgentMentionReference> = new Map()
+  ): ApplyAgentOpsResponse {
     let opIndex = 0
     let committing = false
     try {
       if (ops.length === 0) throw new AgentOperationFailure('INVALID_OPERATION', 'At least one operation is required.')
       if (ops.length > 100) throw new AgentOperationFailure('TOO_MANY_OPS', 'At most 100 operations per batch.')
       const native: NativeOperation[] = []
-      for (opIndex = 0; opIndex < ops.length; opIndex++) native.push(nativeOperation(ops[opIndex]))
+      for (opIndex = 0; opIndex < ops.length; opIndex++) {
+        native.push(nativeOperation(ops[opIndex], opIndex, mentions))
+      }
       const current = this.capture(document, docName)
       const prepared = prepareAgentOperations(
         this.awareness,

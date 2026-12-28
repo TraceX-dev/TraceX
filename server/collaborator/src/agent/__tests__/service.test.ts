@@ -16,7 +16,18 @@
 import { Hocuspocus } from '@hocuspocus/server'
 import { Doc, applyUpdate, encodeStateAsUpdate } from 'yjs'
 import { prosemirrorToYXmlFragment } from '@tiptap/y-tiptap'
-import type { CollaborativeDoc, WorkspaceUuid, WorkspaceDataId } from '@hcengineering/core'
+import contact, { type Person } from '@hcengineering/contact'
+import {
+  type Class,
+  type CollaborativeDoc,
+  type Doc as CoreDoc,
+  type DocumentQuery,
+  type Hierarchy,
+  type Ref,
+  type TxOperations,
+  type WorkspaceDataId,
+  type WorkspaceUuid
+} from '@hcengineering/core'
 import { AgentService } from '../service'
 import { AgentApiFailure } from '../errors'
 import type { AgentActor } from '../access'
@@ -152,6 +163,77 @@ it('closes the direct connection after a failed read or batch and does not persi
     ).toMatchObject({ ok: false, error: { opIndex: 1, outcome: 'not_applied', retryable: false } })
     expect(stored.get(docName)).toEqual(before)
     expect(hocuspocus.getConnectionsCount()).toBe(0)
+  } finally {
+    await close(hocuspocus)
+  }
+})
+
+it('resolves mention targets before committing and reports invalid mentions as batch failures', async () => {
+  const { service, hocuspocus } = fixture()
+  const person: Partial<Person> = {
+    _id: 'person-1' as Ref<Person>,
+    _class: contact.class.Person,
+    name: 'Example,Alice'
+  }
+  const hierarchy: Partial<Hierarchy> = {
+    isDerived: (child, parent) => child === parent,
+    hasMixin: (doc, mixin) => Reflect.get(doc, mixin) !== undefined
+  }
+  const findOne = jest.fn(async (classId: Ref<Class<CoreDoc>>, query: DocumentQuery<CoreDoc>) =>
+    classId === contact.class.Person && query._id === person._id ? person : undefined
+  )
+  const client: Partial<TxOperations> = {
+    getHierarchy: () => hierarchy as Hierarchy,
+    findOne: findOne as unknown as TxOperations['findOne'],
+    close: jest.fn(async () => {})
+  }
+  const mentionActor: AgentActor = {
+    ...actor,
+    readClientFactory: async () => client as TxOperations
+  }
+  try {
+    const paragraph = (await service.outline(actor, { document: target })).rows[0].ref
+    const result = await service.apply(mentionActor, {
+      document: target,
+      ops: [
+        {
+          op: 'insert_mention',
+          ref: paragraph,
+          offset: 5,
+          mention: { id: 'person-1', class: contact.class.Person }
+        }
+      ]
+    })
+    expect(result).toMatchObject({ ok: true, results: [{ opIndex: 0, ref: paragraph }] })
+    expect((await service.read(mentionActor, { document: target, ref: paragraph })).node.content).toEqual([
+      { type: 'text', text: 'Hello' },
+      {
+        type: 'reference',
+        attrs: {
+          id: 'person-1',
+          objectclass: contact.class.Person,
+          label: 'Alice Example',
+          fixed: null
+        }
+      },
+      { type: 'text', text: ' world' }
+    ])
+
+    const failed = await service.apply(mentionActor, {
+      document: target,
+      ops: [
+        {
+          op: 'insert_mention',
+          ref: paragraph,
+          offset: 0,
+          mention: { id: 'missing', class: contact.class.Person }
+        }
+      ]
+    })
+    expect(failed).toMatchObject({
+      ok: false,
+      error: { opIndex: 0, code: 'FORBIDDEN', outcome: 'not_applied', retryable: false }
+    })
   } finally {
     await close(hocuspocus)
   }

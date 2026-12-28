@@ -26,9 +26,9 @@ import {
   type QuerySelector,
   type Ref
 } from '@hcengineering/core'
-import { jsonToMarkup, markupToJSON, MarkupNodeType, type MarkupNode } from '@hcengineering/text-core'
+import { jsonToMarkup, markupToJSON } from '@hcengineering/text-core'
 import { markdownToMarkup, markupToMarkdown } from '@hcengineering/text-markdown'
-import { buildClassSummary } from '../shared'
+import { buildClassSummary, resolveMarkupMentions } from '../shared'
 import { ChatToolError, type ResolvedChat, type ResolvedStream } from './chats'
 import { withIdBoundary } from './discovery'
 import type { ChatMessageOutput } from './schemas'
@@ -213,16 +213,7 @@ async function attachmentUrl (ctx: PlatformContext, blobId: string): Promise<str
   }
 }
 
-export function messageMarkup (content: string): Markup {
+export async function messageMarkup (ctx: PlatformContext, content: string): Promise<Markup> {
   const parsed = markdownToMarkup(content)
-  return jsonToMarkup(withoutReferences(parsed))
-}
-
-function withoutReferences (node: MarkupNode): MarkupNode {
-  if (node.type === MarkupNodeType.reference) {
-    const text: MarkupNode = { type: MarkupNodeType.text, text: String(node.attrs?.label ?? '') }
-    return text
-  }
-  const result: MarkupNode = { ...node, content: node.content?.map(withoutReferences) }
-  return result
+  return jsonToMarkup(await resolveMarkupMentions(ctx, parsed))
 }

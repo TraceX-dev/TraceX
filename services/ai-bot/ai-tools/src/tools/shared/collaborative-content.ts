@@ -9,12 +9,16 @@
 import { type PlatformContext } from '@hcengineering/ai-core'
 import { type Card, type MasterTag } from '@hcengineering/card'
 import { makeCollabId, makeDocCollabId, type Markup, type MarkupBlobRef, type Ref } from '@hcengineering/core'
-import { htmlToMarkup, isEmptyMarkup, jsonToHTML, markupToJSON } from '@hcengineering/text'
+import { htmlToMarkup, isEmptyMarkup, jsonToHTML, jsonToMarkup, markupToJSON } from '@hcengineering/text'
+import { hasMarkupReferences, resolveMarkupMentions } from './mentions'
 
 const CONTENT_ATTR = 'content'
 
-export function htmlToCollaborativeMarkup (html: string): Markup {
-  return htmlToMarkup(html)
+export async function htmlToCollaborativeMarkup (toolCtx: PlatformContext, html: string): Promise<Markup> {
+  const raw = htmlToMarkup(html)
+  const parsed = markupToJSON(raw)
+  if (!hasMarkupReferences(parsed)) return raw
+  return jsonToMarkup(await resolveMarkupMentions(toolCtx, parsed))
 }
 
 export function collaborativeMarkupToHtml (markup: Markup): string {
@@ -44,7 +48,7 @@ export async function createCardContentRef (
     return '' as MarkupBlobRef
   }
 
-  const markup = htmlToCollaborativeMarkup(html)
+  const markup = await htmlToCollaborativeMarkup(toolCtx, html)
   if (isEmptyMarkup(markup)) {
     return '' as MarkupBlobRef
   }
@@ -57,7 +61,7 @@ export async function updateCardContentHtml (
   doc: Card,
   html: string
 ): Promise<MarkupBlobRef | undefined> {
-  const markup = htmlToCollaborativeMarkup(html)
+  const markup = await htmlToCollaborativeMarkup(toolCtx, html)
   const collabId = makeDocCollabId(doc, CONTENT_ATTR)
 
   if (isEmptyMarkupRef(doc.content)) {
