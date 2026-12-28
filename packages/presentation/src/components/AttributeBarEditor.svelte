@@ -102,7 +102,7 @@
             {/if}
           </span>
         </div>
-      {:else}
+      {:else if withIcon}
         <div class="flex items-center flex-gap-2 min-w-0">
           <span class="flex flex-no-shrink items-center justify-center square-4" />
           <span class="flex items-center min-w-0">
@@ -112,6 +112,11 @@
             {/if}
           </span>
         </div>
+      {:else}
+        <Label label={attribute.label} />
+        {#if attribute.required}
+          <span class="required-asterisk">*</span>
+        {/if}
       {/if}
     </span>
     <div class="flex flex-grow min-w-0">

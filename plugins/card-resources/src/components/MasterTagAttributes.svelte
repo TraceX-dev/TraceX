@@ -131,16 +131,16 @@
 </ExpandCollapse>
 
 <style lang="scss">
-  .label {
-    color: #1f2430;
-  }
-
-  .dark .label {
-    color: var(--theme-caption-color);
-  }
-
   .header {
     padding: 3px 8px;
+
+    .label {
+      color: #1f2430;
+    }
+
+    &.dark .label {
+      color: var(--theme-caption-color);
+    }
 
     &:hover,
     &:focus-within {
