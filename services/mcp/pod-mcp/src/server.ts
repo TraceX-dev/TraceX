@@ -92,6 +92,8 @@ For live card processes, use process_card_actions to read active execution summa
 
 Training tools use the training_ prefix and cover author/organizer workflows only: creating and editing training drafts, managing assessment questions, publishing revisions, assigning trainees, reminders and results. Trainee attempts, answers and submissions are not exposed. Reload the current modifiedOn and question versions before mutations and pass expected versions; do not blindly retry writes after an uncertain result. Confirm user intent before publishing, deleting, cancelling assignments, changing recipients or sending reminders. Assignment listing uses ViewSomeoneElsesSentRequest; results and attempts use ViewSomeoneElsesTraineesResults.
 
+Create real mentions only through supported inputs: collab_apply insert_mention with a textblock handle, content offset and target {id, class}; chat_send Markdown ref:// links; or card and training HTML reference spans with data-id and data-objectclass. Targets must be accessible Person, Employee, or Organization documents; the server resolves and overwrites the label, so do not rely on a supplied label. @here, @everyone, other target classes, and unavailable targets are rejected and fail the entire write.
+
 Prefer narrow queries, practical limits and structuredContent. Reuse retrieved guidance and contracts during the task instead of repeatedly loading whole documents or unchanged YAML. Correct invalid arguments from tool diagnostics.`
 
 type ToolDefinition = (typeof tools)[number]

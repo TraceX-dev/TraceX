@@ -28,7 +28,11 @@ export const ChatSendInputSchema = Type.Object(
     target: ChatTargetSchema,
     content: Type.String({
       minLength: 1,
-      description: 'Message as Markdown.'
+      description:
+        'Message as Markdown. Create a mention with ' +
+        '[label](ref://?_class=<class>&_id=<id>&label=<label>) targeting an accessible Person, Employee, ' +
+        'or Organization; the server resolves and fills the label. @here, @everyone, and other target ' +
+        'classes are rejected.'
     })
   },
   { additionalProperties: false }
@@ -54,7 +58,7 @@ export const chatSendTool = createTool({
     if (chat.archived) {
       return toolFail('Cannot send to an archived chat.', 'chat_archived')
     }
-    const message = messageMarkup(args.content)
+    const message = await messageMarkup(ctx, args.content)
     if (isEmptyMarkup(message)) {
       return toolFail('Message content must not be empty.', 'empty_message')
     }

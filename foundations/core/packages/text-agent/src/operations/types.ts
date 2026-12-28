@@ -63,7 +63,14 @@ export interface AgentPosition {
   where: 'before' | 'after' | 'start' | 'end'
 }
 
+export interface AgentMentionReference {
+  id: string
+  objectclass: string
+  label: string
+}
+
 export type AgentOperation =
+  | { op: 'insert_mention', ref: string, offset: number, mention: AgentMentionReference }
   | { op: 'insert_node', at: AgentPosition, node: AgentNodeJSON }
   | { op: 'update_attrs', ref: string, attrs: Record<string, unknown> }
   | { op: 'delete_node', ref: string, expectedFingerprint: string }

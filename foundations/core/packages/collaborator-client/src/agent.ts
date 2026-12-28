@@ -134,7 +134,13 @@ export interface AgentPosition {
   where: 'before' | 'after' | 'start' | 'end'
 }
 
+export interface AgentMention {
+  id: string
+  class: string
+}
+
 export type AgentOperation =
+  | { op: 'insert_mention', ref: string, offset: number, mention: AgentMention }
   | { op: 'insert_node', at: AgentPosition, node: AgentNodeJSON }
   | { op: 'update_attrs', ref: string, attrs: Record<string, unknown> }
   | { op: 'replace_text', ref: string, search: string, replace: string, all?: boolean }

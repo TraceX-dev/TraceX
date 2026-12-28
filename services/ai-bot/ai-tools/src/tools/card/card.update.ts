@@ -25,7 +25,7 @@ import {
   cardSearchToolId,
   cardUpdateToolId
 } from './tool-ids'
-import { AttributeUpdateSchema, cardAttributeValueInstructions, updateCardContentHtml } from '../shared'
+import { AttributeUpdateSchema, MentionError, cardAttributeValueInstructions, updateCardContentHtml } from '../shared'
 import { prepareCardAttributes } from './attribute-values'
 
 const TagUpdateSchema = Type.Object(
@@ -57,7 +57,11 @@ export const UpdateCardInputSchema = Type.Object(
     ),
     content: Type.Optional(
       Type.String({
-        description: 'New card collaborative content as HTML.'
+        description:
+          'New card collaborative content as HTML. Create a mention with ' +
+          '<span data-type="reference" data-id="..." data-objectclass="..."></span> targeting an accessible ' +
+          'Person, Employee, or Organization; the server resolves and fills the label. @here, @everyone, ' +
+          'and other target classes are rejected.'
       })
     ),
     attributes: Type.Optional(
@@ -178,7 +182,8 @@ export const cardUpdateTool = createTool({
         if (contentRef !== undefined) {
           update.content = contentRef
         }
-      } catch {
+      } catch (error: unknown) {
+        if (error instanceof MentionError) return toolFail(error.message, error.code)
         return toolFail('Could not update card collaborative content', 'collaborative_content_failed')
       }
     }

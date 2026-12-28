@@ -29,11 +29,13 @@ import type {
   ReadAgentNodeRequest,
   ReadAgentNodeResponse
 } from '@hcengineering/collaborator-client'
+import type { AgentMentionReference } from '@hcengineering/text-agent'
 import type { Context } from '../context'
 import { AgentEditor } from './editor'
 import type { AgentActor } from './access'
 import { authorizeAgentDocument } from './access'
 import { AgentApiFailure } from './errors'
+import { MentionResolutionFailure, resolveMentionReferences } from './mentions'
 
 type AuthorizeDocument = (actor: AgentActor, docName: string, write: boolean) => Promise<Context>
 
@@ -54,21 +56,23 @@ export class AgentService {
     actor: AgentActor,
     target: CollaborativeDoc,
     write: boolean,
-    run: (document: Doc, origin: unknown, docName: string) => T
+    run: (document: Doc, origin: unknown, docName: string, mentions: ReadonlyMap<number, AgentMentionReference>) => T,
+    prepareMentions?: () => Promise<Map<number, AgentMentionReference>>
   ): Promise<T> {
     if (write && actor.readonly) throw new AgentApiFailure(403, 'forbidden', 'This account has read-only access.')
     const docName = encodeDocumentId(actor.workspace, target)
     const context = await this.authorize(actor, docName, write)
+    const mentions = prepareMentions !== undefined ? await prepareMentions() : new Map()
     const connection = await this.hocuspocus.openDirectConnection(docName, context)
     try {
       const document = connection.document
       if (document === null) {
         throw new AgentApiFailure(503, 'document_unavailable', 'The document connection is closed.')
       }
-      if (!write) return run(document, connection, docName)
+      if (!write) return run(document, connection, docName, mentions)
       let result: T | undefined
       await connection.transact((document) => {
-        result = run(document, connection, docName)
+        result = run(document, connection, docName, mentions)
       })
       if (result === undefined) {
         throw new AgentApiFailure(500, 'invalid_result', 'The operation did not return a result.')
@@ -98,8 +102,28 @@ export class AgentService {
   }
 
   async apply (actor: AgentActor, request: ApplyAgentOpsRequest): Promise<ApplyAgentOpsResponse> {
-    return await this.withDocument(actor, request.document, true, (document, origin, docName) =>
-      this.editor.apply(document, docName, request.ops, origin)
-    )
+    try {
+      return await this.withDocument(
+        actor,
+        request.document,
+        true,
+        (document, origin, docName, mentions) => this.editor.apply(document, docName, request.ops, origin, mentions),
+        async () => await resolveMentionReferences(actor, request.ops)
+      )
+    } catch (error: unknown) {
+      if (error instanceof MentionResolutionFailure) {
+        return {
+          ok: false,
+          error: {
+            opIndex: error.opIndex,
+            code: error.code,
+            message: error.message,
+            retryable: false,
+            outcome: 'not_applied'
+          }
+        }
+      }
+      throw error
+    }
   }
 }
