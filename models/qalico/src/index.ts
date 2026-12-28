@@ -33,7 +33,8 @@ export function createModel (builder: Builder): void {
     qalico.string.RegulatoryDocument,
     qalico.string.RegulatoryDocuments,
     undefined,
-    PaletteColorIndexes.Crocodile
+    PaletteColorIndexes.Crocodile,
+    ['date', 'applicable', 'externalLink', 'qalicoLink', 'owner', 'actionsNeeded']
   )
 
   builder.createDoc(core.class.Attribute, core.space.Model, {
