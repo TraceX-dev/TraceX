@@ -27,6 +27,7 @@
     Ref,
     Relation,
     SortingOrder,
+    SortingQuery,
     TxOperations,
     TypedSpace,
     WithLookup,
@@ -51,6 +52,7 @@
   import { showMenu } from '../actions'
   import { canChangeAttribute } from '../permissions'
   import view from '../plugin'
+  import { getTableSortKeys, sortAssociationRows } from '../table-sorting'
   import { ViewletContextStore, viewletContextStore } from '../viewletContextStore'
   import {
     buildConfigAssociation,
@@ -103,11 +105,11 @@
   let _sortKey = prefferedSorting
   let sortOrder = SortingOrder.Descending
   let userSorting = false
-  $: if (!userSorting && !viewOptions?.orderBy) {
+  $: if (!userSorting && !viewOptions?.orderBy?.[0]) {
     _sortKey = prefferedSorting
   }
 
-  $: if (viewOptions?.orderBy) {
+  $: if (viewOptions?.orderBy?.[0]) {
     _sortKey = viewOptions.orderBy[0]
     sortOrder = viewOptions.orderBy[1]
   }
@@ -130,51 +132,55 @@
 
   const dispatch = createEventDispatcher()
 
-  $: sortingFunction = (config.find((it) => typeof it !== 'string' && it.sortingKey === _sortKey) as BuildModelKey)
-    ?.sortingFunction
-
-  function getSort (sortKey: string | string[]) {
-    return Array.isArray(sortKey)
-      ? sortKey.reduce((acc: Record<string, SortingOrder>, val) => {
-          acc[val] = sortOrder
-          return acc
-        }, {})
-      : { ...(options?.sort ?? {}), [sortKey]: sortOrder }
-  }
-
   let resultOptions = options
   let resultQuery: DocumentQuery<Doc> = query
+
+  $: sortedAttribute = model?.find((attribute) => getTableSortKeys(attribute.sortingKey)[0] === _sortKey)
+  $: sortKeys = getTableSortKeys(
+    sortedAttribute?.sortingKey ?? (_sortKey.startsWith(`${assoc}.`) ? prefferedSorting : _sortKey)
+  )
+  $: associationSortKeys = sortKeys.some((key) => key.startsWith(`${assoc}.`)) ? sortKeys : []
+  $: sortingFunction = effectiveConfig.find(
+    (column): column is BuildModelKey => typeof column !== 'string' && column.key === sortedAttribute?.key
+  )?.sortingFunction
+  $: querySort = getSort(
+    associationSortKeys.length > 0 ? getTableSortKeys(prefferedSorting) : sortKeys,
+    associationSortKeys.length > 0 ? SortingOrder.Descending : sortOrder,
+    resultOptions?.sort
+  )
+  $: queryLimit = associationSortKeys.length > 0 ? undefined : (resultOptions?.limit ?? limit)
+
+  function getSort (keys: string[], order: SortingOrder, baseSort: SortingQuery<Doc> | undefined): SortingQuery<Doc> {
+    const sort: SortingQuery<Doc> = Object.fromEntries(keys.map((key) => [key, order]))
+    for (const [key, value] of Object.entries(baseSort ?? {})) {
+      if (!(key in sort)) sort[key] = value
+    }
+    return sort
+  }
 
   const update = reduceCalls(async function (
     _class: Ref<Class<Doc>>,
     query: DocumentQuery<Doc>,
-    sortKey: string | string[],
-    sortOrder: SortingOrder,
+    sort: SortingQuery<Doc>,
     lookup: Lookup<Doc>,
     associations: AssociationQuery[] | undefined,
-    limit: number,
+    limit: number | undefined,
     options: FindOptions<Doc> | undefined,
     viewOptionsConfig: ViewOptionModel[] | undefined,
     viewOptions: ViewOptions | undefined
   ) {
     const p = await getResultQuery(hierarchy, query, viewOptionsConfig, viewOptions)
     resultQuery = mergeQueries(p, query)
-    // Lets "copy table" repeat exactly the rows shown, view options included.
-    dispatch('source', { query: resultQuery, options: { ...options, sort: getSort(sortKey), lookup, associations } })
+    dispatch('source', { query: resultQuery, options: { ...options, sort, lookup, associations } })
     loading += q.query(
       _class,
       resultQuery,
       (result) => {
-        if (sortingFunction !== undefined) {
-          const sf = sortingFunction
-          objects = result.sort((a, b) => -1 * sortOrder * sf(a, b))
-        } else {
-          objects = result
-        }
+        objects = result
         objectsRecieved = true
         loading = 0
       },
-      { limit, ...options, sort: getSort(sortKey), lookup, associations, total: false }
+      { ...options, limit, sort, lookup, associations, total: false }
     )
       ? 1
       : 0
@@ -182,11 +188,10 @@
   $: void update(
     _class,
     query,
-    _sortKey,
-    sortOrder,
+    querySort,
     lookup,
     associations,
-    limit,
+    queryLimit,
     resultOptions,
     viewOptionsConfig,
     viewOptions
@@ -196,7 +201,7 @@
     resultOptions = p
   })
 
-  $: dispatch('content', objects)
+  $: dispatch('content', pageObjects)
 
   const qSlow = createQuery()
   $: qSlow.query(
@@ -208,7 +213,7 @@
         gtotal = total
       }
     },
-    { limit: 1, ...resultOptions, sort: getSort(_sortKey), lookup, associations, total: true }
+    { limit: 1, ...resultOptions, sort: querySort, lookup, associations, total: true }
   )
 
   const totalQueryQ = createQuery()
@@ -230,13 +235,14 @@
     gtotal = total
   }
 
-  function changeSorting (key: string | string[]): void {
-    if (key === '') {
+  function changeSorting (sortingKey: string | string[]): void {
+    const key = getTableSortKeys(sortingKey)[0]
+    if (key === undefined) {
       return
     }
     userSorting = true
     if (key !== _sortKey) {
-      _sortKey = Array.isArray(key) ? key[0] : key
+      _sortKey = key
       sortOrder = SortingOrder.Ascending
     } else {
       sortOrder = sortOrder === SortingOrder.Ascending ? SortingOrder.Descending : SortingOrder.Ascending
@@ -357,7 +363,7 @@
 
   async function build (modelOptions: BuildModelOptions): Promise<void> {
     isBuildingModel = true
-    const res = await buildModel(modelOptions)
+    const res = await buildModel(modelOptions, true)
     res.sort((a, b) => {
       const indexA = a.key.startsWith(assoc) ? 1 : 0
       const indexB = b.key.startsWith(assoc) ? 1 : 0
@@ -399,11 +405,16 @@
     rowCount: number
   }
 
-  function getView (objects: Doc[], model: AttributeModel[] | undefined): RowModel[] {
+  interface AssociationSorting {
+    keys: string[]
+    order: SortingOrder
+  }
+
+  function getView (objects: Doc[], model: AttributeModel[] | undefined, sorting: AssociationSorting): RowModel[] {
     if (model === undefined) return []
     const res: RowModel[] = []
     for (const obj of objects) {
-      res.push(...walk(obj, model, undefined).rows)
+      res.push(...walk(obj, model, sorting).rows)
     }
     return res
   }
@@ -427,10 +438,17 @@
   }
 
   $: onlyCardsWithoutRelations = viewOptions?.showOnlyCardsWithoutRelations === true
-  $: displayedObjects = onlyCardsWithoutRelations ? filterObjectsWithMissingRelations(objects, model) : objects
+  $: sortedObjects =
+    associationSortKeys.length > 0
+      ? sortAssociationRows(objects, associationSortKeys, sortOrder)
+      : sortingFunction !== undefined
+        ? [...objects].sort((a, b) => -sortOrder * sortingFunction(a, b))
+        : objects
+  $: pageObjects = sortedObjects.slice(0, resultOptions?.limit ?? limit)
+  $: displayedObjects = onlyCardsWithoutRelations ? filterObjectsWithMissingRelations(pageObjects, model) : pageObjects
   $: shouldShowDisplayedCount =
-    displayedObjects.length > 0 && (total !== gtotal || objects.length < total || onlyCardsWithoutRelations)
-  $: viewModel = getView(displayedObjects, model)
+    displayedObjects.length > 0 && (total !== gtotal || pageObjects.length < total || onlyCardsWithoutRelations)
+  $: viewModel = getView(displayedObjects, model, { keys: associationSortKeys, order: sortOrder })
 
   function getOwnAttributes (model: AttributeModel[], associationId?: string): AttributeModel[] {
     return model.filter((attr) => {
@@ -459,6 +477,7 @@
     doc: Doc | undefined,
     model: AttributeModel[],
     associations: string[],
+    sorting: AssociationSorting,
     associationId?: string
   ): Map<string, WalkResult[]> {
     const branchesByRelation = new Map<string, WalkResult[]>()
@@ -468,16 +487,19 @@
 
       if (doc !== undefined) {
         const key = associationId ? relKey.substring(associationId.length + 1) : relKey
-        const relDocs = getObjectValue(key, doc)
+        const relDocs: Doc[] | undefined = getObjectValue(key, doc)
         if (relDocs !== undefined && relDocs.length > 0) {
-          for (const child of relDocs) {
-            relationBranches.push(walk(child as WithLookup<Doc>, model, relKey, doc))
+          const prefix = `${relKey}.`
+          const keys = sorting.keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+          const children = keys.length > 0 ? sortAssociationRows(relDocs, keys, sorting.order) : relDocs
+          for (const child of children) {
+            relationBranches.push(walk(child, model, sorting, relKey, doc))
           }
         } else {
-          relationBranches.push(walk(undefined, model, relKey, doc))
+          relationBranches.push(walk(undefined, model, sorting, relKey, doc))
         }
       } else {
-        relationBranches.push(walk(undefined, model, relKey, doc))
+        relationBranches.push(walk(undefined, model, sorting, relKey, doc))
       }
 
       branchesByRelation.set(relKey, relationBranches)
@@ -624,8 +646,9 @@
   }
 
   function walk (
-    doc: WithLookup<Doc> | undefined,
+    doc: Doc | undefined,
     model: AttributeModel[],
+    sorting: AssociationSorting,
     associationId?: string,
     parent?: Doc
   ): WalkResult {
@@ -636,7 +659,7 @@
       return createLeafResult(doc, ownAttrs, parent)
     }
 
-    const branchesByRelation = processBranches(doc, model, associations, associationId)
+    const branchesByRelation = processBranches(doc, model, associations, sorting, associationId)
 
     if (branchesByRelation.size === 0) {
       return createLeafResult(doc, ownAttrs, parent)
@@ -674,7 +697,9 @@
   }
 
   $: relationshipTableData =
-    model !== undefined && viewModel.length > 0 ? { viewModel, model, objects, cardClass: _class } : undefined
+    model !== undefined && viewModel.length > 0
+      ? { viewModel, model, objects: displayedObjects, cardClass: _class }
+      : undefined
 
   $: {
     viewletContextStore.update((cur) => {
@@ -723,8 +748,8 @@
         <tr class="scroller-thead__tr">
           {#each model as attribute, i}
             <th
-              class:sortable={attribute.sortingKey}
-              class:sorted={attribute.sortingKey === _sortKey}
+              class:sortable={getTableSortKeys(attribute.sortingKey).length > 0}
+              class:sorted={attribute === sortedAttribute}
               class:align-left={attribute.displayProps?.align === 'left'}
               class:align-center={attribute.displayProps?.align === 'center'}
               class:align-right={attribute.displayProps?.align === 'right'}
@@ -737,7 +762,7 @@
                 {#if attribute.label}
                   <Label label={attribute.label} />
                 {/if}
-                {#if attribute.sortingKey === _sortKey}
+                {#if attribute === sortedAttribute}
                   <div class="icon">
                     <IconUpDown size={'small'} descending={sortOrder === SortingOrder.Descending} />
                   </div>
@@ -820,14 +845,14 @@
           <Label
             label={view.string.Shown}
             params={{
-              total: onlyCardsWithoutRelations || objects.length === total || total === gtotal ? -1 : total,
+              total: onlyCardsWithoutRelations || pageObjects.length === total || total === gtotal ? -1 : total,
               len: displayedObjects.length
             }}
           />
         </span>
       {/if}
 
-      {#if objects.length > 0 && objects.length < total}
+      {#if pageObjects.length > 0 && pageObjects.length < total}
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <Button
           label={ui.string.ShowMore}

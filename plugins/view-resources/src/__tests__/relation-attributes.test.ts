@@ -20,11 +20,13 @@ import core, {
   type Hierarchy,
   type Ref,
   type Relation,
+  SortingOrder,
   type WithLookup
 } from '@hcengineering/core'
 import { isObjectAttributeReadonly } from '../readonly'
 import { parseRelationAttributeKey, resolveRelationTargets } from '../relation-attributes'
 import { isRelationColumnForAssociation, reorderRelationColumns } from '../relation-column-order'
+import { sortAssociationRows } from '../table-sorting'
 
 interface WeightedRelation extends Relation {
   weight: number
@@ -123,6 +125,39 @@ describe('resolveRelationTargets', () => {
     expect(resolveRelationTargets(root, `$associations.${assocA}_b.$associations.${assocB}_a.$relation.note`)).toEqual([
       nestedRel
     ])
+  })
+})
+
+describe('sortAssociationRows', () => {
+  it('sorts nested relation groups by their first value in the requested direction', () => {
+    const child = (id: string, notes: string[]): WithLookup<Doc> =>
+      makeDoc(id, {
+        $associations: {
+          [`${assocB}_a`]: notes.map((note) =>
+            makeDoc(`${id}-${note}`, { $relation: makeRelation(`${id}-rel-${note}`, assocB, 0, note) })
+          )
+        }
+      })
+
+    const first = makeDoc('first', { $associations: { [`${assocA}_b`]: [child('child-1', ['Zebra', 'Apple'])] } })
+    const second = makeDoc('second', { $associations: { [`${assocA}_b`]: [child('child-2', ['Pear'])] } })
+    const missing = makeDoc('missing')
+    const objects = [missing, second, first]
+    const key = `$associations.${assocA}_b.$associations.${assocB}_a.$relation.note`
+
+    expect(sortAssociationRows(objects, [key], SortingOrder.Ascending)).toEqual([first, second, missing])
+    expect(sortAssociationRows(objects, [key], SortingOrder.Descending)).toEqual([first, second, missing])
+    expect(objects).toEqual([missing, second, first])
+  })
+
+  it('sorts relation fields numerically and uses the next key to break ties', () => {
+    const first = makeDoc('first', { $relation: makeRelation('rel-1', assocA, 2, 'Zebra') })
+    const second = makeDoc('second', { $relation: makeRelation('rel-2', assocA, 10, 'Apple') })
+    const third = makeDoc('third', { $relation: makeRelation('rel-3', assocA, 2, 'Pear') })
+    const keys = ['$relation.weight', '$relation.note']
+
+    expect(sortAssociationRows([first, second, third], keys, SortingOrder.Ascending)).toEqual([third, first, second])
+    expect(sortAssociationRows([first, second, third], keys, SortingOrder.Descending)).toEqual([second, first, third])
   })
 })
 
