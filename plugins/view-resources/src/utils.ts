@@ -395,16 +395,9 @@ export async function getAttributePresenter (
     presenterMixin = hierarchy.classHierarchyMixin(attrClass, view.mixin.AttributePresenter)
   }
 
-  const resultKey = preserveKey.sortingKey ?? preserveKey.key
-  const sortingKey = Array.isArray(resultKey)
-    ? resultKey
-    : attribute.type._class === core.class.ArrOf
-      ? resultKey + '.length'
-      : resultKey
-
   return {
     key: preserveKey.key,
-    sortingKey,
+    sortingKey: getAttributeSortingKey(preserveKey, attribute),
     _class: attrClass,
     label: preserveKey.label ?? attribute.shortLabel ?? attribute.label,
     presenter: await getResource(presenterRef),
@@ -415,6 +408,13 @@ export async function getAttributePresenter (
     collectionAttr: isCollectionAttr,
     isLookup: false
   }
+}
+
+function getAttributeSortingKey (key: BuildModelKey, attribute: AnyAttribute): AttributeModel['sortingKey'] {
+  const sortingKey = key.sortingKey ?? key.key
+  return typeof sortingKey === 'string' && sortingKey !== '' && attribute.type._class === core.class.ArrOf
+    ? `${sortingKey}.length`
+    : sortingKey
 }
 
 export function hasAttributePresenter (
@@ -591,7 +591,10 @@ export function buildConfigLookup<T extends Doc> (
   return res
 }
 
-export async function buildModel (options: BuildModelOptions): Promise<AttributeModel[]> {
+export async function buildModel (
+  options: BuildModelOptions,
+  sortRelations: boolean = false
+): Promise<AttributeModel[]> {
   // eslint-disable-next-line array-callback-return
   const model = options.keys
     .map((key) => (typeof key === 'string' ? { key } : key))
@@ -604,15 +607,12 @@ export async function buildModel (options: BuildModelOptions): Promise<Attribute
             options.client,
             directRelationAttr.associationId,
             directRelationAttr.attrName,
-            {
-              ...key,
-              sortingKey: ''
-            }
+            sortRelations ? key : { ...key, sortingKey: '' }
           )
         }
         // Check if it is an association column or association sub-field / relation attribute
         if (key.key.startsWith('$associations')) {
-          return await getRelationPresenter(options.client, key)
+          return await getRelationPresenter(options.client, key, sortRelations)
         }
         const pos = key.key.lastIndexOf('.')
         if (pos !== -1) {
@@ -652,7 +652,11 @@ export async function buildModel (options: BuildModelOptions): Promise<Attribute
   return (await Promise.all(model)).filter((a) => a !== undefined)
 }
 
-async function getRelationPresenter (client: Client, key: BuildModelKey): Promise<AttributeModel> {
+async function getRelationPresenter (
+  client: Client,
+  key: BuildModelKey,
+  sortRelations: boolean
+): Promise<AttributeModel> {
   const parts = key.key.split('.')
   if (parts.length < 2) {
     throw new Error('invalid relation key ' + key.key)
@@ -686,10 +690,7 @@ async function getRelationPresenter (client: Client, key: BuildModelKey): Promis
     // Relation's own custom attribute ($associations.<assocId>_<dir>.$relation.<attrName>)
     if (subFieldParts[0] === '$relation' && subFieldParts.length >= 2) {
       const attrName = subFieldParts.slice(1).join('.')
-      return await getAttributePresenter(client, assocId, attrName, {
-        ...key,
-        sortingKey: ''
-      })
+      return await getAttributePresenter(client, assocId, attrName, sortRelations ? key : { ...key, sortingKey: '' })
     }
     // Sub-field key: resolve attribute presenter for the specific field
     let attributeClass = _class
@@ -711,7 +712,7 @@ async function getRelationPresenter (client: Client, key: BuildModelKey): Promis
         const presenter = await getResource(presenterRef)
         return {
           key: key.key,
-          sortingKey: key.key,
+          sortingKey: sortRelations ? getAttributeSortingKey(key, attribute) : key.key,
           _class: attrClass,
           label: attribute.label,
           presenter,

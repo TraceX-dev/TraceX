@@ -22,10 +22,12 @@
     Doc,
     Ref,
     Relation,
+    SortingOrder,
     TxOperations,
     TypedSpace,
     WithLookup,
-    getObjectValue
+    getObjectValue,
+    resultSort
   } from '@hcengineering/core'
   import { getClient, reduceCalls, updateAttribute } from '@hcengineering/presentation'
   import { Label, Loading, mouseAttractor } from '@hcengineering/ui'
@@ -43,6 +45,8 @@
   import { canEditSpace } from '../visibilityTester'
 
   import { isObjectAttributeReadonly } from '../readonly'
+  import { getTableSortKeys, sortAssociationRows } from '../table-sorting'
+  import IconUpDown from './icons/UpDown.svelte'
 
   export let objects: Doc[]
   export let config: Array<string | BuildModelKey>
@@ -74,13 +78,65 @@
       })
     : deduplicate(objects)
 
+  let sortColumn: string | undefined
+  let sortOrder = SortingOrder.Ascending
+
+  $: sortedAttribute =
+    hiddenHeader || sortColumn === undefined
+      ? undefined
+      : model?.find((attribute) => attribute.key === sortColumn && getTableSortKeys(attribute.sortingKey).length > 0)
+  $: displayedObjects =
+    sortedAttribute === undefined
+      ? uniqueObjects
+      : sortObjects(uniqueObjects, sortedAttribute, sortOrder, _class, config)
+  $: canReorderRows =
+    sortByRank && sortedAttribute === undefined && !readonly && !$restrictionStore.readonly && !savingRank
+
+  function sortObjects (
+    docs: Doc[],
+    attribute: AttributeModel,
+    order: SortingOrder,
+    _class: Ref<Class<Doc>>,
+    config: Array<string | BuildModelKey>
+  ): Doc[] {
+    const column = config.find((key): key is BuildModelKey => typeof key !== 'string' && key.key === attribute.key)
+    const sort = column?.sortingFunction
+    if (sort !== undefined) return [...docs].sort((a, b) => -order * sort(a, b))
+
+    const keys = getTableSortKeys(attribute.sortingKey).map((key) => {
+      const relation = parseRelationAttributeKey(key)
+      return relation?.isDirect === true ? `$relation.${relation.attrName}` : key
+    })
+    if (keys.some((key) => key.startsWith('$relation.') || key.startsWith('$associations.'))) {
+      return sortAssociationRows(docs, keys, order)
+    }
+    const result = [...docs]
+    resultSort(result, Object.fromEntries(keys.map((key) => [key, order])), _class, hierarchy, client.getModel())
+    return result
+  }
+
+  function changeSorting (attribute: AttributeModel): void {
+    if (getTableSortKeys(attribute.sortingKey).length === 0) return
+
+    if (sortedAttribute !== attribute) {
+      sortColumn = attribute.key
+      sortOrder = SortingOrder.Ascending
+    } else if (sortByRank && sortOrder === SortingOrder.Descending) {
+      sortColumn = undefined
+    } else {
+      sortOrder = sortOrder === SortingOrder.Ascending ? SortingOrder.Descending : SortingOrder.Ascending
+    }
+    selection = undefined
+    resetDrag()
+  }
+
   let draggedObject: Doc | undefined
   let dropTarget: Ref<Doc> | undefined
   let dropAfter = false
   let savingRank = false
 
   function canReorder (object: Doc, permissions: PermissionsStore | undefined): boolean {
-    if (!sortByRank || readonly || $restrictionStore.readonly || savingRank || permissions === undefined) return false
+    if (!canReorderRows || permissions === undefined) return false
     if (isObjectAttributeReadonly(object, { key: 'rank' }, client.getHierarchy())) return false
     const attribute = hierarchy.getAllAttributes(object._class).get('rank')
     return attribute !== undefined && attribute.readonly !== true && canChangeAttr(object, attribute, permissions)
@@ -162,7 +218,7 @@
     })
   }
 
-  $: refs.length = uniqueObjects.length
+  $: refs.length = displayedObjects.length
 
   $: viewlet = getViewlet(_class)
 
@@ -365,7 +421,7 @@
   async function build (modelOptions: BuildModelOptions): Promise<void> {
     resetColumnDrag()
     isBuildingModel = true
-    const res = await buildModel(modelOptions)
+    const res = await buildModel(modelOptions, true)
     model = res
     isBuildingModel = false
   }
@@ -410,8 +466,11 @@
       <thead class="scroller-thead">
         <tr class="scroller-thead__tr">
           {#each model as attribute, column (attribute)}
+            {@const sortable = getTableSortKeys(attribute.sortingKey).length > 0}
             <th
-              class:reorderable-column={canReorderColumns}
+              class:sortable
+              class:sorted={attribute === sortedAttribute}
+              class:reorderable-column={canReorderColumns && !sortable}
               class:dragging-column={draggedColumn === column}
               class:column-drop-before={columnDropTarget === column &&
                 draggedColumn !== undefined &&
@@ -424,6 +483,7 @@
               class:align-center={attribute.displayProps?.align === 'center'}
               class:align-right={attribute.displayProps?.align === 'right'}
               draggable={canReorderColumns}
+              on:click={() => changeSorting(attribute)}
               on:dragstart={(event) => startColumnDrag(event, column)}
               on:dragover={(event) => dragColumnOver(event, column)}
               on:dragleave={leaveColumn}
@@ -434,15 +494,20 @@
                 {#if attribute.label}
                   <Label label={attribute.label} />
                 {/if}
+                {#if attribute === sortedAttribute}
+                  <div class="icon">
+                    <IconUpDown size={'small'} descending={sortOrder === SortingOrder.Descending} />
+                  </div>
+                {/if}
               </div>
             </th>
           {/each}
         </tr>
       </thead>
     {/if}
-    {#if uniqueObjects.length > 0}
+    {#if displayedObjects.length > 0}
       <tbody>
-        {#each uniqueObjects as object, row (object._id)}
+        {#each displayedObjects as object, row (object._id)}
           <tr
             class="antiTable-body__row"
             class:fixed={row === selection}
@@ -450,7 +515,7 @@
             class:dragging={draggedObject?._id === object._id}
             class:drop-before={dropTarget === object._id && !dropAfter}
             class:drop-after={dropTarget === object._id && dropAfter}
-            draggable={canReorder(object, $permissionsStore)}
+            draggable={canReorderRows && canReorder(object, $permissionsStore)}
             on:dragstart={(event) => {
               startDrag(event, object)
             }}
