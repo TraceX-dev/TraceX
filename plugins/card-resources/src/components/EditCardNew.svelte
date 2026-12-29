@@ -231,13 +231,18 @@
     on:close
   >
     <div class="main-content clear-mins">
-      <EditCardNewContent
-        {_id}
-        {doc}
-        readonly={_readonly}
-        {compactMode}
-        on:aside={(event) => handleAside(event.detail)}
-      />
+      <div class="no-print flex items-center w-full min-w-0 flex-no-shrink pt-2 pb-2 pl-4 pr-8 bottom-divider">
+        <TagsEditor {doc} readonly={_readonly} />
+      </div>
+      <div class="card-body flex-col">
+        <EditCardNewContent
+          {_id}
+          {doc}
+          readonly={_readonly}
+          {compactMode}
+          on:aside={(event) => handleAside(event.detail)}
+        />
+      </div>
     </div>
 
     <svelte:fragment slot="aside">
@@ -351,13 +356,6 @@
     </svelte:fragment>
 
     <svelte:fragment slot="extra">
-      <ComponentExtensions
-        extension={card.extensions.EditCardHeaderExtension}
-        props={{
-          card: doc
-        }}
-      />
-      <TagsEditor {doc} {dropdownTags} readonly={_readonly} id={'cardHeader-tags'} />
       <slot name="extra" />
     </svelte:fragment>
 
@@ -377,6 +375,9 @@
     flex-direction: column;
     flex: 1;
     height: 100%;
+  }
+  .card-body {
+    flex: 1;
   }
   .title {
     font-size: 1rem;

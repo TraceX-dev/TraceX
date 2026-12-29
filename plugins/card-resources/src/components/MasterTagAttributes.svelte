@@ -24,7 +24,8 @@
     IconAdd,
     Label,
     navigate,
-    showPopup
+    showPopup,
+    themeStore
   } from '@hcengineering/ui'
   import CardAttributes from './CardAttributes.svelte'
   import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
@@ -73,18 +74,21 @@
   }
 </script>
 
-<div class="header flex flex-gap-2">
-  <div class="label flex flex-gap-2" on:click={isCollapsed ? expand : collapse}>
+<div class="header flex flex-gap-2 items-center w-full mt-2 mb-3 border-radius-1" class:dark={$themeStore.dark}>
+  <div
+    class="label flex flex-gap-2 flex-grow min-w-0 items-center cursor-pointer text-xl font-medium"
+    on:click={isCollapsed ? expand : collapse}
+  >
     <CardIcon {value} size="large" buttonSize={'x-large'} editable={!readonly} />
-    <Label {label} />
+    <span class="overflow-label"><Label {label} /></span>
     <Chevron expanded={!isCollapsed} outline fill={'var(--content-color)'} />
   </div>
-  <div class="btns">
+  <div class="btns flex flex-nowrap items-center flex-gap-1 ml-auto">
     {#if (isLocked && canUnlock) || (!isLocked && canLock)}
       <div class="lock-btn">
         <Button
           icon={isLocked ? Lock : Unlock}
-          kind={'link'}
+          kind={'ghost'}
           size={'medium'}
           disabled={readonly}
           showTooltip={{ label: isLocked ? card.string.UnLockSection : card.string.LockSection }}
@@ -95,7 +99,7 @@
     {#if hasAccountRole(getCurrentAccount(), AccountRole.Maintainer)}
       <Button
         icon={IconAdd}
-        kind={'link'}
+        kind={'ghost'}
         size={'medium'}
         showTooltip={{ label: setting.string.AddAttribute }}
         on:click={() => {
@@ -104,7 +108,7 @@
       />
       <Button
         icon={setting.icon.Setting}
-        kind={'link'}
+        kind={'ghost'}
         size={'medium'}
         showTooltip={{ label: setting.string.Setting }}
         on:click={(ev) => {
@@ -127,29 +131,25 @@
 </ExpandCollapse>
 
 <style lang="scss">
-  .label {
-    font-size: 1.25rem;
-    align-items: center;
-    cursor: pointer;
-    font-weight: 500;
-    color: var(--theme-caption-color);
-  }
-
   .header {
-    width: fit-content;
-    align-items: center;
-    margin-top: 1.5rem;
-    margin-bottom: 1.5rem;
+    padding: 3px 8px;
 
-    &:hover {
+    .label {
+      color: #1f2430;
+    }
+
+    &.dark .label {
+      color: var(--theme-caption-color);
+    }
+
+    &:hover,
+    &:focus-within {
       .btns {
         visibility: visible;
       }
     }
 
     .btns {
-      display: flex;
-      align-items: center;
       visibility: hidden;
 
       .lock-btn {
@@ -159,6 +159,12 @@
           opacity: 1;
         }
       }
+    }
+  }
+
+  @media (hover: none) {
+    .header .btns {
+      visibility: visible;
     }
   }
 </style>

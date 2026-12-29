@@ -17,7 +17,7 @@
   import { Card, MasterTag, Tag } from '@hcengineering/card'
   import { Doc, Mixin, toRank } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
-  import { Button, Grid, IconDownOutline, IconUpOutline, resizeObserver } from '@hcengineering/ui'
+  import { Grid, resizeObserver } from '@hcengineering/ui'
   import card from '../plugin'
   import { viewStore } from '../utils'
   import MasterTagAttributes from './MasterTagAttributes.svelte'
@@ -72,34 +72,27 @@
 
   let masterTagAttributes: MasterTagAttributes
 
-  function collapseAll (): void {
+  export function collapseAll (): void {
     masterTagAttributes.collapse()
     tagAttributes.forEach((tag) => tag.collapse())
   }
 
-  function expandAll (): void {
+  export function expandAll (): void {
     masterTagAttributes.expand()
     tagAttributes.forEach((tag) => tag.expand())
   }
 </script>
 
 <div use:resizeObserver={(element) => (width = element.clientWidth)}>
-  {#if mixins.length > 0}
-    <div class="flex btn flex-gap-2">
-      <Button label={card.string.MinimizeAll} kind={'ghost'} iconRight={IconUpOutline} on:click={collapseAll} />
-      <Button label={card.string.ExpandAll} kind={'ghost'} iconRight={IconDownOutline} on:click={expandAll} />
-    </div>
-    <div class="divider" />
-  {/if}
   <div class="masterTag">
     <MasterTagAttributes bind:this={masterTagAttributes} {readonly} {value} {ignoreKeys} fourRows={columns === 2} />
   </div>
   {#if mixins.length > 0}
-    <div class="divider" />
+    <div class="mt-3 bottom-divider" />
     <Grid column={columns} columnGap={0} rowGap={0} alignItems={'start'}>
       {#each sortedMixins as tag, i (tag._id)}
         <div
-          class="tag"
+          class="tag pt-2 pr-4 pb-4 bottom-divider"
           class:withoutBorder={Math.ceil((i + 1) / columns) === Math.ceil(sortedMixins.length / columns)}
         >
           <TagAttributes bind:this={tagAttributes[i]} {readonly} {tag} {value} {ignoreKeys} />
@@ -110,16 +103,8 @@
 </div>
 
 <style lang="scss">
-  .btn {
-    margin-top: 1rem;
-    align-items: center;
-  }
-
   .tag {
-    border-bottom: 1px solid var(--theme-divider-color);
     height: 100%;
-    padding: 1rem;
-    padding-left: 0;
     overflow: hidden;
 
     @media print {
@@ -131,10 +116,5 @@
       padding-bottom: 0;
       border-bottom: none;
     }
-  }
-
-  .divider {
-    margin-top: 1.5rem;
-    border-bottom: 1px solid var(--theme-divider-color);
   }
 </style>
