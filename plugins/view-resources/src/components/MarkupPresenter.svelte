@@ -18,12 +18,17 @@
   import { MessageViewer } from '@hcengineering/presentation'
   import { stripTags } from '@hcengineering/text'
   import { ShowMore } from '@hcengineering/ui'
+  import MarkupEditor from './MarkupEditor.svelte'
 
-  export let value: string | undefined
+  export let value: string | null | undefined
   export let inline: boolean = false
+  export let readonly = false
+  export let onChange: ((value: string) => void) | undefined = undefined
 </script>
 
-{#if inline}
+{#if onChange !== undefined && !readonly}
+  <MarkupEditor value={value ?? ''} {onChange} kind="link" justify="left" />
+{:else if inline}
   <div class="overflow-label text-left">
     {stripTags(value ?? '')
       .replace(/\s+/g, ' ')
