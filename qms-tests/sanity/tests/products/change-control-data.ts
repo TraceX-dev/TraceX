@@ -232,7 +232,10 @@ export async function prepareDocumentChangeControl (clients: Clients): Promise<C
 }
 
 /** A product whose change control is a card linked by a relation. */
-export async function prepareCardChangeControl (clients: Clients): Promise<ChangeControlFixture> {
+export async function prepareCardChangeControl (
+  clients: Clients,
+  type: '1:1' | 'N:N' = 'N:N'
+): Promise<ChangeControlFixture> {
   const { user1, user2 } = clients
   const id = generateId(6)
   const typeName = `Change request ${id}`
@@ -252,7 +255,7 @@ export async function prepareCardChangeControl (clients: Clients): Promise<Chang
     classB: cardType,
     nameA: `Product version ${id}`,
     nameB: typeName,
-    type: 'N:N'
+    type
   })
 
   const createCard = async (title: string): Promise<ChangeControlOption> => {
@@ -311,4 +314,49 @@ export async function getVersionChangeControl (
 ): Promise<Ref<Doc> | undefined> {
   const doc = await client.findOne<Doc & { changeControl?: Ref<Doc> }>(ids.productVersion as any, { _id: version })
   return doc?.changeControl
+}
+
+/** Creates a version from the given parent and releases the parent, as the create dialog does. */
+export async function createNextVersion (
+  client: WorkspaceRestClient,
+  product: Ref<Doc>,
+  parent: Ref<Doc>,
+  version: { major: number, minor: number, patch: number }
+): Promise<Ref<Doc>> {
+  await client.tx(
+    client.factory.createTxUpdateDoc(
+      ids.productVersion as any,
+      product as any,
+      parent,
+      { readonly: true, state: ProductVersionState.Released } as any
+    )
+  )
+  return await create(client, ids.productVersion, product, {
+    ...version,
+    name: `${version.major}.${version.minor}.${version.patch}`,
+    codename: '',
+    description: '',
+    parent,
+    readonly: false,
+    state: ProductVersionState.Active
+  })
+}
+
+export interface VersionInfo {
+  name: string
+  /** Name of the parent version. */
+  parent: string | undefined
+  state: ProductVersionState
+}
+
+/** All versions of the product, sorted by name. */
+export async function getVersions (client: WorkspaceRestClient, product: Ref<Doc>): Promise<VersionInfo[]> {
+  const versions = await client.findAll<Doc & { name: string, parent: Ref<Doc>, state: ProductVersionState }>(
+    ids.productVersion as any,
+    { space: product as any }
+  )
+  const names = new Map<Ref<Doc>, string>(versions.map((it) => [it._id, it.name]))
+  return versions
+    .map(({ name, parent, state }) => ({ name: name.trim(), parent: names.get(parent)?.trim(), state }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
