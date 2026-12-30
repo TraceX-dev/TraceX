@@ -33,3 +33,22 @@ export interface VersionableClass extends Class<Doc> {
   excludedRelations?: string[] // ${associationId}_${a|b}
   excludeMixins?: Ref<Mixin<Doc>>[]
 }
+
+export type VersioningErrorCode =
+  | 'base_version_not_found'
+  | 'versioning_disabled'
+  | 'version_creation_disabled'
+  | 'version_not_found'
+  | 'effective_version_immutable'
+  | 'multiple_effective_versions'
+  | 'effective_version_not_newer'
+
+export class VersioningError extends Error {
+  constructor (
+    readonly code: VersioningErrorCode,
+    message: string
+  ) {
+    super(message)
+    this.name = 'VersioningError'
+  }
+}

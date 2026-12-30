@@ -54,6 +54,12 @@ export const MasterTagDetailsOutputSchema = Type.Object(
       {
         enabled: Type.Boolean({
           description: 'Whether cards of this master tag support document versioning.'
+        }),
+        creationManagedByProcess: Type.Boolean({
+          description: 'Whether version creation is managed by a process.'
+        }),
+        effectiveManagedByProcess: Type.Boolean({
+          description: 'Whether making versions effective is managed by a process.'
         })
       },
       {
@@ -105,7 +111,8 @@ export const cardMasterTagDetailsTool = createTool({
   title: 'Get card type details',
   description:
     'Read the selected card type before creating a card. Returns card type and tag fields with stable keys, owner IDs, ' +
-    'field types, allowed Select values, Reference targets, creation requirements, and configured defaults. ' +
+    'field types, allowed Select values, Reference targets, creation requirements, configured defaults, and ' +
+    'versioning settings including process-managed creation and effective flags. ' +
     'Custom collaborative fields are included. Card title is always required at creation. ' +
     'Built-in card content is HTML in the top-level content field.',
   inputSchema: MasterTagDetailsInputSchema,
@@ -136,7 +143,9 @@ export const cardMasterTagDetailsTool = createTool({
       description: masterTag.description,
       removed: masterTag.removed === true,
       versioning: {
-        enabled: versionable?.enabled ?? false
+        enabled: versionable?.enabled ?? false,
+        creationManagedByProcess: versionable?.creationManagedByProcess ?? false,
+        effectiveManagedByProcess: versionable?.effectiveManagedByProcess ?? false
       },
       attributes: await Promise.all(
         attributes

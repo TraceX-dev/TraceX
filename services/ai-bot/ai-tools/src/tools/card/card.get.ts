@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -21,6 +22,12 @@ import { CollaborativeFieldsSchema, getCollaborativeFields } from '../shared/col
 import { cardCreateToolId, cardGetToolId, cardSearchToolId } from './tool-ids'
 import { attributesForOwner } from './utils'
 import {
+  buildCardVersionMetadata,
+  CardVersionMetadataSchema,
+  CardVersionSelectorSchema,
+  resolveCardVersion
+} from './versioning'
+import {
   AttributeSchema,
   buildAttribute,
   buildClassSummary,
@@ -34,7 +41,8 @@ export const GetCardInputSchema = Type.Object(
   {
     cardId: Type.String({
       description: `Stable card identifier returned by ${cardSearchToolId} or ${cardCreateToolId}.`
-    })
+    }),
+    version: Type.Optional(CardVersionSelectorSchema)
   },
   {
     description: 'Parameters for loading a card.'
@@ -96,33 +104,7 @@ const GetCardOutputSchema = Type.Object(
         description: 'Whether the card is readonly.'
       })
     ),
-    version: Type.Object(
-      {
-        baseId: Type.Optional(
-          Type.String({
-            description: 'Base document identifier for versioned cards.'
-          })
-        ),
-        version: Type.Optional(
-          Type.Number({
-            description: 'Card document version number.'
-          })
-        ),
-        isLatest: Type.Optional(
-          Type.Boolean({
-            description: 'Whether this card is the latest version.'
-          })
-        ),
-        docCreatedBy: Type.Optional(
-          Type.String({
-            description: 'Account identifier that created this document version.'
-          })
-        )
-      },
-      {
-        description: 'Card document version metadata.'
-      }
-    ),
+    version: CardVersionMetadataSchema,
     tags: Type.Array(GetCardOutputTagSchema, {
       description: 'Active tag mixins on the card.'
     }),
@@ -139,7 +121,10 @@ const GetCardOutputSchema = Type.Object(
 export const cardGetTool = createTool({
   name: cardGetToolId,
   title: 'Get card',
-  description: 'Get a card with top-level HTML collaborative content and compact attribute values.',
+  description:
+    'Get a card with top-level HTML collaborative content and compact attribute values. ' +
+    'Omit version to read the exact card identifier. Use version latest, effective or a positive integer to ' +
+    'select a version within the visible card series.',
   inputSchema: GetCardInputSchema,
   outputSchema: GetCardOutputSchema,
   annotations: {
@@ -154,32 +139,41 @@ export const cardGetTool = createTool({
       return toolFail('Card not found', 'card_not_found')
     }
 
-    const tags = await getActiveTags(client, doc)
-    const space = await client.findOne(card.class.CardSpace, { _id: doc.space as Ref<CardSpace> })
+    let selected = doc
+    if (args.version !== undefined) {
+      const resolved = await resolveCardVersion(client, doc, args.version)
+      if (resolved === undefined) {
+        return toolFail(
+          args.version === 'effective'
+            ? 'No effective version is visible for this card'
+            : `Card version ${String(args.version)} is not visible`,
+          args.version === 'effective' ? 'effective_version_not_found' : 'card_version_not_found'
+        )
+      }
+      selected = resolved
+    }
+
+    const tags = await getActiveTags(client, selected)
+    const space = await client.findOne(card.class.CardSpace, { _id: selected.space as Ref<CardSpace> })
     const attributes = await Promise.all(
-      attributesForOwner(toolCtx, doc._class, false, true).map((attr) => buildAttribute(toolCtx, doc, attr))
+      attributesForOwner(toolCtx, selected._class, false, true).map((attr) => buildAttribute(toolCtx, selected, attr))
     )
 
     const result = {
-      id: doc._id,
-      masterTag: await buildClassSummary(hierarchy, doc._class),
-      title: doc.title,
-      content: await readCardContentHtml(toolCtx, doc),
-      collaborativeFields: await getCollaborativeFields(toolCtx, doc),
-      space: buildSpaceSummary(doc.space, space),
-      parent: doc.parent,
-      readonly: doc.readonly,
-      version: {
-        baseId: doc.baseId,
-        version: doc.version,
-        isLatest: doc.isLatest,
-        docCreatedBy: doc.docCreatedBy
-      },
+      id: selected._id,
+      masterTag: await buildClassSummary(hierarchy, selected._class),
+      title: selected.title,
+      content: await readCardContentHtml(toolCtx, selected),
+      collaborativeFields: await getCollaborativeFields(toolCtx, selected),
+      space: buildSpaceSummary(selected.space, space),
+      parent: selected.parent,
+      readonly: selected.readonly,
+      version: buildCardVersionMetadata(selected),
       tags: await Promise.all(
         tags.map(async (tag) => ({
           ...(await buildClassSummary(hierarchy, tag._id)),
           attributes: await Promise.all(
-            attributesForOwner(toolCtx, tag._id, false, true).map((attr) => buildAttribute(toolCtx, doc, attr))
+            attributesForOwner(toolCtx, tag._id, false, true).map((attr) => buildAttribute(toolCtx, selected, attr))
           )
         }))
       ),

@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 TraceX.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -20,6 +21,7 @@ import { Type, type Static } from 'typebox'
 import { CollaborativeFieldsSchema, getCollaborativeFields } from '../shared/collaborative-document'
 import { SpaceSummarySchema, ClassSummarySchema, buildClassSummary, buildSpaceSummary } from '../shared'
 import { cardGetToolId, cardSearchToolId } from './tool-ids'
+import { applyCardVersionFilter, buildCardVersionMetadata, CardVersionMetadataSchema } from './versioning'
 
 export const SearchCardsInputSchema = Type.Object(
   {
@@ -39,8 +41,9 @@ export const SearchCardsInputSchema = Type.Object(
       })
     ),
     version: Type.Optional(
-      Type.Enum(['latest', 'all'], {
-        description: 'Version filter. Defaults to latest; use all to include historical versions.'
+      Type.Enum(['latest', 'effective', 'all'], {
+        description:
+          'Version filter. Defaults to latest; use effective for versions marked effective and all to include historical versions.'
       })
     ),
     limit: Type.Optional(
@@ -81,7 +84,8 @@ export const SearchCardsOutputSchema = Type.Object(
             {
               description: 'Active tags on the card.'
             }
-          )
+          ),
+          version: CardVersionMetadataSchema
         },
         {
           description: 'Compact card search result.'
@@ -126,12 +130,10 @@ export const cardSearchTool = createTool({
     if (masterTagId !== undefined) {
       ;(query as any)._class = masterTagId
     }
-    if (args.version !== 'all') {
-      ;(query as any).isLatest = { $in: [true, undefined] }
-    }
+    applyCardVersionFilter(query, args.version ?? 'latest')
 
     if (text.length > 0) {
-      const ids = await searchCardIds(toolCtx, text, limit, spaceId, masterTagId)
+      const ids = (await searchCardIds(toolCtx, text, limit, spaceId, masterTagId)).slice(0, limit)
       if (ids.length === 0) {
         return toolOk({ cards: [] })
       }
@@ -139,10 +141,12 @@ export const cardSearchTool = createTool({
       ;(query as any)._id = { $in: ids }
       const docs = await client.findAll(card.class.Card, query, { limit: ids.length })
       const docsById = new Map(docs.map((doc) => [doc._id, doc]))
-      const orderedDocs = ids.flatMap((id) => {
-        const doc = docsById.get(id)
-        return doc !== undefined ? [doc] : []
-      })
+      const orderedDocs = ids
+        .flatMap((id) => {
+          const doc = docsById.get(id)
+          return doc !== undefined ? [doc] : []
+        })
+        .slice(0, limit)
 
       return toolOk(await buildSearchOutput(toolCtx, orderedDocs))
     }
@@ -166,7 +170,8 @@ async function buildSearchOutput (toolCtx: PlatformContext, docs: Card[]): Promi
       collaborativeFields: await getCollaborativeFields(toolCtx, doc),
       masterTag: await buildClassSummary(toolCtx.hierarchy, doc._class),
       space: buildSpaceSummary(doc.space, spaces.get(doc.space)),
-      tags: await summarizeActiveTags(toolCtx, doc, tags)
+      tags: await summarizeActiveTags(toolCtx, doc, tags),
+      version: buildCardVersionMetadata(doc)
     }))
   )
 

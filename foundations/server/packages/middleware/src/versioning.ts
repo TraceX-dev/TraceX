@@ -31,7 +31,8 @@ import core, {
   TxFactory,
   TxProcessor,
   type TxUpdateDoc,
-  type VersionableDoc
+  type VersionableDoc,
+  VersioningError
 } from '@hcengineering/core'
 import {
   BaseMiddleware,
@@ -171,10 +172,12 @@ export class VersioningMiddleware extends BaseMiddleware implements Middleware {
         { sort: { version: SortingOrder.Descending } }
       )
       const latest = base.find((p) => p.isLatest === true) ?? base[0]
-      if (latest === undefined) throw new Error('No base object found for the new version')
+      if (latest === undefined) {
+        throw new VersioningError('base_version_not_found', 'No base object found for the new version')
+      }
       const versionCreationDisabled = versionCreationDisabledUpdates.get(latest._id)
       if (latest.versionCreationDisabled === true && versionCreationDisabled !== false) {
-        throw new Error('New version creation is currently disabled')
+        throw new VersioningError('version_creation_disabled', 'New version creation is currently disabled')
       }
       tx.attributes.versionCreationDisabled = versionCreationDisabled ?? tx.attributes.versionCreationDisabled === true
       tx.attributes.version = (latest.version ?? 1) + 1
@@ -225,20 +228,26 @@ export class VersioningMiddleware extends BaseMiddleware implements Middleware {
       TxProcessor.hasUpdate(tx.operations, 'isEffective')
     if (!hasEffectiveUpdate) return []
     if (!this.isVersioningEnabled(tx.objectClass)) {
-      throw new Error('Versioning is not enabled for this class')
+      throw new VersioningError('versioning_disabled', 'Versioning is not enabled for this class')
     }
     if (tx.operations.isEffective !== true) {
-      throw new Error('An effective version can only be changed by making a newer version effective')
+      throw new VersioningError(
+        'effective_version_immutable',
+        'An effective version can only be changed by making a newer version effective'
+      )
     }
 
     const target = (await this.provideFindAll(ctx, tx.objectClass, { _id: tx.objectId }, { limit: 1 }))[0] as
       VersionableDoc | undefined
-    if (target === undefined) throw new Error('Version not found')
+    if (target === undefined) throw new VersioningError('version_not_found', 'Version not found')
 
     const baseId = target.baseId ?? target._id
     const requestedVersion = effectiveVersions.get(baseId)
     if (requestedVersion !== undefined && requestedVersion !== target._id) {
-      throw new Error('Only one version can be made effective in a transaction')
+      throw new VersioningError(
+        'multiple_effective_versions',
+        'Only one version can be made effective in a transaction'
+      )
     }
     effectiveVersions.set(baseId, target._id)
 
@@ -248,7 +257,10 @@ export class VersioningMiddleware extends BaseMiddleware implements Middleware {
       return Math.max(latest, version.version ?? 1)
     }, 0)
     if ((target.version ?? 1) < latestEffectiveVersion) {
-      throw new Error('A version can only become effective if it is newer than the current effective version')
+      throw new VersioningError(
+        'effective_version_not_newer',
+        'A version can only become effective if it is newer than the current effective version'
+      )
     }
 
     const factory = new TxFactory(core.account.System, true)

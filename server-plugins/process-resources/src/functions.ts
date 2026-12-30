@@ -43,7 +43,8 @@ import core, {
   TxCreateDoc,
   TxProcessor,
   Type,
-  TypeNumber
+  TypeNumber,
+  VersioningError
 } from '@hcengineering/core'
 import process, {
   ApproveRequest,
@@ -687,8 +688,12 @@ export async function CreateNewVersion (
   const origin = await getLatestCardVersion(execution, control)
   const hierarchy = control.client.getHierarchy()
   const config = hierarchy.classHierarchyMixin(origin._class, core.mixin.VersionableClass)
-  if (config?.enabled !== true) throw new Error('Versioning is not enabled for this class')
-  if (origin.versionCreationDisabled === true) throw new Error('New version creation is currently disabled')
+  if (config?.enabled !== true) {
+    throw new VersioningError('versioning_disabled', 'Versioning is not enabled for this class')
+  }
+  if (origin.versionCreationDisabled === true) {
+    throw new VersioningError('version_creation_disabled', 'New version creation is currently disabled')
+  }
 
   const base = hierarchy.getBaseClass(origin._class)
   const targetId = generateId<Card>()
@@ -833,7 +838,9 @@ async function setVersionCreationDisabled (
 ): Promise<ExecuteResult> {
   const target = await getLatestCardVersion(execution, control)
   const versioning = control.client.getHierarchy().classHierarchyMixin(target._class, core.mixin.VersionableClass)
-  if (versioning?.enabled !== true) throw new Error('Versioning is not enabled for this class')
+  if (versioning?.enabled !== true) {
+    throw new VersioningError('versioning_disabled', 'Versioning is not enabled for this class')
+  }
 
   const tx = control.client.txFactory.createTxUpdateDoc(target._class, target.space, target._id, {
     versionCreationDisabled: disabled

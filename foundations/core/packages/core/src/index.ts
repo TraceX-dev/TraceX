@@ -54,6 +54,6 @@ export * from './benchmark'
 export * from './collaborators'
 export * from './objectAccess'
 export * from './userGroups'
-export type * from './versioning'
+export * from './versioning'
 
 export default core
