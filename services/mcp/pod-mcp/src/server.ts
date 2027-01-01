@@ -44,6 +44,7 @@ import { registerCardTypeTools } from './tools/card/type-fields'
 import { registerCardTypeRelationTool } from './tools/card/type-relations'
 import { registerCardTypeSettingsTools } from './tools/card/type-settings'
 import { registerCardTypeTagTools } from './tools/card/type-tags'
+import { registerCardVersionTools } from './tools/card/versions'
 import { adaptCardTool } from './tools/card/card-adapters'
 import { registerMeWorkspacesTool } from './tools/me/workspaces'
 import { PROCESS_EDIT_ACTIONS_TOOL, registerProcessActionTools } from './tools/process/actions'
@@ -93,6 +94,8 @@ For live card processes, use process_card_actions to read active execution summa
 Training tools use the training_ prefix and cover author/organizer workflows only: creating and editing training drafts, managing assessment questions, publishing revisions, assigning trainees, reminders and results. Trainee attempts, answers and submissions are not exposed. Reload the current modifiedOn and question versions before mutations and pass expected versions; do not blindly retry writes after an uncertain result. Confirm user intent before publishing, deleting, cancelling assignments, changing recipients or sending reminders. Assignment listing uses ViewSomeoneElsesSentRequest; results and attempts use ViewSomeoneElsesTraineesResults.
 
 Create real mentions only through supported inputs: collab_apply insert_mention with a textblock handle, content offset and target {id, class}; chat_send Markdown ref:// links; or card and training HTML reference spans with data-id and data-objectclass. Targets must be accessible Person, Employee, or Organization documents; the server resolves and overwrites the label, so do not rely on a supplied label. @here, @everyone, other target classes, and unavailable targets are rejected and fail the entire write.
+
+Card versions: card_list_versions lists the visible series newest first. card_get accepts an optional version selector of latest, effective or a positive integer; omit version to read an exact linked card ID and never redirect it silently. card_search defaults to latest, supports effective and all, and includes compact version metadata. card_create_version copies the exact latest version using its type copy settings and returns the new ID; edit that returned ID with card_get, card_update or collab_apply. card_make_effective targets the exact selected version and requires it to be newer than the current effective version; an intermediate readonly version is eligible and an already effective target needs no write. If a process manages creation or promotion, or creation is temporarily disabled, report the restriction and inspect process_card_actions for available user actions without triggering a transition implicitly. If version creation has an uncertain outcome, reload history with card_list_versions before retrying.
 
 Prefer narrow queries, practical limits and structuredContent. Reuse retrieved guidance and contracts during the task instead of repeatedly loading whole documents or unchanged YAML. Correct invalid arguments from tool diagnostics.`
 
@@ -189,6 +192,7 @@ export function createMcpServer (
   registerCardTypeRelationTool(server, auth, workspaceManager)
   registerCardTypeSettingsTools(server, auth, workspaceManager)
   registerCardTypeTagTools(server, auth, workspaceManager)
+  registerCardVersionTools(server, auth, workspaceManager)
   registerProcessActionTools(server, auth, workspaceManager)
   registerPackageAuthoringTools(server, auth, workspaceManager, authorizePackages, ctx, marketplaceUrl)
 

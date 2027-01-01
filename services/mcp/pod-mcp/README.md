@@ -106,6 +106,9 @@ card_search
 card_create
 card_update
 card_change_type
+card_list_versions
+card_create_version
+card_make_effective
 ```
 
 Use `card_list_spaces` to discover visible card spaces. Use `card_list_master_tags` and `card_master_tag_details` to discover available card types, master attributes, versioning settings, and tag mixins before creating or updating cards.
@@ -117,6 +120,28 @@ For Select fields, send the exact stored option from `type.values`. For Referenc
 `card_get`, `card_create`, and `card_update` support top-level collaborative card content as HTML. `card_update` also supports `TypeCollaborativeDoc` attribute updates through the collaborator service. HTML card content supports real mentions through `<span data-type="reference" data-id="<id>" data-objectclass="<class>"></span>` targeting an accessible `Person`, `Employee`, or `Organization`; the server resolves and fills the label, while `@here`, `@everyone`, other target classes, and unavailable targets reject the update.
 
 `card_change_type` takes `workspace`, `cardId`, and the target `masterTagId`. It uses the connected user's card update permissions and checks that the target type is enabled in the card's current space. It carries over compatible field values and applies defaults to missing fields in a single update that preserves the card ID and content. Use `previousMasterTagId` from the result to return to the original type, including a base type that is an ancestor of the current type. A repeat request for the current type returns `changed: false` without writing. Readonly cards and historical versions return `readonly_card`.
+
+### Card versions
+
+Card versions follow the UI version selector and the `VersionableClass` settings. Keep all writes through the authenticated workspace client and reload the target and type settings before each operation.
+
+`card_get` accepts an optional `version` selector of `latest`, `effective`, or a positive integer. Omit it to read the exact linked card ID without redirecting. Explicit selectors resolve within the visible series, return the selected document ID and content, and never fall back to another version. `card_master_tag_details` reports `versioning.enabled`, `creationManagedByProcess`, and `effectiveManagedByProcess`; `card_get` reports `isEffective` and `versionCreationDisabled` in its `version` metadata alongside top-level `readonly`.
+
+`card_search` defaults to `latest`, supports `effective` and `all`, and includes compact version metadata in every hit. For `all`, historical and latest versions stay visible by explicitly querying both `isLatest` values. For `effective`, the query also requires `isEffective: true`. Text and non-text searches use the same version predicates and preserve ranking within the requested limit.
+
+| Tool | Arguments in addition to `workspace` | Purpose |
+| --- | --- | --- |
+| `card_list_versions` | `cardId` of any visible version | Return visible series rows newest first with `id`, `version`, `isLatest`, `isEffective`, `readonly`, and available `createdOn` and `createdBy`; omit content and attributes |
+| `card_create_version` | `cardId` of the exact latest version | Create the next version using type copy settings and return its new `id`; no edit payload |
+| `card_make_effective` | `cardId` of the exact target version | Mark the target effective and return `id` and `changed`; an already effective target needs no write |
+
+Use `card_list_versions` when history or the effective version is needed; ordinary `card_get` and `card_search` calls do not perform extra history queries. If the latest and effective versions differ, identify both. If no effective version is visible, report that instead of guessing.
+
+`card_create_version` requires enabled versioning, the exact latest version, manual creation not managed by a process, and `versionCreationDisabled` clear. It copies ordinary fields, preserves business identifiers, copies non-excluded tag mixins, directional relations, and attachments according to the type's version settings, and copies content into an independent collaborative document. Creation restrictions do not block promotion. After creation, edit the returned ID with `card_get`, `card_update`, or `collab_apply`; if a follow-up edit fails, report the created ID and continue on that version. If creation has an uncertain outcome, reload history before considering a retry.
+
+`card_make_effective` requires enabled versioning, manual promotion not managed by a process, and a target newer than the existing effective version if one exists. An intermediate readonly version is eligible. It writes only `isEffective: true`; `VersioningMiddleware` clears the previous effective flag and owns version numbering, latest, and readonly transitions. A repeat call for an already effective target returns `changed: false` without writing.
+
+When creation or promotion is managed by a process, the tools explain the restriction and direct the agent to `process_card_actions` for available user actions. They never trigger a process transition implicitly. Version comparison, branching, and history deletion are out of scope.
 
 Maintainers and owners can edit the schema of an installed card type or tag in the selected workspace. The tools apply changes directly to the workspace model.
 
