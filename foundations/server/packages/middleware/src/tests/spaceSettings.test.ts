@@ -498,29 +498,11 @@ describe('SpaceSettingsMiddleware', () => {
       return doc as unknown as Doc
     }
 
-    it('checks nothing while permissions are disabled', async () => {
-      await expectAllowed([channel(), configuration(true)], user(), update({ name: 'renamed' }))
-    })
-
-    it('checks spaces while the switch is off', async () => {
-      await expectForbidden([channel(), configuration(false)], user(), update({ name: 'renamed' }))
-    })
-
-    it('reads the switch again after it is changed', async () => {
-      const stored = [channel(), configuration(true)]
-      const { middleware, sent } = await setup(stored)
-      await middleware.tx(user(), [update({ name: 'renamed' })])
-      expect(sent).toHaveLength(1)
-
-      ;(stored[1] as unknown as Record<string, unknown>).enabled = false
-      const toggle = factory.createTxUpdateDoc(
-        core.class.Configuration,
-        core.space.Workspace,
-        setting.ids.DisablePermissionsConfiguration,
-        { enabled: false }
-      )
-      await middleware.tx(sessionCtx(AccountRole.Owner), [toggle])
-      await expect(middleware.tx(user(), [update({ name: 'renamed again' })])).rejects.toThrow()
+    it('checks spaces in the same way', async () => {
+      const disabled = configuration(true)
+      await expectForbidden([channel(), disabled], user(), update({ name: 'renamed' }))
+      await expectForbidden([channel(), disabled], user(), update({ owners: [ME] }))
+      await expectAllowed([channel({ owners: [ME] }), disabled], user(), update({ name: 'renamed' }))
     })
   })
 })

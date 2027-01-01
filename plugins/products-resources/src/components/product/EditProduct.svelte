@@ -26,7 +26,7 @@
   import { ActionContext, MessageViewer, IconWithEmoji, createQuery, getClient } from '@hcengineering/presentation'
   import { Button, EditBox, IconMixin, IconMoreH, getPlatformColorDef, showPopup, themeStore } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { DocAttributeBar, IconPicker, getDocMixins, showMenu } from '@hcengineering/view-resources'
+  import { DocAttributeBar, IconPicker, getDocMixins, permissions, showMenu } from '@hcengineering/view-resources'
   import type { Product } from '@hcengineering/products'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
@@ -93,7 +93,9 @@
     }
   }
 
-  $: canEdit =
+  $: canEdit = !readonly && object !== undefined && !object.archived && $permissions.canEditSpace(object)
+
+  $: canEditVersions =
     !readonly &&
     object !== undefined &&
     !object.archived &&
@@ -189,7 +191,7 @@
     </div>
 
     <div class="w-full mt-6">
-      <ProductVersionsEditor objectId={object._id} readonly={!canEdit} />
+      <ProductVersionsEditor objectId={object._id} readonly={!canEditVersions} />
     </div>
 
     <svelte:fragment slot="utils">

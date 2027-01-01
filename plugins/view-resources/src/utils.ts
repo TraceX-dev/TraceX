@@ -57,14 +57,12 @@ import core, {
   type TxUpdateDoc,
   type Type,
   type TypeAny,
-  type TypedSpace,
   type WithLookup
 } from '@hcengineering/core'
 import { type Restrictions } from '@hcengineering/guest'
 import type { Asset, IntlString } from '@hcengineering/platform'
 import { getEmbeddedLabel, getMetadata, getResource, translate } from '@hcengineering/platform'
 import presentation, {
-  createQuery,
   getAttributePresenterClass,
   getClient,
   getFiltredKeys,
@@ -1912,14 +1910,6 @@ function getAttrEditor (key: KeyedAttribute, hierarchy: Hierarchy): AnyComponent
 
 export const allowGuestSignUpStore = writable<boolean>(false)
 export const accessDeniedStore = writable<boolean>(false)
-
-const spaceSpaceQuery = createQuery(true)
-
-export const spaceSpace = writable<TypedSpace | undefined>(undefined)
-
-spaceSpaceQuery.query(core.class.TypedSpace, { _id: core.space.Space }, (res) => {
-  spaceSpace.set(res[0])
-})
 
 export function getCollaborationUser (): CollaborationUser {
   const me = getCurrentAccount()

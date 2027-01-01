@@ -120,8 +120,10 @@ function setPermissionsStore (patch: Partial<PermissionsStore>): void {
   mockPermissionsData.set({ ...emptyPermissionsStore(), ...patch })
 }
 
+const mockGetMetadata = jest.fn(() => false)
+
 jest.doMock('@hcengineering/platform', () => ({
-  getMetadata: jest.fn(() => false),
+  getMetadata: mockGetMetadata,
   getResource: jest.fn(async () => mockPermissionsData)
 }))
 
@@ -337,6 +339,27 @@ describe('permissions', () => {
     const owned: Space = { ...space, owners: ['someone' as AccountUuid] }
     expect(getPermissions().canEditSpace(owned)).toBe(false)
     expect(getPermissions().canArchiveSpace(owned)).toBe(false)
+  })
+
+  test('restricts changes of spaces when role-based access control is disabled', () => {
+    const account = createAccount(AccountRole.User)
+    const owners = ['someone' as AccountUuid]
+    const channel: Space = { ...createSpace('channel', core.class.Space, [account.uuid]), owners }
+    const project: Space = { ...createSpace('project', core.class.TypedSpace, [account.uuid]), owners }
+    setPermissionsStore({})
+    setCurrentAccount(account)
+    mockGetMetadata.mockReturnValue(true)
+
+    try {
+      for (const space of [channel, project]) {
+        expect(getPermissions().canEditSpace(space)).toBe(false)
+        expect(getPermissions().canArchiveSpace(space)).toBe(false)
+        expect(getPermissions().canDeleteSpace(space)).toBe(false)
+        expect(getPermissions().canEditSpace({ ...space, owners: [account.uuid] })).toBe(true)
+      }
+    } finally {
+      mockGetMetadata.mockReturnValue(false)
+    }
   })
 
   test('denies everything but reading for a read only guest link', () => {
