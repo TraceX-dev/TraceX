@@ -1,7 +1,7 @@
 import { docGuestAccountUuid, readOnlyGuestAccountUuid, Ref, WorkspaceUuid } from '@hcengineering/core'
 import { MeetingMinutes, ParticipantMetadata, RoomMetadata } from '@hcengineering/love'
 import { Token } from '@hcengineering/server-token'
-import { AccessToken } from 'livekit-server-sdk'
+import { AccessToken, TrackSource } from 'livekit-server-sdk'
 import config from './config'
 
 /**
@@ -59,5 +59,30 @@ export async function createToken (
     room: roomName
   })
 
+  return await at.toJwt()
+}
+
+/** A guest may enter one room to see and hear it and to publish a microphone and a camera, and nothing else. */
+export async function createGuestRoomToken (
+  roomName: string,
+  identity: string,
+  name: string,
+  metadata: ParticipantMetadata
+): Promise<string> {
+  const at = new AccessToken(config.ApiKey, config.ApiSecret, {
+    identity,
+    name,
+    metadata: JSON.stringify(metadata),
+    ttl: '2m'
+  })
+  at.addGrant({
+    roomJoin: true,
+    room: roomName,
+    canSubscribe: true,
+    canPublish: true,
+    canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA],
+    canPublishData: false,
+    canUpdateOwnMetadata: false
+  })
   return await at.toJwt()
 }

@@ -16,8 +16,9 @@ import { parseParticipantMetadata } from './utils'
 
 import { MeasureContext, Ref, WorkspaceUuid } from '@hcengineering/core'
 import { Person } from '@hcengineering/contact'
-import { MeetingMinutes, ParticipantInfo, parseRoomName } from '@hcengineering/love'
+import { MeetingMinutes, parseGuestIdentity, ParticipantInfo, parseRoomName } from '@hcengineering/love'
 import { RoomServiceClient, ParticipantInfo as LiveKitParticipant, Room } from 'livekit-server-sdk'
+import type { GuestLobby } from './guest-lobby'
 import { WorkspaceClient } from './workspaceClient'
 
 /**
@@ -78,7 +79,12 @@ export class LiveKitPollingService {
   // Log a heartbeat at info level every N cycles (the rest is debug)
   private static readonly HEARTBEAT_EVERY_CYCLES = 20
 
-  constructor (ctx: MeasureContext, roomClient: RoomServiceClient, config: PollingConfig) {
+  constructor (
+    ctx: MeasureContext,
+    roomClient: RoomServiceClient,
+    config: PollingConfig,
+    private readonly guestLobby: Pick<GuestLobby, 'reconcile'>
+  ) {
     this.ctx = ctx
     this.roomClient = roomClient
     this.config = config
@@ -299,7 +305,7 @@ export class LiveKitPollingService {
       if (p.identity !== undefined && p.identity !== '') {
         allParticipants.set(p.identity, p)
         // Skip agent participants (AI bots) for join/leave detection only
-        if (p.permission?.agent !== true && p.kind !== 4) {
+        if (p.permission?.agent !== true && p.kind !== 4 && parseGuestIdentity(p.identity) === undefined) {
           currentParticipants.set(p.identity, p)
         }
       }
@@ -313,6 +319,16 @@ export class LiveKitPollingService {
       participants: currentParticipants,
       lastUpdated: Date.now()
     })
+
+    try {
+      await this.guestLobby.reconcile(workspace, meetingId, participants)
+    } catch (err: any) {
+      this.ctx.error('[PollingService] Error reconciling guests', {
+        workspace,
+        meetingId,
+        error: err?.message ?? String(err)
+      })
+    }
 
     // Reconcile with database (compare DB state with LiveKit state, not just in-memory cache)
     // Use allParticipants (including agents) to avoid removing AI bot ParticipantInfo entries

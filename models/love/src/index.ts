@@ -430,6 +430,9 @@ export class TMeetingGuest extends TAttachedDoc implements MeetingGuest {
 
   @Prop(TypeTimestamp(), getEmbeddedLabel('Left on'))
     leftOn?: Timestamp
+
+  @Prop(TypeTimestamp(), getEmbeddedLabel('Closed on'))
+    closedOn?: Timestamp
 }
 
 export default love

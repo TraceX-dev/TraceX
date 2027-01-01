@@ -569,6 +569,12 @@ jobs:
           cd ./ws-tests/api-tests
           node ../../common/scripts/install-run-rush.js validate --to @hcengineering/api-tests
           node ../../common/scripts/install-run-rushx.js api-test --verbose
+      - name: Run love platform tests
+        run: |
+          cd ./services/love
+          node ../../common/scripts/install-run-rushx.js platform-test --verbose
+        env:
+          LOVE_TEST_SERVER_URL: 'http://tracex.local:8083'
       - name: Install Playwright
         run: |
           cd ./ws-tests/sanity

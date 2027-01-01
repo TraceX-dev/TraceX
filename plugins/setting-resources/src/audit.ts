@@ -67,7 +67,15 @@ export const AUDIT_EVENT_LABELS: Record<OwnerAuditEventName, IntlString> = {
   'workspace.backup.download': setting.string.BackupDownloaded,
   'document.export': setting.string.DocumentExported,
   'meeting.guest.invite.create': setting.string.MeetingGuestInviteCreated,
-  'meeting.guest.invite.revoke': setting.string.MeetingGuestInviteRevoked
+  'meeting.guest.invite.revoke': setting.string.MeetingGuestInviteRevoked,
+  'meeting.guest.admit': setting.string.MeetingGuestAdmitted,
+  'meeting.guest.deny': setting.string.MeetingGuestDenied,
+  'meeting.guest.disconnect': setting.string.MeetingGuestsDisconnected,
+  'meeting.guest.join': setting.string.MeetingGuestJoined,
+  'meeting.guest.leave': setting.string.MeetingGuestLeft,
+  'meeting.guest.mute': setting.string.MeetingGuestMuted,
+  'meeting.guest.remove': setting.string.MeetingGuestRemoved,
+  'meeting.guest.request': setting.string.MeetingGuestRequested
 }
 
 export const AUDIT_EVENT_ITEMS: DropdownIntlItem[] = OWNER_AUDIT_EVENTS.map((id) => ({
@@ -116,7 +124,8 @@ export const AUDIT_ATTRIBUTE_LABELS: Record<string, IntlString> = {
   targetWorkspaceUuid: setting.string.TargetWorkspace,
   exportedCount: setting.string.ExportedDocuments,
   includeAttachments: setting.string.AttachmentsIncluded,
-  fileName: setting.string.FileName
+  fileName: setting.string.FileName,
+  guestName: setting.string.GuestName
 }
 
 export function getAuditEventLabel (event: string): IntlString {

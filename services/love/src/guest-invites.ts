@@ -15,7 +15,7 @@
 
 import type { Ref, Timestamp, WorkspaceUuid } from '@hcengineering/core'
 import { MeetingStatus, type MeetingGuestInvite, type MeetingMinutes } from '@hcengineering/love'
-import { createHash, randomBytes, timingSafeEqual } from 'crypto'
+import { createSecret, formatSecretToken, hashSecret, matchesSecretHash, parseSecretToken } from './secret-token'
 
 /** The parts of a guest invite token: `<workspace>.<invite id>.<secret>`. */
 export interface InviteToken {
@@ -30,33 +30,21 @@ export const INVITE_TTL_AFTER_START_MS = 24 * 60 * 60 * 1000
 /** And not less than this long after it is issued, so that a moved calendar event keeps a working link. */
 export const INVITE_MIN_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
-const TOKEN_PATTERN =
-  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([0-9a-f]{24})\.([A-Za-z0-9_-]{43})$/
-
-/** A new random invite secret: 256 bits, base64url. */
-export function createInviteSecret (): string {
-  return randomBytes(32).toString('base64url')
-}
+/** A new random invite secret. */
+export const createInviteSecret = createSecret
 
 /** The hash of an invite secret, as stored in the invite. */
-export function hashInviteSecret (secret: string): string {
-  return createHash('sha256').update(secret).digest('hex')
-}
+export const hashInviteSecret = hashSecret
 
 export function formatInviteToken (token: InviteToken): string {
-  return `${token.workspace}.${token.inviteId}.${token.secret}`
+  return formatSecretToken({ workspace: token.workspace, id: token.inviteId, secret: token.secret })
 }
 
 /** Parse an invite token strictly; anything else is undefined. */
 export function parseInviteToken (value: unknown): InviteToken | undefined {
-  if (typeof value !== 'string') return undefined
-  const match = TOKEN_PATTERN.exec(value)
-  if (match === null) return undefined
-  return {
-    workspace: match[1] as WorkspaceUuid,
-    inviteId: match[2] as Ref<MeetingGuestInvite>,
-    secret: match[3]
-  }
+  const token = parseSecretToken<MeetingGuestInvite>(value)
+  if (token === undefined) return undefined
+  return { workspace: token.workspace, inviteId: token.id, secret: token.secret }
 }
 
 export function getInviteExpiration (meeting: Pick<MeetingMinutes, 'meetingScheduledDate'>, now: Timestamp): Timestamp {
@@ -74,9 +62,7 @@ export function isInviteUsable (
   now: Timestamp
 ): boolean {
   if (invite === undefined || meeting === undefined) return false
-  const expected = Buffer.from(invite.secretHash, 'hex')
-  const actual = Buffer.from(hashInviteSecret(secret), 'hex')
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return false
+  if (!matchesSecretHash(secret, invite.secretHash)) return false
   if (invite.revokedOn !== undefined) return false
   if (invite.expiresOn <= now) return false
   return meeting.status !== MeetingStatus.Finished
