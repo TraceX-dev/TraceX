@@ -56,6 +56,7 @@ const VISIBLE_ATTRIBUTES = [
   'removedAccounts',
   'addedGroups',
   'removedGroups',
+  'guestName',
   // Data egress: export, cross-workspace transfer, backup download
   'format',
   'objectClass',

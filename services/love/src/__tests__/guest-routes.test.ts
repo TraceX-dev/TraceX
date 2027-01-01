@@ -19,6 +19,7 @@ import { createInviteSecret, formatInviteToken, hashInviteSecret } from '../gues
 import { cacheWorkspaceNames, registerGuestRoutes, WORKSPACE_NAME_TTL_MS, type GuestRoutesDeps } from '../guest-routes'
 import { RateLimiter } from '../rateLimit'
 
+jest.mock('../config', () => ({ __esModule: true, default: {} }))
 jest.mock('../workspaceClient', () => ({ WorkspaceClient: { create: jest.fn() } }))
 
 const workspace = '6f1e9b2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b' as WorkspaceUuid
@@ -81,6 +82,10 @@ function setup (options: Setup): Handler[] {
     },
     getWorkspaceName: async () => 'Medica Devices GmbH',
     openLimiter: new RateLimiter(options.limit ?? 100, 60 * 1000, () => now),
+    requestLimiter: new RateLimiter(100, 60 * 1000, () => now),
+    sessionLimiter: new RateLimiter(100, 60 * 1000, () => now),
+    guestLobby: { request: jest.fn(), getState: jest.fn(), cancel: jest.fn() },
+    livekitUrl: 'wss://livekit.test',
     requestsPerMinutePerAddress: options.addressLimit,
     now: () => now
   }
@@ -118,7 +123,8 @@ describe('/guest/open', () => {
       organization: 'Medica Devices GmbH',
       meetingStatus: 'active',
       scheduledOn: now - 1000,
-      now
+      now,
+      consentVersion: '1'
     })
     expect(JSON.stringify(recorded.body)).not.toContain('Supplier audit')
   })

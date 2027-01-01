@@ -16,6 +16,7 @@
 import { MeasureContext, Ref, WorkspaceIds, type WorkspaceUuid } from '@hcengineering/core'
 import love, {
   MeetingMinutes,
+  parseGuestIdentity,
   queueEvents,
   QueueMeetingMessage,
   RecordingState,
@@ -32,6 +33,7 @@ import {
 } from 'livekit-server-sdk'
 import { saveLiveKitEgressBilling } from './billing'
 import config from './config'
+import type { GuestLobby } from './guest-lobby'
 import { getRecordingPreset } from './preset'
 import { saveFile } from './storage'
 import { WorkspaceClient } from './workspaceClient'
@@ -51,7 +53,8 @@ export class WebhookProcessor {
     readonly eventProducer: PlatformQueueProducer<QueueMeetingMessage>,
     readonly egressClient: EgressClient,
     readonly storageConfig: StorageConfig | undefined,
-    readonly s3storageConfig: StorageConfig | undefined
+    readonly s3storageConfig: StorageConfig | undefined,
+    readonly guestLobby: Pick<GuestLobby, 'participantJoined' | 'participantLeft'>
   ) {}
 
   async processEvent (event: WebhookEvent, roomName: ParsedRoomName): Promise<void> {
@@ -140,6 +143,24 @@ export class WebhookProcessor {
       meetingId,
       workspace
     })
+
+    const guestId = parseGuestIdentity(participant.identity)
+    if (guestId !== undefined && event.event === 'participant_joined') {
+      await this.guestLobby.participantJoined(workspace, meetingId, guestId)
+      return
+    }
+    if (event.event === 'participant_left') {
+      try {
+        await this.guestLobby.participantLeft(workspace, meetingId, participant)
+      } catch (err: any) {
+        this.ctx.error('Failed to update guests after a participant left', {
+          meetingId,
+          error: err?.message ?? String(err)
+        })
+      }
+      if (guestId !== undefined) return
+    }
+
     const displayName = participant.name ?? participant.identity ?? 'Unknown'
     const props = {
       identity: participant.identity,

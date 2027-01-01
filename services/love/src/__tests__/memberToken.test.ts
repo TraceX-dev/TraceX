@@ -83,7 +83,7 @@ describe('handleMemberRoomToken', () => {
       `${workspace}_${meetingId}`,
       person._id,
       person.name,
-      JSON.stringify({ x: 2, y: 3 })
+      JSON.stringify({ x: 2, y: 3, canModerate: true })
     )
     expect(res.body).toBe('room-token')
   })
@@ -91,7 +91,7 @@ describe('handleMemberRoomToken', () => {
   it('ignores coordinates that are not numbers', async () => {
     const deps = setup({ _id: meetingId, status: MeetingStatus.Active })
     await handleMemberRoomToken({ body: { x: '1', y: null } } as unknown as Request, response(), member, deps)
-    expect(deps.createToken.mock.calls[0][3]).toBe(JSON.stringify({ x: -1, y: -1 }))
+    expect(deps.createToken.mock.calls[0][3]).toBe(JSON.stringify({ x: -1, y: -1, canModerate: true }))
   })
 
   it('refuses a meeting that is not in the workspace', async () => {

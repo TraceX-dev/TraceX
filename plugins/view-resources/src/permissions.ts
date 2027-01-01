@@ -157,6 +157,7 @@ export interface Permissions {
   // Space level
   canEditSpace: (space: Space | undefined) => boolean
   canArchiveSpace: (space: Space | undefined) => boolean
+  canDeleteSpace: (space: Space | undefined) => boolean
   canAddMembers: (space: Space | undefined) => boolean
   canRemoveMembers: (space: Space | undefined) => boolean
   canJoinSpace: (space: Space | undefined) => boolean
@@ -187,6 +188,7 @@ const forbidAll: Permissions = {
   canManageWorkspace: false,
   canEditSpace: () => false,
   canArchiveSpace: () => false,
+  canDeleteSpace: () => false,
   canAddMembers: () => false,
   canRemoveMembers: () => false,
   canJoinSpace: () => false,
@@ -286,8 +288,6 @@ export function ownsDoc (doc: Doc | undefined, account: Account): boolean {
 }
 
 function hasSpacePermission (permission: Ref<Permission>, space: Ref<Space>, store: PermissionsStore): boolean {
-  const arePermissionsDisabled = getMetadata(core.metadata.DisablePermissions) ?? false
-  if (arePermissionsDisabled) return true
   return (store.whitelist.has(space) || store.ps[space]?.has(permission)) ?? false
 }
 
@@ -345,6 +345,12 @@ function buildPermissions (
     return isTypedSpace(space) && hasSpacePermission(core.permission.ArchiveSpace, space._id, store)
   }
 
+  const canDeleteSpace = (space: Space | undefined): boolean => {
+    if (space === undefined) return false
+    if (isSpaceOwner(space, account)) return true
+    return store !== undefined && hasSpacePermission(core.permission.DeleteObject, core.space.Space, store)
+  }
+
   const canComment = (doc: Doc | undefined): boolean => {
     if (doc === undefined || isReadOnly || restrictions.disableComments) return false
     if (isUser) return true
@@ -382,6 +388,7 @@ function buildPermissions (
 
     canEditSpace,
     canArchiveSpace,
+    canDeleteSpace,
     canAddMembers,
     canRemoveMembers,
     canJoinSpace: (space) =>

@@ -39,7 +39,6 @@ import core, {
   type TypedSpace
 } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
-import setting from '@hcengineering/setting'
 import {
   BaseMiddleware,
   type Middleware,
@@ -137,9 +136,8 @@ function getWrittenAttributes (ops: Record<string, unknown>): Map<string, Set<st
  * creator has no rights of its own once the space has owners or once it left: the ownership can be handed over.
  * A space can be made private only while one of its owners is a member.
  *
- * Nothing is checked in a workspace where the owner disabled permissions in the workspace settings
- * (`setting.ids.DisablePermissionsConfiguration`): the client lets everybody change spaces there, and only
- * workspace owners change that switch (ConfigurationMiddleware).
+ * The rule is about ownership, not about roles: it also applies in a workspace where role-based access control is
+ * disabled (`setting.ids.DisablePermissionsConfiguration`).
  *
  * Must stay below SpaceMembershipMiddleware: it sees `members` already rewritten to `directMembers`.
  */
@@ -151,9 +149,6 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
   ) {
     super(context, next)
   }
-
-  /** The cached "Disable permissions" switch of the workspace; undefined when it has to be read again. */
-  private permissionsDisabled: Promise<boolean> | undefined
 
   static async create (
     ctx: MeasureContext,
@@ -172,39 +167,12 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
   }
 
   override async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    if (this.mode !== 'off' && !this.hasFullAccess(ctx) && !(await this.arePermissionsDisabled(ctx))) {
+    if (this.mode !== 'off' && !this.hasFullAccess(ctx)) {
       for (const tx of txes) {
         await this.processTx(ctx, tx)
       }
     }
-    try {
-      return await this.provideTx(ctx, txes)
-    } finally {
-      // Read again after the change is stored: a value read before it would be cached stale.
-      if (txes.some((tx) => touchesConfiguration(tx))) this.permissionsDisabled = undefined
-    }
-  }
-
-  override async handleBroadcast (ctx: MeasureContext<SessionData>): Promise<void> {
-    // Changes made by triggers and other sessions of the workspace.
-    if (ctx.contextData.broadcast.txes.some((tx) => touchesConfiguration(tx))) this.permissionsDisabled = undefined
-    await this.next?.handleBroadcast(ctx)
-  }
-
-  private async arePermissionsDisabled (ctx: MeasureContext<SessionData>): Promise<boolean> {
-    if (this.permissionsDisabled === undefined) {
-      const query = { _id: setting.ids.DisablePermissionsConfiguration }
-      const pending = this.findInternal(ctx, core.class.Configuration, query, { limit: 1 })
-        .then((res) => res[0]?.enabled ?? false)
-        .catch((err: unknown) => {
-          // Fail closed: the rule stays on when the switch can not be read; it is read again by the next request.
-          ctx.error('space-settings: failed to read the permissions configuration', { err })
-          this.permissionsDisabled = undefined
-          return false
-        })
-      this.permissionsDisabled = pending
-    }
-    return await this.permissionsDisabled
+    return await this.provideTx(ctx, txes)
   }
 
   private hasFullAccess (ctx: MeasureContext<SessionData>): boolean {
@@ -471,10 +439,4 @@ export class SpaceSettingsMiddleware extends BaseMiddleware implements Middlewar
       throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
     }
   }
-}
-
-function touchesConfiguration (tx: Tx): boolean {
-  if (tx._class === core.class.TxApplyIf) return (tx as TxApplyIf).txes.some((it) => touchesConfiguration(it))
-  if (!TxProcessor.isExtendsCUD(tx._class)) return false
-  return (tx as TxCUD<Doc>).objectId === setting.ids.DisablePermissionsConfiguration
 }

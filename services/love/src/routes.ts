@@ -14,14 +14,22 @@
 //
 
 import { AccountRole, type MeasureContext, type Ref, type Timestamp, type WorkspaceUuid } from '@hcengineering/core'
-import { MeetingStatus, queueEvents, type MeetingGuestInvite, type QueueMeetingMessage } from '@hcengineering/love'
+import {
+  MeetingStatus,
+  queueEvents,
+  type MeetingGuest,
+  type MeetingGuestInvite,
+  type QueueMeetingMessage
+} from '@hcengineering/love'
 import type { AuditEvent, PlatformQueueProducer } from '@hcengineering/server-core'
 import { decodeToken, readToken } from '@hcengineering/server-token'
-import type { Express, Request } from 'express'
+import type { Express, Request, Response } from 'express'
 import rateLimit from 'express-rate-limit'
 import type { RoomServiceClient } from 'livekit-server-sdk'
-import { requireMember, type LoginInfoLoader } from './auth'
+import { requireMember, type LoginInfoLoader, type MemberRequest } from './auth'
 import { createInviteSecret, formatInviteToken, getInviteExpiration, hashInviteSecret } from './guest-invites'
+import type { GuestLobby, MeetingMember } from './guest-lobby'
+import { sendLobbyResult } from './guest-responses'
 import type { GuestManager } from './guests'
 import { handleMemberRoomToken } from './memberToken'
 import type { RecordingProcessor } from './recordings'
@@ -34,6 +42,7 @@ export interface MemberRoutesDeps {
   recordingProcessor: Pick<RecordingProcessor, 'startRecording' | 'stopRecording'>
   eventProducer: Pick<PlatformQueueProducer<QueueMeetingMessage>, 'send'>
   guestManager: Pick<GuestManager, 'createGuestToken'>
+  guestLobby: Pick<GuestLobby, 'admit' | 'deny' | 'mute' | 'remove' | 'inviteRevoked'>
   getWorkspaceClient: (workspace: WorkspaceUuid) => Promise<WorkspaceClient>
   recordingEnabled: boolean
   transcriptionEnabled: boolean
@@ -65,13 +74,22 @@ export function getMemberRateLimitKey (req: Pick<Request, 'headers'>): string {
   }
 }
 
+function toMeetingMember (member: MemberRequest): MeetingMember {
+  return { workspace: member.workspaceId, meetingId: member.meetingId, account: member.loginInfo.account }
+}
+
+function readGuestId (req: Request): Ref<MeetingGuest> | undefined {
+  const guestId: unknown = req.body?.guestId
+  return typeof guestId === 'string' && guestId !== '' ? (guestId as Ref<MeetingGuest>) : undefined
+}
+
 /**
  * Endpoints for workspace members. Every handler here must start with `requireMember`:
  * routes.test.ts calls each registered route with tokens that are not of a member and expects a refusal.
  * Add new member endpoints here, not in main.ts, so that the test covers them.
  */
 export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRoutesDeps): void {
-  const { ctx, roomClient, recordingProcessor, eventProducer, guestManager, getLoginInfo } = deps
+  const { ctx, roomClient, recordingProcessor, eventProducer, guestManager, guestLobby, getLoginInfo } = deps
   const now = deps.now ?? Date.now
   const limiter = rateLimit({
     windowMs: 60 * 1000,
@@ -293,10 +311,80 @@ export function registerMemberRoutes (app: Pick<Express, 'post'>, deps: MemberRo
           inviteId
         })
       }
+      await guestLobby.inviteRevoked(toMeetingMember(member), inviteId)
       res.send()
     } catch (err: any) {
       ctx.error('Failed to revoke a guest invite', { meetingId, workspaceId, error: err?.message ?? String(err) })
       res.status(500).send()
     }
+  })
+
+  async function moderate (
+    req: Request,
+    res: Response,
+    action: (member: MeetingMember) => Promise<void>
+  ): Promise<void> {
+    const member = await requireMember(req, res, AccountRole.User, getLoginInfo)
+    if (member === undefined) return
+    try {
+      await action(toMeetingMember(member))
+    } catch (err: any) {
+      ctx.error('Failed to moderate a guest', {
+        path: req.path,
+        meetingId: member.meetingId,
+        workspaceId: member.workspaceId,
+        error: err?.message ?? String(err)
+      })
+      res.status(500).send()
+    }
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/guest/admit', limiter, async (req, res) => {
+    await moderate(req, res, async (member) => {
+      const guestId = readGuestId(req)
+      if (guestId === undefined && req.body?.all !== true) {
+        res.status(400).send()
+        return
+      }
+      sendLobbyResult(res, await guestLobby.admit(member, guestId))
+    })
+  })
+
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/guest/deny', limiter, async (req, res) => {
+    await moderate(req, res, async (member) => {
+      const guestId = readGuestId(req)
+      if (guestId === undefined) {
+        res.status(400).send()
+        return
+      }
+      sendLobbyResult(res, await guestLobby.deny(member, guestId))
+    })
+  })
+
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/guest/mute', limiter, async (req, res) => {
+    await moderate(req, res, async (member) => {
+      const guestId = readGuestId(req)
+      const track: unknown = req.body?.track
+      if (guestId === undefined || (track !== 'microphone' && track !== 'camera')) {
+        res.status(400).send()
+        return
+      }
+      sendLobbyResult(res, await guestLobby.mute(member, guestId, track))
+    })
+  })
+
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- handlers catch their own errors
+  app.post('/guest/remove', limiter, async (req, res) => {
+    await moderate(req, res, async (member) => {
+      const guestId = readGuestId(req)
+      if (guestId === undefined) {
+        res.status(400).send()
+        return
+      }
+      sendLobbyResult(res, await guestLobby.remove(member, guestId))
+    })
   })
 }

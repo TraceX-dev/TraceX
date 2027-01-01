@@ -18,7 +18,6 @@ import clientPlugin from '@hcengineering/client'
 import type { ClientFactoryOptions } from '@hcengineering/client'
 import core, {
   Client,
-  LoadModelResponse,
   type PersonUuid,
   Tx,
   TxHandler,
@@ -37,43 +36,16 @@ import core, {
   type PluginConfiguration,
   type Ref,
   type TxCUD,
-  platformNow,
   ClientConnectEvent
 } from '@hcengineering/core'
 import platform, { Severity, Status, getMetadata, getPlugins, setPlatformStatus } from '@hcengineering/platform'
 import { connect } from './connection'
+import { ModelCache } from './persistence'
 
 export { connect }
 
-let dbRequest: IDBOpenDBRequest | undefined
-let dbPromise: Promise<IDBDatabase | undefined> = Promise.resolve(undefined)
-
-if (typeof localStorage !== 'undefined') {
-  const st = platformNow()
-  dbPromise = new Promise<IDBDatabase>((resolve) => {
-    dbRequest = indexedDB.open('model.db.persistence', 2)
-
-    dbRequest.onupgradeneeded = function () {
-      const db = (dbRequest as IDBOpenDBRequest).result
-      if (!db.objectStoreNames.contains('model')) {
-        db.createObjectStore('model', { keyPath: 'id' })
-      }
-    }
-    dbRequest.onsuccess = function () {
-      const db = (dbRequest as IDBOpenDBRequest).result
-      console.log('init DB complete', platformNow() - st)
-      resolve(db)
-    }
-  })
-  void dbPromise.then((res) => {
-    if (res !== undefined) {
-      res.onclose = () => {
-        dbRequest = undefined
-        dbPromise = Promise.resolve(undefined)
-      }
-    }
-  })
-}
+// Open the database in advance, while the application is loading.
+const modelCache = typeof indexedDB !== 'undefined' ? new ModelCache(indexedDB) : undefined
 
 interface TokenPayload {
   workspace?: WorkspaceUuid
@@ -247,50 +219,7 @@ function createModelPersistence (workspace: string): TxPersistenceStore | undefi
     return overrideStore
   }
 
-  return {
-    load: async () => {
-      const db = await dbPromise
-      if (db !== undefined) {
-        try {
-          const transaction = db.transaction('model', 'readwrite') // (1)
-          const models = transaction.objectStore('model') // (2)
-          const model = await new Promise<{ id: string, model: LoadModelResponse } | undefined>((resolve) => {
-            const storedValue: IDBRequest<{ id: string, model: LoadModelResponse }> = models.get(workspace)
-            storedValue.onsuccess = function () {
-              resolve(storedValue.result)
-            }
-            storedValue.onerror = function () {
-              resolve(undefined)
-            }
-          })
-
-          if (model == null) {
-            return {
-              full: false,
-              transactions: [],
-              hash: ''
-            }
-          }
-          return model.model
-        } catch (err: any) {
-          // Assume no model is stored.
-        }
-      }
-      return {
-        full: true,
-        transactions: [],
-        hash: ''
-      }
-    },
-    store: async (model) => {
-      const db = await dbPromise
-      if (db !== undefined) {
-        const transaction = db.transaction('model', 'readwrite') // (1)
-        const models = transaction.objectStore('model') // (2)
-        models.put({ id: workspace, model })
-      }
-    }
-  }
+  return modelCache?.forWorkspace(workspace)
 }
 
 function getWSFromToken (token: string): string {

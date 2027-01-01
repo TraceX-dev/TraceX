@@ -14,18 +14,9 @@
 // limitations under the License.
 //
 
-import core, {
-  checkPermission,
-  checkForbiddenPermission,
-  getCurrentAccount,
-  toIdMap,
-  type Doc,
-  type Space
-} from '@hcengineering/core'
+import core, { checkForbiddenPermission, getCurrentAccount, toIdMap, type Doc, type Space } from '@hcengineering/core'
 import { getClient } from '@hcengineering/presentation'
-import { get } from 'svelte/store'
-import { getPermissions, isSpaceOwner, isTypedSpace } from './permissions'
-import { spaceSpace } from './utils'
+import { getPermissions, isTypedSpace } from './permissions'
 
 export async function canDeleteObject (doc?: Doc | Doc[]): Promise<boolean> {
   if (doc === undefined) {
@@ -69,21 +60,7 @@ export async function canDeleteSpace (doc?: Doc | Doc[]): Promise<boolean> {
     return false
   }
 
-  const space = doc as Space
-
-  if (isSpaceOwner(space, getCurrentAccount())) {
-    return true
-  }
-
-  const client = getClient()
-
-  const _spaceSpace = get(spaceSpace) ?? (await client.findOne(core.class.TypedSpace, { _id: core.space.Space }))
-
-  if (await checkPermission(client, core.permission.DeleteObject, core.space.Space, _spaceSpace)) {
-    return true
-  }
-
-  return false
+  return getPermissions().canDeleteSpace(doc as Space)
 }
 
 export async function canJoinSpace (doc?: Doc | Doc[]): Promise<boolean> {

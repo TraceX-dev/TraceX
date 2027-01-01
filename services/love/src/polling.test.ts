@@ -37,7 +37,12 @@ function makeService (
     listRooms: jest.fn(async () => rooms),
     listParticipants: jest.fn(async () => participants)
   }
-  const svc: any = new LiveKitPollingService(ctx, roomClient as any, { intervalMs: 30000, projectKey: 'p' })
+  const svc: any = new LiveKitPollingService(
+    ctx,
+    roomClient as any,
+    { intervalMs: 30000, projectKey: 'p' },
+    { reconcile: jest.fn(async () => {}) }
+  )
   svc.isRunning = true
   return { svc, roomClient, poll: async () => await svc.poll() }
 }

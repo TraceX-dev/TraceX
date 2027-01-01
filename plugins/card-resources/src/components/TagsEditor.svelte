@@ -18,7 +18,7 @@
   import { Card, Tag } from '@hcengineering/card'
   import { Class, Doc, Mixin, Permission, Ref, TypedSpace, toRank } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { CircleButton, eventToHTMLElement, IconAdd, IconDownOutline, SelectPopup, showPopup } from '@hcengineering/ui'
+  import { CircleButton, eventToHTMLElement, IconAdd, SelectPopup, showPopup } from '@hcengineering/ui'
 
   import MasterTagSelector from './MasterTagSelector.svelte'
   import CardTagColored from './CardTagColored.svelte'
@@ -27,7 +27,6 @@
   import card from '../plugin'
 
   export let doc: Card
-  export let dropdownTags: boolean = false
   export let id: string | undefined = undefined
   export let readonly: boolean = false
 
@@ -119,72 +118,36 @@
   function checkAddPermission (permissionsStore: PermissionsStore): boolean {
     return checkForbiddenPermission(card.permission.ForbidAddTag, permissionsStore)
   }
-
-  const handleDrop = (e: MouseEvent): void => {
-    e.stopPropagation()
-    e.preventDefault()
-    if (activeTags.length === 0) return
-    const value = activeTags.map((mixin) => ({ id: mixin._id, label: mixin.label, isSelected: true }))
-    if (possibleMixins.length > 0) {
-      value.push(...possibleMixins.map((mixin) => ({ id: mixin._id, label: mixin.label, isSelected: false })))
-    }
-    showPopup(SelectPopup, { value }, eventToHTMLElement(e), async (result) => {
-      if (result === undefined) return
-      const selected = value.find((v) => v.id === result)
-      if (selected === undefined) return
-      if (selected.isSelected) {
-        await removeTag(selected.id as Ref<Mixin<Card>>)
-      } else {
-        await client.createMixin(doc._id, doc._class, doc.space, selected.id as Ref<Mixin<Card>>, {})
-      }
-    })
-  }
 </script>
 
-<div class="container gap-1">
+<div class="flex flex-wrap items-center min-w-0 flex-gap-1">
   <MasterTagSelector value={doc} />
   {#if activeTags.length > 0 || dropdownItems.length > 0}
-    <div class="divider" />
-    <div class="tags p-1 gap-1">
-      {#if !readonly && dropdownTags && activeTags.length > 0}
-        <CircleButton
-          id={id ? `${id}-dropdown` : undefined}
-          icon={IconDownOutline}
-          size={'small'}
-          on:click={handleDrop}
+    <div class="divider flex-no-shrink mx-0-5" />
+    <div class="flex flex-wrap items-center min-w-0 flex-gap-1 p-1">
+      {#each activeTags as mixin}
+        {@const removable =
+          !readonly && isRemoveable(mixin._id, activeTags) && !checkRemovePermission($permissionsStore)}
+        <CardTagColored
+          labelIntl={mixin.label}
+          color={mixin.background ?? 0}
+          {removable}
+          on:remove={() => removeTag(mixin._id)}
         />
-      {:else}
-        {#each activeTags as mixin}
-          {@const removable =
-            !readonly && isRemoveable(mixin._id, activeTags) && !checkRemovePermission($permissionsStore)}
-          <CardTagColored
-            labelIntl={mixin.label}
-            color={mixin.background ?? 0}
-            {removable}
-            on:remove={() => removeTag(mixin._id)}
-          />
-        {/each}
-        {#if !readonly && dropdownItems.length > 0 && !checkAddPermission($permissionsStore)}
-          <CircleButton id={id ? `${id}-add` : undefined} icon={IconAdd} size={'small'} ghost on:click={add} />
-        {/if}
+      {/each}
+      {#if !readonly && dropdownItems.length > 0 && !checkAddPermission($permissionsStore)}
+        <CircleButton id={id ? `${id}-add` : undefined} icon={IconAdd} size={'small'} ghost on:click={add} />
       {/if}
     </div>
   {/if}
 </div>
 
 <style lang="scss">
-  .container,
-  .tags {
-    display: flex;
-    align-items: center;
-    flex-shrink: 1;
-    min-width: 0;
-  }
-
   .divider {
-    border: 1px solid var(--theme-content-color);
-    width: 1px;
-    height: 100%;
-    margin-left: 0.25rem;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: var(--theme-content-color);
+    opacity: 0.6;
   }
 </style>
